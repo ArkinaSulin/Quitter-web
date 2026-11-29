@@ -20,7 +20,7 @@ export function isRangedCapableWeapon(w: Pick<Weapon, 'range' | 'maxRange'> | nu
 
 /**
  * Can `archer` react at `mover` with `weapon`? Requires a ranged-capable weapon
- * whose **range** (not maxRange — a reaction is a snap shot, no long-range
+ * whose **range** (not maxRange - a reaction is a snap shot, no long-range
  * band) covers the mover, and the mover inside the archer's ranged arc.
  */
 export function canReactWithWeapon(
@@ -37,7 +37,7 @@ export function canReactWithWeapon(
 
 /**
  * Movement available to a reaction reposition: one FULL action's pool (not the
- * old half move) — the leftover MP on hand, or a full pool when MP is exhausted
+ * old half move) - the leftover MP on hand, or a full pool when MP is exhausted
  * and an action remains. Heroes use the prorated hero pool. Mirrors the reach of
  * a normal single drag (`computeMovePool` / `computeHeroMovePool`).
  */
@@ -54,7 +54,7 @@ export function reactionMovePool(
  * turn, and stands within that weapon's `range` (not maxRange) of the mover.
  * Formed archers may only react into their front arc (`formationsMap`; absent
  * means all-round). A hero attached BEHIND a unit (Protected) has no forward
- * line of sight — it may only react into its HOST's rear cone. Hidden / deleted /
+ * line of sight - it may only react into its HOST's rear cone. Hidden / deleted /
  * routed units are never eligible on either side.
  */
 export function findEligibleReactionArchers(
@@ -65,7 +65,7 @@ export function findEligibleReactionArchers(
   /** Optional per-archer weapon-range bonus (e.g. a watch tower). */
   rangeBonus?: (unit: Unit) => number,
 ): Unit[] {
-  if (mover.hidden) return []; // a hidden mover is concealed — archers never react to it
+  if (mover.hidden) return []; // a hidden mover is concealed - archers never react to it
   return units.filter(o => {
     if (o.id === mover.id || o.isDeleted || o.hidden || isUnitRouted(o)) return false;
     if ((o.currentUnitHp ?? 0) <= 0) return false; // corpses never react

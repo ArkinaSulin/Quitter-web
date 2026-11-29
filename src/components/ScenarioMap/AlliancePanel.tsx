@@ -26,7 +26,7 @@ export function AlliancePanel({ alliances, onMoveTeam, onClose }: AlliancePanelP
       <div className="flex justify-between items-center mb-2">
         <span className="text-white text-sm font-semibold">Team Alliances</span>
         {onClose && (
-          <button onClick={onClose} className="text-gray-400 hover:text-white text-sm">✕</button>
+          <button onClick={onClose} className="text-gray-400 hover:text-white text-sm">X</button>
         )}
       </div>
       <div className="flex-1 overflow-y-auto space-y-2">
@@ -72,7 +72,7 @@ export function AlliancePanel({ alliances, onMoveTeam, onClose }: AlliancePanelP
                   </span>
                 ))}
                 {teamsInGroup.length === 0 && (
-                  <span className="text-xs text-gray-500 italic">—</span>
+                  <span className="text-xs text-gray-500 italic">-</span>
                 )}
               </div>
             </div>

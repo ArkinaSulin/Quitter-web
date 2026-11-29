@@ -3,14 +3,14 @@
 // (live + replay) and tested. Effective sight of a unit =
 // max(scenario sight_radius, unit.darkvision); the unit's own hex is not counted
 // in the radius but is always visible (the unit stands there). Units of the same
-// alliance share sight — EXCEPT hidden units, which exert no reveal at all (a
+// alliance share sight - EXCEPT hidden units, which exert no reveal at all (a
 // concealed unit does not light up the map for its side).
 //
 // Visibility is GRADED at the edge of sight (soft fog rings), not binary: the dim
-// band is edge-anchored and up to 3 rings deep — the outermost revealed ring
-// dims 0.6, the next 0.4, the next 0.2 — and everything deeper (plus the
+// band is edge-anchored and up to 3 rings deep - the outermost revealed ring
+// dims 0.6, the next 0.4, the next 0.2 - and everything deeper (plus the
 // unit's own hex) is crisp. Where more than one unit reveals a hex, the CLEAREST
-// coverage wins (lowest alpha). Hexes no unit of the group can see are "unseen" —
+// coverage wins (lowest alpha). Hexes no unit of the group can see are "unseen" -
 // the drawer fills those with an opaque veil for players (1.0) and a translucent
 // one for the DM/replay (0.7) so they can see through the boundary.
 
@@ -52,7 +52,7 @@ function revealsSight(unit: SightUnit, group: AllianceGroup, alliances: Record<s
 
 /** The set of hex keys a group can currently see: every hex within `sight` hexes
  *  of any living, NON-hidden unit whose alliance group equals `group`. Own hex
- *  included (distance 0) — the radius counts hexes beyond it. */
+ *  included (distance 0) - the radius counts hexes beyond it. */
 export function computeVisibleHexes(
   units: SightUnit[],
   group: AllianceGroup,
@@ -85,8 +85,8 @@ export interface FogResult {
 
 /**
  * Graded fog-of-war reveal for a group. Every hex within a group unit's sight is
- * `reveal`ed; a hex `ringsIn` = (sight − distance) rings inside that unit's edge
- * dims `FOG_RING_ALPHAS[ringsIn]` (0.6 edge → 0.4 → 0.2), and hexes deeper
+ * `reveal`ed; a hex `ringsIn` = (sight - distance) rings inside that unit's edge
+ * dims `FOG_RING_ALPHAS[ringsIn]` (0.6 edge -> 0.4 -> 0.2), and hexes deeper
  * than that (or the unit's own hex) are crisp (absent from `dim`). Where several
  * units see the same hex the CLEAREST wins (lowest alpha). Hidden units exert no
  * reveal. Unseen hexes (in neither structure) are filled by the drawer with the

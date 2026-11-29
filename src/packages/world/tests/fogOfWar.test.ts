@@ -57,7 +57,7 @@ describe('computeVisibleHexes', () => {
     expect(visible.size).toBe(0);
   });
 
-  it('hidden units exert no darkvision — they reveal nothing', () => {
+  it('hidden units exert no darkvision - they reveal nothing', () => {
     const hiddenScout = unit('s', 'blue', h(5, 0), { hidden: true, darkvision: 4 });
     const visible = computeVisibleHexes([hiddenScout], 'friendly', groups, DEFAULT_SIGHT_RADIUS);
     expect(visible.size).toBe(0); // not even its own hex
@@ -111,7 +111,7 @@ describe('computeFog', () => {
     expect(fog.dim.has(hexKey(h(0, 0)))).toBe(false); // own hex crisp
   });
 
-  it('the dim band stays ≤3 rings deep for long darkvision', () => {
+  it('the dim band stays <=3 rings deep for long darkvision', () => {
     const watcher = unit('a', 'blue', h(0, 0), { darkvision: 6 });
     const fog = computeFog([watcher], 'friendly', groups, DEFAULT_SIGHT_RADIUS);
     expect(fog.dim.get(hexKey(h(6, 0)))).toBe(FOG_RING_ALPHAS[0]); // edge

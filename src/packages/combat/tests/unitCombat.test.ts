@@ -224,11 +224,11 @@ describe('melee arc-validation frame of reference', () => {
   it('uses the attacker facing, not the target facing, for the arc', () => {
     const scoutHex: Hex = { q: 0, r: 0, s: 0 };
     const heroHex: Hex = { q: 1, r: -1, s: 0 }; // right-front of the scout (facing 0)
-    // Correct frame: target relative to the ATTACKER (scout) — front, meleeable.
+    // Correct frame: target relative to the ATTACKER (scout) - front, meleeable.
     expect(determineCombatPosition(heroHex, scoutHex, 0)).toBe('front');
     expect(canMeleeTarget(closeOrder, determineCombatPosition(heroHex, scoutHex, 0))).toBe(true);
     // The old code passed the target's facing, making the hero's orientation decide
-    // the result — a hero facing away could show 'flank' and wrongly block the attack.
+    // the result - a hero facing away could show 'flank' and wrongly block the attack.
     expect(determineCombatPosition(heroHex, scoutHex, 2)).toBe('flank');
   });
 });
@@ -359,7 +359,7 @@ describe('rollDamageDetailed', () => {
   it('sums every segment of multi-segment dice (1d4+2d6+3)', () => {
     const { faces, bonus, total } = rollDamageDetailed('1d4+2d6+3', () => 0.5);
     expect(faces).toHaveLength(3); // 1d4 + 2d6
-    expect(faces).toEqual([3, 4, 4]); // d4 → 3; d6 → 4, 4
+    expect(faces).toEqual([3, 4, 4]); // d4 -> 3; d6 -> 4, 4
     expect(bonus).toBe(3);
     expect(total).toBe(14);
   });
@@ -378,19 +378,19 @@ describe('dice-only doubling', () => {
   function rollOneCrit(isCharging: boolean) {
     // First rng() call is the D20: make it a 20 (crit). Then the damage dice.
     let call = 0;
-    const rng = () => (call++ === 0 ? 0.95 : 0.5); // 0.95 → floor(0.95*20)+1 = 20
+    const rng = () => (call++ === 0 ? 0.95 : 0.5); // 0.95 -> floor(0.95*20)+1 = 20
     const att = makeUnit({ id: 'a', unitName: 'Attacker', aggressiveness: 7, sizeCategory: 100, currentAc: 10, troopHp: 100, currentTroopCount: 80, maxTroopCount: 80, hex: { q: 0, r: -1, s: 1 } });
     return resolveCombatSequence(att, def, d6, null, 0, 1, 1, 10, 10, 20, true, false, null, null, rng, isCharging);
   }
 
-  it('crit doubles only the dice, not the bonus (1d6+2, face 4 → 4×2+2 = 10)', () => {
+  it('crit doubles only the dice, not the bonus (1d6+2, face 4 -> 4x2+2 = 10)', () => {
     const result = rollOneCrit(false);
     expect(result.firstStrikeDamage).toBe(10);
     expect(result.firstStrikeAttacks[0].damageFaces).toEqual([4]);
     expect(result.firstStrikeAttacks[0].rawDamage).toBe(10);
   });
 
-  it('crit + charge quadruples only the dice (1d6+2, face 4 → 4×4+2 = 18)', () => {
+  it('crit + charge quadruples only the dice (1d6+2, face 4 -> 4x4+2 = 18)', () => {
     const result = rollOneCrit(true);
     expect(result.firstStrikeDamage).toBe(18);
     expect(result.firstStrikeAttacks[0].rawDamage).toBe(18);
@@ -519,7 +519,7 @@ describe('resolveCombatSequence', () => {
     const att = { ...attacker, aggressiveness: 100 };
     const base = resolveCombatSequence(att, defender, aw, dw, 0, 1, 1, rowCap, rowCap, visualDotsPerRow, false, false, null, null, seededRng(7));
     const aura = resolveCombatSequence(att, defender, aw, dw, 0, 1, 1, rowCap, rowCap, visualDotsPerRow, false, false, null, null, seededRng(7), false, null, null, false, null, null, false, undefined, { damage: 1 });
-    // Same rolls ⇒ identical hit/miss pattern; each landed hit gains exactly +1
+    // Same rolls => identical hit/miss pattern; each landed hit gains exactly +1
     // (clamped at troop HP, since a crit can already cap).
     base.firstStrikeAttacks.forEach((a, i) => {
       const b = aura.firstStrikeAttacks[i];
@@ -535,11 +535,11 @@ describe('resolveCombatSequence', () => {
     const baseHits = base.firstStrikeAttacks.filter(a => a.isHit).length;
     const auraHits = aura.firstStrikeAttacks.filter(a => a.isHit).length;
     expect(baseHits).toBeGreaterThan(0);
-    expect(auraHits).toBeLessThan(baseHits); // AC 100 → only natural-20 crits still land
+    expect(auraHits).toBeLessThan(baseHits); // AC 100 -> only natural-20 crits still land
   });
 
   it('a war machine makes numberOfAttacks attacks per UNIT (not per troop)', () => {
-    // 80 troops × row cap 10 → a normal weapon would roll 10 × 3 = 30; per-unit = 3.
+    // 80 troops x row cap 10 -> a normal weapon would roll 10 x 3 = 30; per-unit = 3.
     const result = callCombat(attacker, defender, { ...aw, numberOfAttacks: 3, warMachine: true });
     expect(result.firstStrikeCount).toBe(3);
     expect(result.firstStrikeAttacks.length).toBe(3);
@@ -556,7 +556,7 @@ describe('resolveCombatSequence', () => {
     expect(result.aggrPassed).toBe(true);
   });
 
-  it('a pursue (opportunityAttack) skips the internal AGR — it strikes even vs a high-threat target', () => {
+  it('a pursue (opportunityAttack) skips the internal AGR - it strikes even vs a high-threat target', () => {
     // Low-AGR attacker vs a much scarier (non-routed) defender: the combat AGR
     // would fail (penalty drives it to 0), so a normal attack gets no blows.
     const weakAttacker = { ...attacker, aggressiveness: 1 };
@@ -565,7 +565,7 @@ describe('resolveCombatSequence', () => {
     expect(normal.aggrPassed).toBe(false);
     expect(normal.firstStrikeAttacks).toHaveLength(0);
     // As a pursue/reaction strike the AGR is skipped at the combat layer (the
-    // single plain AGR happened at pursuit selection) → it always strikes.
+    // single plain AGR happened at pursuit selection) -> it always strikes.
     const pursue = callCombat(weakAttacker, scaryDefender, aw, dw, 0, 1, false, false, null, null, null, null, true);
     expect(pursue.aggrPassed).toBe(true);
     expect(pursue.firstStrikeAttacks.length).toBeGreaterThan(0);
@@ -598,7 +598,7 @@ describe('resolveCombatSequence', () => {
   it('caps a unit\'s attacks when it strikes a lone hero', () => {
     const loneHero = { ...defender, isHero: true };
     const result = callCombat(attacker, loneHero);
-    // Base 10 attacks × 0.5 cap = 5.
+    // Base 10 attacks x 0.5 cap = 5.
     expect(result.firstStrikeCount).toBe(5);
     expect(result.firstStrikeCountNote).toContain('50% of troop can reach hero in melee');
   });
@@ -606,7 +606,7 @@ describe('resolveCombatSequence', () => {
   it('does NOT cap a unit\'s ranged attacks when it strikes a lone hero', () => {
     const loneHero = { ...defender, isHero: true };
     const result = callCombat(attacker, loneHero, { ...aw, range: 4, maxRange: 8 }, dw, 0, 1, true);
-    // Ranged: every trooper can shoot the hero — no 50% cap.
+    // Ranged: every trooper can shoot the hero - no 50% cap.
     expect(result.firstStrikeCount).toBe(10);
     expect(result.firstStrikeCountNote).toBeUndefined();
   });
@@ -614,7 +614,7 @@ describe('resolveCombatSequence', () => {
   it('caps a defender\'s retaliation when a hero attacks it', () => {
     const heroAttacker = { ...attacker, isHero: true };
     const result = callCombat(heroAttacker, defender);
-    // Defender strikes back; base 10 attacks × 0.5 cap = 5.
+    // Defender strikes back; base 10 attacks x 0.5 cap = 5.
     expect(result.retaliationCount).toBe(5);
     expect(result.retaliationCountNote).toContain('50% of troop can reach hero in melee');
   });
@@ -633,7 +633,7 @@ describe('resolveCombatSequence', () => {
     const loneHero = { ...defender, isHero: true };
     const heroAttacker = { ...attacker, isHero: true };
     const result = callCombat(heroAttacker, loneHero);
-    // Heroes use weapon numberOfAttacks directly (1 here), never troop-scaled — and
+    // Heroes use weapon numberOfAttacks directly (1 here), never troop-scaled - and
     // never capped by the unit-melee-hero cap.
     expect(result.firstStrikeCount).toBe(1);
     expect(result.firstStrikeCountNote).toBeUndefined();
@@ -694,11 +694,11 @@ describe('resolveCombatSequence', () => {
   });
 
   it('long-range shots beyond the weapon range are made at disadvantage (roll two, take lower)', () => {
-    // Hero attacker at distance 4, weapon range 2 / maxRange 6 → disadvantage.
+    // Hero attacker at distance 4, weapon range 2 / maxRange 6 -> disadvantage.
     const heroAttacker = { ...attacker, isHero: true, hex: { q: 0, r: 0, s: 0 } };
     const farDefender = { ...defender, hex: { q: 0, r: -4, s: 4 }, currentAc: 10 };
     const rangedWeapon = { attackBonus: 0, damageDice: '1d6', is_reach: false, numberOfAttacks: 1, range: 2, maxRange: 6 };
-    const seq = [0.7, 0.3]; // roll1 = 15, roll2 = 7 → taken 7
+    const seq = [0.7, 0.3]; // roll1 = 15, roll2 = 7 -> taken 7
     const rng = () => seq.shift() ?? 0.5;
     const result = resolveCombatSequence(heroAttacker, farDefender, rangedWeapon, null, 0, 1, 1, 10, 10, 20, true, false, null, null, rng);
     expect(result.firstStrikeAttacks).toHaveLength(1);
@@ -708,11 +708,11 @@ describe('resolveCombatSequence', () => {
   });
 
   it('shots within range are not disadvantaged', () => {
-    // Distance 1 ≤ range 2 → a single roll, normal hit.
+    // Distance 1 <= range 2 -> a single roll, normal hit.
     const heroAttacker = { ...attacker, isHero: true, hex: { q: 0, r: 0, s: 0 } };
     const nearDefender = { ...defender, hex: { q: 0, r: -1, s: 1 }, currentAc: 10 };
     const rangedWeapon = { attackBonus: 0, damageDice: '1d6', is_reach: false, numberOfAttacks: 1, range: 2, maxRange: 6 };
-    const seq = [0.7, 0.5]; // single roll = 15 → hit; 0.5 feeds the damage roll
+    const seq = [0.7, 0.5]; // single roll = 15 -> hit; 0.5 feeds the damage roll
     const rng = () => seq.shift() ?? 0.5;
     const result = resolveCombatSequence(heroAttacker, nearDefender, rangedWeapon, null, 0, 1, 1, 10, 10, 20, true, false, null, null, rng);
     expect(result.firstStrikeAttacks).toHaveLength(1);
@@ -726,7 +726,7 @@ describe('resolveCombatSequence', () => {
     const heroAttacker = { ...attacker, isHero: true, hex: { q: 0, r: 0, s: 0 } };
     const nearDefender = { ...defender, hex: { q: 0, r: -1, s: 1 }, currentAc: 10 };
     const rangedWeapon = { attackBonus: 0, damageDice: '1d6', is_reach: false, numberOfAttacks: 1, range: 2, maxRange: 6 };
-    const seq = [0.7, 0.3]; // roll1 = 15, roll2 = 7 → taken 7
+    const seq = [0.7, 0.3]; // roll1 = 15, roll2 = 7 -> taken 7
     const rng = () => seq.shift() ?? 0.5;
     const result = resolveCombatSequence(heroAttacker, nearDefender, rangedWeapon, null, 0, 1, 1, 10, 10, 20, true, false, null, null, rng, false, null, null, false, null, null, false, 4);
     expect(result.firstStrikeAttacks[0].roll).toBe(7); // disadvantaged
@@ -746,11 +746,11 @@ describe('resolveCombatSequence', () => {
   });
 
   it('a melee-range weapon thrown beyond reach (range 1, maxRange 3) is disadvantaged', () => {
-    // Distance 2 > range 1, ≤ maxRange 3 → disadvantage (two rolls, take lower).
+    // Distance 2 > range 1, <= maxRange 3 -> disadvantage (two rolls, take lower).
     const heroAttacker = { ...attacker, isHero: true, hex: { q: 0, r: 0, s: 0 } };
     const midDefender = { ...defender, hex: { q: 0, r: -2, s: 2 }, currentAc: 10 };
     const thrownWeapon = { attackBonus: 0, damageDice: '1d6', is_reach: false, numberOfAttacks: 1, range: 1, maxRange: 3 };
-    const seq = [0.7, 0.3]; // roll1 = 15, roll2 = 7 → taken 7
+    const seq = [0.7, 0.3]; // roll1 = 15, roll2 = 7 -> taken 7
     const rng = () => seq.shift() ?? 0.5;
     const result = resolveCombatSequence(heroAttacker, midDefender, thrownWeapon, null, 0, 1, 1, 10, 10, 20, true, false, null, null, rng);
     expect(result.firstStrikeAttacks).toHaveLength(1);
@@ -762,7 +762,7 @@ describe('resolveCombatSequence', () => {
     const heroAttacker = { ...attacker, isHero: true, hex: { q: 0, r: 0, s: 0 }, effects: [flagEffect('advantage')] };
     const nearDefender = { ...defender, hex: { q: 0, r: -1, s: 1 }, currentAc: 10 };
     const rangedWeapon = { attackBonus: 0, damageDice: '1d6', is_reach: false, numberOfAttacks: 1, range: 2, maxRange: 6 };
-    const seq = [0.3, 0.7]; // roll1 = 7, roll2 = 15 → taken 15
+    const seq = [0.3, 0.7]; // roll1 = 7, roll2 = 15 -> taken 15
     const rng = () => seq.shift() ?? 0.5;
     const result = resolveCombatSequence(heroAttacker, nearDefender, rangedWeapon, null, 0, 1, 1, 10, 10, 20, true, false, null, null, rng);
     expect(result.firstStrikeAttacks[0].roll).toBe(15); // max(7, 15)
@@ -776,7 +776,7 @@ describe('resolveCombatSequence', () => {
     const heroAttacker = { ...attacker, isHero: true, hex: { q: 0, r: 0, s: 0 }, effects: [flagEffect('disadvantage')] };
     const nearDefender = { ...defender, hex: { q: 0, r: -1, s: 1 }, currentAc: 10 };
     const rangedWeapon = { attackBonus: 0, damageDice: '1d6', is_reach: false, numberOfAttacks: 1, range: 2, maxRange: 6 };
-    const seq = [0.7, 0.3]; // roll1 = 15, roll2 = 7 → taken 7
+    const seq = [0.7, 0.3]; // roll1 = 15, roll2 = 7 -> taken 7
     const rng = () => seq.shift() ?? 0.5;
     const result = resolveCombatSequence(heroAttacker, nearDefender, rangedWeapon, null, 0, 1, 1, 10, 10, 20, true, false, null, null, rng);
     expect(result.firstStrikeAttacks[0].roll).toBe(7); // min(15, 7)
@@ -811,7 +811,7 @@ describe('resolveCombatSequence', () => {
     const heroAttacker = { ...attacker, isHero: true, hex: { q: 0, r: 0, s: 0 }, effects: [flagEffect('advantage')] };
     const farDefender = { ...defender, hex: { q: 0, r: -4, s: 4 }, currentAc: 10 };
     const rangedWeapon = { attackBonus: 0, damageDice: '1d6', is_reach: false, numberOfAttacks: 1, range: 2, maxRange: 6 };
-    const seq = [0.7, 0.5]; // single roll = 15 → hit; 0.5 feeds the damage roll
+    const seq = [0.7, 0.5]; // single roll = 15 -> hit; 0.5 feeds the damage roll
     const rng = () => seq.shift() ?? 0.5;
     const result = resolveCombatSequence(heroAttacker, farDefender, rangedWeapon, null, 0, 1, 1, 10, 10, 20, true, false, null, null, rng);
     expect(result.firstStrikeRoll.mode).toBe('normal');
@@ -824,7 +824,7 @@ describe('resolveCombatSequence', () => {
     const heroAttacker = { ...attacker, isHero: true, hex: { q: 0, r: 0, s: 0 } };
     const nearDefender = { ...defender, hex: { q: 0, r: -1, s: 1 }, currentAc: 10 };
     const rangedWeapon = { attackBonus: 0, damageDice: '1d6', is_reach: false, numberOfAttacks: 1, range: 2, maxRange: 6 };
-    const seq = [0.7, 0.3]; // roll1 = 15, roll2 = 7 → taken 7
+    const seq = [0.7, 0.3]; // roll1 = 15, roll2 = 7 -> taken 7
     const rng = () => seq.shift() ?? 0.5;
     const result = resolveCombatSequence(heroAttacker, nearDefender, rangedWeapon, null, 0, 1, 1, 10, 10, 20, true, false, null, null, rng, false, null, null, false, null, null, true);
     expect(result.firstStrikeAttacks).toHaveLength(1);
@@ -838,7 +838,7 @@ describe('resolveCombatSequence', () => {
     const heroAttacker = { ...attacker, isHero: true, hex: { q: 0, r: 0, s: 0 }, effects: [flagEffect('advantage')] };
     const nearDefender = { ...defender, hex: { q: 0, r: -1, s: 1 }, currentAc: 10 };
     const rangedWeapon = { attackBonus: 0, damageDice: '1d6', is_reach: false, numberOfAttacks: 1, range: 2, maxRange: 6 };
-    const seq = [0.7, 0.5]; // single roll = 15 → hit; 0.5 feeds the damage roll
+    const seq = [0.7, 0.5]; // single roll = 15 -> hit; 0.5 feeds the damage roll
     const rng = () => seq.shift() ?? 0.5;
     const result = resolveCombatSequence(heroAttacker, nearDefender, rangedWeapon, null, 0, 1, 1, 10, 10, 20, true, false, null, null, rng, false, null, null, false, null, null, true);
     expect(result.firstStrikeRoll.mode).toBe('normal');
@@ -863,7 +863,7 @@ describe('resolveCombatSequence', () => {
     const rng = () => 0.55; // d20 = 12
     const clean = resolveCombatSequence(heroAttacker, defender, meleeWeapon, null, 0, 1, 1, 10, 10, 20, false, false, null, null, rng);
     expect(clean.firstStrikeAttacks[0].isHit).toBe(true);
-    // The edge (0,-1) ⇄ (0,0): the defender's face grants +5 AC → 15 < 19.
+    // The edge (0,-1) ? (0,0): the defender's face grants +5 AC -> 15 < 19.
     const walls = { '0,-1,1': { a: {}, b: { meleeAc: 5 } } };
     const walled = resolveCombatSequence(heroAttacker, defender, meleeWeapon, null, 0, 1, 1, 10, 10, 20, false, false, null, null, rng, false, null, null, false, null, walls);
     expect(walled.firstStrikeAttacks[0].isHit).toBe(false);
@@ -892,7 +892,7 @@ describe('resolveCombatSequence', () => {
     expect(result.firstStrikeRoll.mode).toBe('normal');
   });
 
-  it('the outside unit gains no flags — only the inside face carries them', () => {
+  it('the outside unit gains no flags - only the inside face carries them', () => {
     // Flags live on the defender's face (b); the attacker's face (a) is empty, so
     // the attacker's own first strike stays normal even though the defender gains advantage.
     const walls = meleeWallRoll({ advantage: true });
@@ -907,7 +907,7 @@ describe('resolveCombatSequence', () => {
   });
 
   describe('combatRollMode', () => {
-    it('advantage only → advantage; disadvantage only → disadvantage', () => {
+    it('advantage only -> advantage; disadvantage only -> disadvantage', () => {
       expect(combatRollMode({ attackerAdvantage: true }).mode).toBe('advantage');
       expect(combatRollMode({ targetAdvantage: true }).mode).toBe('advantage');
       expect(combatRollMode({ attackerDisadvantage: true }).mode).toBe('disadvantage');
@@ -925,7 +925,7 @@ describe('resolveCombatSequence', () => {
       expect(both.note).toContain('long range');
       expect(both.note).toContain('indirect shot');
     });
-    it('no sources → normal with an empty note', () => {
+    it('no sources -> normal with an empty note', () => {
       const none = combatRollMode({});
       expect(none.mode).toBe('normal');
       expect(none.note).toBe('');
@@ -1098,7 +1098,7 @@ describe('resolveCombatSequence', () => {
     const heroDef: Unit & { heroAc: number; heroHp: number } = { ...defender } as any;
     const attachedHero = { currentAc: 12, troopHp: 8 };
     const result = callCombat(attacker, defender, aw, dw, 0, 1, false, false, attachedHero);
-    // min(80, 10*1) * 1 = 10 attacks → ceil(10 * 0.30) = 3 to hero, 7 to unit
+    // min(80, 10*1) * 1 = 10 attacks -> ceil(10 * 0.30) = 3 to hero, 7 to unit
     expect(result.firstStrikeAttacks.length).toBe(10);
     expect(result.firstStrikeHeroAttacks.length).toBe(3);
     expect(result.firstStrikeHeroDamage).toBeGreaterThanOrEqual(0);
@@ -1107,7 +1107,7 @@ describe('resolveCombatSequence', () => {
   it('an explicit hero share routes that fraction to the attached hero', () => {
     const hero10 = { currentAc: 12, troopHp: 8, share: 0.1 };
     const r10 = callCombat(attacker, defender, aw, dw, 0, 1, false, false, hero10);
-    // 10 attacks × 0.1 = 1 to the hero (a protected hero reached by ranged fire)
+    // 10 attacks x 0.1 = 1 to the hero (a protected hero reached by ranged fire)
     expect(r10.firstStrikeHeroAttacks.length).toBe(1);
     const hero30 = { currentAc: 12, troopHp: 8, share: 0.3 };
     const r30 = callCombat(attacker, defender, aw, dw, 0, 1, false, false, hero30);
@@ -1118,8 +1118,8 @@ describe('resolveCombatSequence', () => {
     const attackerHero: AttackerHeroProfile = { attackBonus: 5, damageDice: '1d8', numberOfAttacks: 4, range: 1, maxRange: 1 };
     const small = callCombat(attacker, defender, aw, dw, 0, 1, false, false, { currentAc: 12, troopHp: 8, share: 0.1 }, null, null, null, false, attackerHero);
     const large = callCombat(attacker, defender, aw, dw, 0, 1, false, false, { currentAc: 12, troopHp: 8, share: 0.5 }, null, null, null, false, attackerHero);
-    // The joiner's own volley (4 attacks) is split by the same share: 0.1 → 0,
-    // 0.5 → 2 rolls at the hero.
+    // The joiner's own volley (4 attacks) is split by the same share: 0.1 -> 0,
+    // 0.5 -> 2 rolls at the hero.
     expect(small.firstStrikeAttackerHeroHeroDamage).toBeLessThan(large.firstStrikeAttackerHeroHeroDamage);
   });
 
@@ -1146,7 +1146,7 @@ describe('resolveCombatSequence', () => {
 
   it('noRetaliation suppresses retaliation entirely', () => {
     const safeW = { ...aw, noRetaliation: true };
-    // Front attack, defender not routed → would normally retaliate at full capacity
+    // Front attack, defender not routed -> would normally retaliate at full capacity
     const result = callCombat(attacker, defender, safeW);
     expect(result.aggrPassed).toBe(true);
     expect(result.firstStrikeCount).toBeGreaterThan(0);
@@ -1250,7 +1250,7 @@ describe('computeAttackCount', () => {
   const unit = (over: Partial<Unit> = {}) => makeUnit({ sizeCategory: 100, currentTroopCount: 80, maxTroopCount: 80, ...over });
 
   it('scales a normal weapon by the troop rows', () => {
-    // min(80, round(10 * 1)) = 10 attackers × 2 = 20
+    // min(80, round(10 * 1)) = 10 attackers x 2 = 20
     expect(computeAttackCount(unit(), 10, 1, 20, false, 2)).toBe(20);
   });
 

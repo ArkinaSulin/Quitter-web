@@ -53,7 +53,7 @@ export function shipTurnDistance(
   return Math.max(0, base - Math.max(0, Math.floor(mcReduction)));
 }
 
-/** Canvas rotation for a ship facing (0 = nose north, +1 = 60° clockwise). */
+/** Canvas rotation for a ship facing (0 = nose north, +1 = 60deg clockwise). */
 export function shipFacingRadians(facing: number | null | undefined): number {
   const step = ((Math.floor(Number(facing) || 0) % 6) + 6) % 6;
   return (step * Math.PI) / 3;
@@ -68,7 +68,7 @@ export function effectiveTurnDistance(
   return Math.max(0, facingChangeDistance(stats, speed) - Math.max(0, Math.floor(mcReduction)));
 }
 
-/** Spell-slot cost of buying extra speed hexes: |hexes| × max(1, round(mass/10)). */
+/** Spell-slot cost of buying extra speed hexes: |hexes| x max(1, round(mass/10)). */
 export function spellSlotCostForHexes(extraHexes: number, mass: number): number {
   return Math.abs(Math.trunc(extraHexes)) * Math.max(1, Math.round((Number(mass) || 0) / 10));
 }
@@ -127,7 +127,7 @@ export function shipRoundRemaining(ship: {
   return total;
 }
 
-/** Movement already spent this round = declared speed − remaining movement. */
+/** Movement already spent this round = declared speed - remaining movement. */
 export function shipRoundSpent(
   declaredSpeed: number,
   ship: { stepBudget?: number[]; step?: number; speedSpent?: number },
@@ -196,7 +196,7 @@ function add(h: Hex, d: Hex): Hex {
 
 /**
  * Reachable ship hexes for a movement pool. Movement is one hex straight ahead
- * (front two arcs, like a formed unit); a 60° turn costs 1 pool point and is
+ * (front two arcs, like a formed unit); a 60deg turn costs 1 pool point and is
  * gated by the MC distance since the previous turn. MC 0 turns freely.
  */
 export function computeShipReachable(

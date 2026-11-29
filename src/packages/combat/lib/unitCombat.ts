@@ -23,7 +23,7 @@ export function isInFrontArc(unitHex: Hex, unitFacing: number, targetHex: Hex): 
 }
 
 export function computeRowCapacity(sizeCategory: number, rowCapMultiplier: number): number {
-  // Base comes from the shared row_capacity_by_size setting (unitStats) — no
+  // Base comes from the shared row_capacity_by_size setting (unitStats) - no
   // duplicate table here.
   return Math.max(1, getRowCapacityBase(sizeCategory) * rowCapMultiplier);
 }
@@ -95,7 +95,7 @@ export interface RollModeInput {
   targetDisadvantage?: boolean;
   /** The weapon's long-range band (beyond `range`, within `maxRange`). */
   rangeDisadvantage?: boolean;
-  /** Another unit (friendly or hostile) stands on the shot line — an indirect shot. */
+  /** Another unit (friendly or hostile) stands on the shot line - an indirect shot. */
   losDisadvantage?: boolean;
 }
 
@@ -112,7 +112,7 @@ export interface RollModeResult {
 /**
  * Combine every advantage/disadvantage source for one attack. D&D 5e: any number
  * of advantage sources cancels any number of disadvantage sources (and vice
- * versa) — the roll is then normal. `note` records WHY for the message log.
+ * versa) - the roll is then normal. `note` records WHY for the message log.
  */
 export function combatRollMode(input: RollModeInput): RollModeResult {
   const adv: string[] = [];
@@ -128,9 +128,9 @@ export function combatRollMode(input: RollModeInput): RollModeResult {
   const cancelled = advantage && disadvantage;
   const mode: RollMode = advantage && !disadvantage ? 'advantage' : disadvantage && !advantage ? 'disadvantage' : 'normal';
   let note = '';
-  if (cancelled) note = ` (${adv.join(' + ')} cancelled by ${dis.join(' + ')} — normal roll)`;
-  else if (mode === 'advantage') note = ` (advantage — ${adv.join(' + ')})`;
-  else if (mode === 'disadvantage') note = ` (disadvantage — ${dis.join(' + ')})`;
+  if (cancelled) note = ` (${adv.join(' + ')} cancelled by ${dis.join(' + ')} - normal roll)`;
+  else if (mode === 'advantage') note = ` (advantage - ${adv.join(' + ')})`;
+  else if (mode === 'disadvantage') note = ` (disadvantage - ${dis.join(' + ')})`;
   return { mode, advantage, disadvantage, cancelled, note };
 }
 
@@ -188,7 +188,7 @@ export interface CombatOutcome {
 
 export function computeAttackCount(unit: Unit, rowCapacity: number, attackCapacityMultiplier: number, visualDotsPerRow: number, isDefenderSide: boolean, weaponAttacks: number, perUnit = false): number {
   // Heroes and war machines (crew-served weapons) make `weaponAttacks` attacks
-  // per UNIT — no row/troop scaling.
+  // per UNIT - no row/troop scaling.
   if (unit.isHero || perUnit) return weaponAttacks;
   if (isDefenderSide) {
     const rows = Math.ceil(unit.currentTroopCount / visualDotsPerRow);
@@ -203,7 +203,7 @@ export function computeAttackCount(unit: Unit, rowCapacity: number, attackCapaci
 /**
  * Melee-only troop cap vs a hero: only a fraction of a unit's troops can reach a
  * hero in melee (lone hero as the target, or retaliation against a hero attacker).
- * Ranged attacks against a hero are NOT capped — every trooper can shoot. Returns
+ * Ranged attacks against a hero are NOT capped - every trooper can shoot. Returns
  * the capped count and a human-readable note when a cap applied.
  */
 export function applyHeroCombatCap(count: number, heroInvolved: boolean): { count: number; note?: string } {
@@ -243,8 +243,8 @@ function executeAttacks(
     let actualDamage = 0;
     let damageFaces: number[] = [];
     if (isHit) {
-      // Doubling applies to the DICE ONLY, never the bonus: crit ×2, charge ×2,
-      // both ×4. The universal clamp floors a landed hit at 1 and caps it at one
+      // Doubling applies to the DICE ONLY, never the bonus: crit x2, charge x2,
+      // both x4. The universal clamp floors a landed hit at 1 and caps it at one
       // troop's HP (a `1d6-4` that rolls low still deals 1). A flat `damageBonus`
       // (hero aura) is added after the multiplier, so it is never doubled.
       let multiplier = 1;
@@ -282,7 +282,7 @@ function executeAttacks(
  *  - **front** (Leader, open position): the hero takes `hero_attack_split`
  *    (0.3) from ANY vector.
  *  - **back** (Protected): only an attack from the host's effective **rear**
- *    arc — the exposed side — or **ranged** fire finds the hero. Rear takes
+ *    arc - the exposed side - or **ranged** fire finds the hero. Rear takes
  *    precedence and uses the same `hero_attack_split`; incoming ranged fire uses
  *    `protected_hero_range_split` (0.1); frontal/flank melee can't reach it (0).
  *  - **rider**: the mount/rider split is chosen by the caller, not here (0).
@@ -420,7 +420,7 @@ export function resolveCombatSequence(
   // AGR check: skip if hero, ranged, target routed, rear attack, a free/no-retaliation
   // weapon, when the attacker has a front-attached hero (the hero's presence
   // steadies the troops), or on a REACTION strike (a pursue/opportunity attack
-  // already passed its single plain `d10 <= AGR` at selection time — it must not
+  // already passed its single plain `d10 <= AGR` at selection time - it must not
   // re-roll here, or a pursuer would move and then fail to attack).
   let aggrPassed = true;
   let aggrRoll = 1;
@@ -470,7 +470,7 @@ export function resolveCombatSequence(
   const rangeDisadvantage = bandDist > attackRange && attackDist <= attackMaxRange;
 
   // Directional formation AC: a formation gives no AC bonus from the REAR
-  // (uniform rule); shields are 360° and stay in `baselineAc`. The shield drops
+  // (uniform rule); shields are 360deg and stay in `baselineAc`. The shield drops
   // for two-handed weapons / routing are handled inside effectiveAc. The
   // formation term is melee/ranged-aware (`isRanged`).
   const defenderWall = wallCoverAgainst(walls, attacker.hex, defender.hex, isRanged);
@@ -516,7 +516,7 @@ export function resolveCombatSequence(
       losDisadvantage: losDis,
     });
   // The attacker's own ranged band / indirect shot only apply when the ATTACKER
-  // strikes/retaliates — never to the defender's counter-blow.
+  // strikes/retaliates - never to the defender's counter-blow.
   const firstStrikeRoll = strikerFirst === 'attacker'
     ? modeAgainst(attackerFlags, defenderFlags, rangeDisadvantage, indirectShot)
     : modeAgainst(defenderFlags, attackerFlags, false, false);
@@ -575,7 +575,7 @@ export function resolveCombatSequence(
   if (strikerFirst === 'attacker') {
     // The attacker is a unit striking a lone hero: only a fraction of troops can
     // reach the hero in MELEE, so the unit's own attacks are capped. A ranged
-    // attack is uncapped — every trooper can shoot the hero.
+    // attack is uncapped - every trooper can shoot the hero.
     const attackerVsHero = !attacker.isHero && defender.isHero;
     let attackerCount = computeAttackCount(attacker, attackerRowCapacity, attackCapacityMultiplier, defenderVisualDotsPerRow, false, attackerWeapon.numberOfAttacks ?? 1, attackerWeapon.warMachine ?? false);
     const atkCountMod = beAttackedModifier(defenderForm, isRanged);
@@ -619,7 +619,7 @@ export function resolveCombatSequence(
     const defCountMod = beAttackedModifier(attackerForm, false);
     defenderCount = Math.round(defenderCount * defCountMod);
     firstStrikeCountNote = beAttackedModifierNote(attackerForm, false);
-    // Cap the defender's volley only against a LONE hero attacker — only 30% of
+    // Cap the defender's volley only against a LONE hero attacker - only 30% of
     // troops can reach a hero in melee. Against a unit with an attached hero,
     // executeSplitAttacks already sends ~30% at the hero and the rest at the unit,
     // so the full volley stands.
@@ -656,7 +656,7 @@ export function resolveCombatSequence(
         const retMod = beAttackedModifier(attackerForm, false);
         defenderCount = Math.round(defenderCount * retMod);
         retaliationCountNote = beAttackedModifierNote(attackerForm, false);
-        // Only a LONE hero attacker caps the defender's MELEE retaliation — only
+        // Only a LONE hero attacker caps the defender's MELEE retaliation - only
         // 30% of troops can reach a hero. A unit with an attached hero keeps its
         // full volley (the split routes ~30% to the hero). Ranged is uncapped.
         const defenderVsHeroRet = !defender.isHero && attacker.isHero;
@@ -689,7 +689,7 @@ export function resolveCombatSequence(
     attackerCount = Math.round(attackerCount * retMod);
     retaliationCountNote = beAttackedModifierNote(defenderForm, isRanged);
     // The attacker is a unit retaliating against a lone hero: only a fraction of
-    // troops can reach the hero — cap the attacker's retaliation.
+    // troops can reach the hero - cap the attacker's retaliation.
     const attackerVsHeroRet = !attacker.isHero && defender.isHero;
     if (attackerVsHeroRet) {
       const cap = applyHeroCombatCap(attackerCount, true);
@@ -759,7 +759,7 @@ export function resolveCombatSequence(
  * In ordered combat (one side holds the reach advantage) the non-reach side is
  * denied its counterattack if the first strike killed or routed it. In
  * simultaneous combat (equal reach, or both sides lacking reach) the exchange
- * happens anyway — a unit that is killed or routed still gets its swings in —
+ * happens anyway - a unit that is killed or routed still gets its swings in -
  * so nothing is suppressed.
  */
 export function suppressRetaliation(
@@ -770,7 +770,7 @@ export function suppressRetaliation(
   atCap = false,
 ): CombatOutcome {
   // Hard-capped retaliator (5-attack limit, declined to exceed): the counter is
-  // denied regardless of reach symmetry — the unit is out of budget.
+  // denied regardless of reach symmetry - the unit is out of budget.
   if (atCap) {
     return {
       ...outcome,

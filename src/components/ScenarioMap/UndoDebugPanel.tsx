@@ -3,7 +3,7 @@
 
 // Debug view of the scenario's command log (the undo queue). Shows every command
 // with its description, the actor (player_name), undo status (deleted_at) and
-// chained flag, oldest first (most recent LAST — inline with the messages window).
+// chained flag, oldest first (most recent LAST - inline with the messages window).
 // The most recent active (not-undone) step is highlighted. Visible to everyone.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -14,14 +14,20 @@ interface UndoDebugPanelProps {
   scenarioId: string;
 }
 
+/** Header-only row shape (the payload lives in scenario_command_substeps). */
+type UndoDebugRow = Pick<
+  CommandLogRow,
+  'id' | 'scenario_id' | 'player_id' | 'player_name' | 'action_type' | 'description' | 'chained' | 'created_at' | 'deleted_at'
+>;
+
 export function UndoDebugPanel({ scenarioId }: UndoDebugPanelProps) {
-  const [rows, setRows] = useState<CommandLogRow[]>([]);
+  const [rows, setRows] = useState<UndoDebugRow[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => {
     const { data, error } = await supabase
       .from('scenario_command_log')
-      .select('id, scenario_id, player_id, player_name, action_type, description, sub_steps, chained, created_at, deleted_at')
+      .select('id, scenario_id, player_id, player_name, action_type, description, chained, created_at, deleted_at')
       .eq('scenario_id', scenarioId)
       .order('created_at', { ascending: false })
       .limit(200);
@@ -29,8 +35,8 @@ export function UndoDebugPanel({ scenarioId }: UndoDebugPanelProps) {
       console.error('[UndoDebug] Load error:', error);
       return;
     }
-    // Newest 200, displayed oldest → newest (most recent last).
-    setRows(((data ?? []) as CommandLogRow[]).reverse());
+    // Newest 200, displayed oldest -> newest (most recent last).
+    setRows(((data ?? []) as UndoDebugRow[]).reverse());
   }, [scenarioId]);
 
   // Realtime (fast when it works) + interval + focus refresh (guaranteed).
@@ -81,7 +87,7 @@ export function UndoDebugPanel({ scenarioId }: UndoDebugPanelProps) {
 
   return (
     <div className="space-y-2">
-      <div className="text-[11px] text-gray-500">scenario_command_log — oldest first, highlighted = last active step</div>
+      <div className="text-[11px] text-gray-500">scenario_command_log - oldest first, highlighted = last active step</div>
       {rows.length === 0 ? (
         <div className="text-sm text-gray-500 text-center py-4">No commands yet.</div>
       ) : (
@@ -101,8 +107,8 @@ export function UndoDebugPanel({ scenarioId }: UndoDebugPanelProps) {
                   i === activeHighlight ? 'bg-amber-900/40 text-amber-100 font-semibold' : 'text-gray-300'
                 }`}
               >
-                <span className="truncate" title={r.description}>{r.description || '—'}</span>
-                <span className="text-gray-400 truncate max-w-[72px]" title={r.player_name}>{r.player_name || '—'}</span>
+                <span className="truncate" title={r.description}>{r.description || '-'}</span>
+                <span className="text-gray-400 truncate max-w-[72px]" title={r.player_name}>{r.player_name || '-'}</span>
                 <span className={r.deleted_at ? 'text-red-400' : 'text-gray-400'}>{r.deleted_at ? 'undid' : '---'}</span>
                 <span className="text-gray-400">{r.chained ? 'Y' : 'N'}</span>
               </div>

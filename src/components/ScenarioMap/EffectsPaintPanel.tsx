@@ -22,7 +22,7 @@ export function EffectsPaintPanel({ activeTemplateId, onSetTemplate }: EffectsPa
           return (
             <button
               key={t.id}
-              title={`${t.name} — ${t.description}`}
+              title={`${t.name} - ${t.description}`}
               onClick={() => onSetTemplate(active ? null : t.id)}
               className={`px-2 py-1 rounded text-xs border ${active ? 'text-black' : 'bg-gray-800 text-gray-200 hover:bg-gray-700'}`}
               style={active ? { background: t.color, borderColor: t.color } : { borderColor: t.color }}
@@ -35,7 +35,7 @@ export function EffectsPaintPanel({ activeTemplateId, onSetTemplate }: EffectsPa
       {activeTemplateId === null ? (
         <p className="text-xs text-gray-500">Pick an effect to place a zone.</p>
       ) : (
-        <p className="text-xs text-yellow-300">Zone pen armed — click a hex to place/remove. Esc exits.</p>
+        <p className="text-xs text-yellow-300">Zone pen armed - click a hex to place/remove. Esc exits.</p>
       )}
       <p className="text-xs text-gray-400">Zones tick on the effect's tempo and expire; stat zones affect a unit while it stands on the hex.</p>
     </div>

@@ -84,7 +84,7 @@ describe('walls geometry', () => {
     const w = wall({}, { moveCostFoot: 2, moveCostMounted: -1 });
     expect(isBlockedEdge(w, { q: 1, r: 0 }, { q: 0, r: 0 }, true)).toBe(true); // mounted blocked
     expect(isBlockedEdge(w, { q: 1, r: 0 }, { q: 0, r: 0 }, false)).toBe(false); // foot passes
-    // A "standing door" (doorHp > 0, not open) no longer blocks — mirrors hex.
+    // A "standing door" (doorHp > 0, not open) no longer blocks - mirrors hex.
     const door: Walls = { '0,0,0': { a: {}, b: {}, doorHp: 5 } };
     expect(isBlockedEdge(door, { q: 1, r: 0 }, { q: 0, r: 0 })).toBe(false);
     const openDoor: Walls = { '0,0,0': { a: {}, b: {}, doorHp: 5, open: true } };
@@ -113,9 +113,9 @@ describe('walls rendering geometry', () => {
     const walls: Walls = { '0,0,0': { a: { block: true }, b: {} } };
     // A point right on the east edge, which has the wall.
     expect(nearestWallEdge(walls, { q: 0, r: 0 }, { x: 86, y: 0 }, 100, 20)?.key).toBe('0,0,0');
-    // The west edge is close to the point but has no wall → null.
+    // The west edge is close to the point but has no wall -> null.
     expect(nearestWallEdge(walls, { q: 0, r: 0 }, { x: -86, y: 0 }, 100, 20)).toBeNull();
-    // Too far from any wall edge → null.
+    // Too far from any wall edge -> null.
     expect(nearestWallEdge(walls, { q: 0, r: 0 }, { x: 0, y: 0 }, 100, 20)).toBeNull();
   });
 });

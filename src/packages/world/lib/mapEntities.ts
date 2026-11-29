@@ -2,7 +2,7 @@
 // Map-entity domain types + row mappers. A map entity is an authored, reusable
 // board: background image (map_images) + placement + grid radius + placed
 // structures + authored per-hex effects. Scenarios snapshot one into
-// scenarios.map_data.
+// scenario_runtime_map_data.
 
 import { MapStructures, parseStructures } from '@/packages/movement';
 import { MapHexEffect, parseHexEffects } from '@/packages/effects';

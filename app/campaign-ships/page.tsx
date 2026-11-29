@@ -1,6 +1,6 @@
 'use client';
 
-// Campaign Ship Manager — per-DM list of campaign ship versions.
+// Campaign Ship Manager - per-DM list of campaign ship versions.
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
@@ -19,7 +19,7 @@ export default function CampaignShipsPage() {
   }, [ready, userId, router]);
 
   if (!ready || !userId) {
-    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading…</div>;
+    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading...</div>;
   }
 
   return <CampaignShipManager ownerId={userId} />;

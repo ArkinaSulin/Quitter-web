@@ -86,7 +86,7 @@ export function PanelsContainer({
       className="bg-gray-900/95 backdrop-blur-sm border border-gray-700 rounded-lg shadow-2xl overflow-hidden select-none relative flex flex-col"
       style={{ width: autoSize ?? size.width, height: autoSize ?? size.height, minWidth: allCollapsed ? undefined : minWidth }}
     >
-      {/* Tab bar — icons + labels, wraps to a second line when there are many */}
+      {/* Tab bar - icons + labels, wraps to a second line when there are many */}
       <div className="flex flex-wrap items-stretch border-b border-gray-700 bg-gray-800 flex-none">
         {onToggleSide && side === 'right' && (
           <button

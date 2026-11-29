@@ -47,7 +47,7 @@ export function MapEditorPanel({ currentConfig, onSave, onPreviewChange }: MapEd
   useEffect(() => () => { if (persistTimer.current) clearTimeout(persistTimer.current); }, []);
 
   // List directly from storage (same pattern as unit_images) so the list is always
-  // fresh — no Next.js API route to cache. Paginates past storage's 100-item default.
+  // fresh - no Next.js API route to cache. Paginates past storage's 100-item default.
   const loadImages = useCallback(async () => {
     try {
       const all: MapImage[] = [];

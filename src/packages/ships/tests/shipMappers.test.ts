@@ -1,7 +1,7 @@
 // src/packages/ships/tests/shipMappers.test.ts
 // Locks the snake_case -> camelCase catalog mapping + numeric coercion (PostgREST
 // returns `numeric` columns as strings). A raw row fed straight into the editor was
-// the NaN bug â€” camelCase reads of snake_case keys are undefined.
+// the NaN bug - camelCase reads of snake_case keys are undefined.
 
 import { describe, expect, it } from 'vitest';
 import { bodySlotCount } from '@/packages/ships';
@@ -36,7 +36,7 @@ describe('mapShipComponentRow', () => {
     });
     expect(c).toEqual({
       id: 'comp-1', name: 'sail', mass: 1, crew: 0.5, cost: 0,
-      hittable: true, dt: 15, builtIn: true, canCombine: true, ac: 10, isRam: false,
+      hittable: true, dt: 15, builtIn: true, canCombine: true, ac: 10,
       terrainLegs: false, groundMp: 0,
       ownerId: null,
     });
@@ -69,7 +69,7 @@ describe('mapShipWeaponRow', () => {
     expect(w).toEqual({
       id: 'wpn-1', name: 'ballista_light', mass: 1, damage: '2d10', minRange: 0,
       range: 3, maxRange: 10, reloadSteps: 2,
-    maxTargets: 1, dt: 15, crew: 2, cost: 500,
+    maxTargets: 0, numberOfAttacks: 1, grapple: false, ramType: 'none' as const, dt: 15, crew: 2, cost: 500,
       ammoCost: 1, magicDimension: 0, shape: 'circle', savingThrow: 'Dex', saveDC: 10, onSaveHalfOrNeg: true, ac: 10,
       threat: 0,
       ownerId: null,
@@ -84,6 +84,22 @@ describe('mapShipWeaponRow', () => {
     });
     expect(w.ammoCost).toBeNull();
     expect(w.maxRange).toBe(12);
+    expect(w.maxTargets).toBe(0);
+    expect(w.numberOfAttacks).toBe(1);
+    expect(w.grapple).toBe(false);
+    expect(w.ramType).toBe('none');
+  });
+
+  it('maps attacks, grapple and ram type', () => {
+    const w = mapShipWeaponRow({
+      id: 'wpn-3', name: 'Ram - Piercing', mass: '3', damage: '6d10',
+      number_of_attacks: '2', grapple: true, ram_type: 'piercing',
+      max_targets: '3',
+    });
+    expect(w.numberOfAttacks).toBe(2);
+    expect(w.grapple).toBe(true);
+    expect(w.ramType).toBe('piercing');
+    expect(w.maxTargets).toBe(3);
   });
 });
 

@@ -50,7 +50,7 @@ describe('loosePassThroughHexes', () => {
   });
 });
 
-describe('computeReachableMap — pass-through', () => {
+describe('computeReachableMap - pass-through', () => {
   it('traverses a pass hex but never returns it as a destination', () => {
     const mover = { hex: h(0, 0), facing: 0, currentFormation: 'Scattered' };
     const occupied = new Set(['1,0']);

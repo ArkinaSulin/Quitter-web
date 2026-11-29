@@ -4,12 +4,12 @@ export type SaveStat = 'Str' | 'Dex' | 'Con' | 'Int' | 'Wis' | 'Cha';
 
 export const SAVE_STATS: SaveStat[] = ['Str', 'Dex', 'Con', 'Int', 'Wis', 'Cha'];
 
-/** A weapon's saving-throw choice: one of the 6 ability saves, or `'none'` — an
+/** A weapon's saving-throw choice: one of the 6 ability saves, or `'none'` - an
  *  area weapon with NO save (every covered troop takes full damage; the DC and
  *  Neg/half flag are ignored). */
 export type SaveChoice = SaveStat | 'none';
 
-/** Area-effect footprint: circle (radius), cube (side), cone (60° wedge), line (5 ft-wide line). */
+/** Area-effect footprint: circle (radius), cube (side), cone (60deg wedge), line (5 ft-wide line). */
 export type AreaShape = 'circle' | 'cube' | 'cone' | 'line';
 
 export const AREA_SHAPES: AreaShape[] = ['circle', 'cube', 'cone', 'line'];
@@ -22,16 +22,16 @@ export interface Weapon {
   range: number; // normal range in hexes (1 = adjacent). Attacks within this distance are at no penalty.
   maxRange: number; // always >= range. Attacks between range and maxRange are at disadvantage; beyond maxRange is out of range.
   magicDimension: number; // area dimension in feet (0 = single-target; > 0 makes this an area-effect weapon)
-  shape: AreaShape; // circle = dimension is radius; cube = side; cone = 60° wedge length; line = 5 ft-wide line of `dimension` length
+  shape: AreaShape; // circle = dimension is radius; cube = side; cone = 60deg wedge length; line = 5 ft-wide line of `dimension` length
   reach: boolean;
   noRetaliation: boolean; // this attack provokes no retaliation and beats reach (fully safe)
   freeAction: boolean; // this attack does not cost an action
-  isTwoHanded: boolean; // occupies both hands — shield unusable while active, no Shield Wall
+  isTwoHanded: boolean; // occupies both hands - shield unusable while active, no Shield Wall
   numberOfAttacks: number; // attacks per round this weapon makes (per attack capacity / direct for heroes)
   onSaveHalfOrNeg: boolean; // area weapon: successful save takes half damage (true) or none (false)
   savingThrow: SaveChoice; // area weapon: which save resists it, or 'none' (no save)
   saveDC: number; // area weapon: the save DC targets must meet (default 10)
-  /** War machine: a crew-served weapon — the whole unit operates ONE machine, so
+  /** War machine: a crew-served weapon - the whole unit operates ONE machine, so
    *  it makes `numberOfAttacks` attacks per UNIT (not per troop/row). Ranged. */
   warMachine?: boolean;
   /** Minimum range in hexes: the weapon cannot attack a target closer than this
@@ -58,11 +58,16 @@ export function isWarMachineUnit(unit: { weaponString?: string | null }): boolea
   return parseWeapons(unit.weaponString || '').some(w => w.warMachine);
 }
 
+/** The warmachine weapon carried by a deployed unit (first one authored). */
+export function warMachineWeapon(weapons: Weapon[]): Weapon | null {
+  return weapons.find(w => w.attackClass === 'warmachine' || w.warMachine) ?? null;
+}
+
 /**
  * Action cost to rotate a war machine, or null when the normal MP rotation rules
- * apply. A war machine in Open Order turns the MACHINE itself: each 60° step
+ * apply. A war machine in Open Order turns the MACHINE itself: each 60deg step
  * costs 2 actions (and no MP), like a 2-action withdraw. An about-turn is three
- * 60° steps (6 actions).
+ * 60deg steps (6 actions).
  */
 export function warMachineTurnActionCost(
   unit: { weaponString?: string | null; currentFormation?: string; deployedWarMachine?: boolean },
@@ -73,7 +78,7 @@ export function warMachineTurnActionCost(
   return Math.max(1, Math.floor(steps)) * 2;
 }
 
-/** Damage dice grammar: `NdM±X` segments joined by `+` (e.g. "1d6", "2d6+2", "1d4+2d6"). */
+/** Damage dice grammar: `NdM+/-X` segments joined by `+` (e.g. "1d6", "2d6+2", "1d4+2d6"). */
 export function isValidDamageDice(dice: string): boolean {
   const pattern = /^(\d+d\d+)([+-]\d+)?(\+\d+d\d+)*([+-]\d+)?$/;
   return pattern.test((dice || '').trim());
@@ -158,7 +163,7 @@ export function weaponIndicesReaching(weapons: Weapon[], activeIndex: number, di
 
 /**
  * An offensive weapon deals damage to the target (isHealing is the only non-offensive
- * type today — healing recovers HP instead). Offensive weapons may only target a
+ * type today - healing recovers HP instead). Offensive weapons may only target a
  * DIFFERENT alliance; healing weapons only the SAME alliance.
  */
 export function isOffensiveWeapon(weapon: Pick<Weapon, 'isHealing'>): boolean {
@@ -172,7 +177,7 @@ export type TargetAllianceVerdict = 'ok' | 'friendly-fire' | 'heal-enemy';
  * Hard alliance gate for a targeted weapon action. Offensive weapons may only
  * target a different alliance group; healing weapons may only target the same
  * alliance group. Cross-alliance attacks (friendly fire) and heals (healing an
- * enemy) are both blocked — they are anti-intuitive and near-unused, and the DM
+ * enemy) are both blocked - they are anti-intuitive and near-unused, and the DM
  * has explicit tools for those edge cases.
  */
 export function validateTargetAlliance(
@@ -187,7 +192,7 @@ export function validateTargetAlliance(
 
 /**
  * Parse a weapon string into an array of Weapon objects.
- * Format: "Name,AttackBonus,DamageDice,IsHealing,Range,MaxRange,MagicDimension,Reach,NoRetaliation,FreeAction,IsTwoHanded,NumberOfAttacks,OnSaveHalfOrNeg,SavingThrow,Shape,SaveDC,WarMachine,MinRange,MinCrew"
+ * Format: "Name,AttackBonus,DamageDice,IsHealing,Range,MaxRange,MagicDimension,Reach,NoRetaliation,FreeAction,IsTwoHanded,NumberOfAttacks,OnSaveHalfOrNeg,SavingThrow,Shape,SaveDC,WarMachine,MinRange,MinCrew[,AttackClass,ReloadSteps]"
  * Older strings missing the trailing fields parse with defaults (isHealing false,
  * half-on-save true, saving throw Dex, shape circle, save DC 10, warMachine false,
  * minRange/minCrew 0).
@@ -271,10 +276,10 @@ export function stringifyWeapons(weapons: Weapon[]): string {
 }
 
 /**
- * Format a weapon for display: "Name Nx +B Dice(h) Range[–Max]hex Radiusft".
- * Example: "Fireball 2x +7 8d6 4hex 2ft", "Long bow 1x +4 1d8 3–12hex".
+ * Format a weapon for display: "Name Nx +B Dice(h) Range[-Max]hex Radiusft".
+ * Example: "Fireball 2x +7 8d6 4hex 2ft", "Long bow 1x +4 1d8 3-12hex".
  * The dice get a `(h)` appendix when the weapon heals instead of dealing damage.
- * The range shows `N–Mhex` when maxRange extends past range (disadvantage band).
+ * The range shows `N-Mhex` when maxRange extends past range (disadvantage band).
  */
 export function formatWeaponDisplay(weapon: Weapon): string {
   const attacks = weapon.numberOfAttacks && weapon.numberOfAttacks > 1 ? ` ${weapon.numberOfAttacks}x` : ' 1x';
@@ -283,8 +288,8 @@ export function formatWeaponDisplay(weapon: Weapon): string {
   const minR = weapon.minRange ?? 0;
   const maxR = weapon.maxRange ?? weapon.range;
   const rangeMax = minR > 0
-    ? `${minR}–${maxR}`
-    : (weapon.maxRange && weapon.maxRange > weapon.range ? `${weapon.range}–${weapon.maxRange}` : `${weapon.range}`);
+    ? `${minR}-${maxR}`
+    : (weapon.maxRange && weapon.maxRange > weapon.range ? `${weapon.range}-${weapon.maxRange}` : `${weapon.range}`);
   const range = ` ${rangeMax}hex`;
   const radius = weapon.magicDimension > 0 ? ` ${weapon.magicDimension}ft` : '';
   const tags = `${weapon.warMachine ? ' [WM]' : ''}${(weapon.minCrew ?? 0) > 0 ? ` [crew ${weapon.minCrew}]` : ''}`;
@@ -298,8 +303,8 @@ export function getWeaponDisplayText(weapon: Weapon): string {
   const minR = weapon.minRange ?? 0;
   const hasBand = weapon.maxRange && weapon.maxRange > weapon.range;
   const rangeDisplay = minR > 0
-    ? `${minR}–${weapon.maxRange ?? weapon.range}h`
-    : (weapon.range === 1 && !hasBand ? 'Adj' : `${weapon.range}${hasBand ? `–${weapon.maxRange}` : ''}h`);
+    ? `${minR}-${weapon.maxRange ?? weapon.range}h`
+    : (weapon.range === 1 && !hasBand ? 'Adj' : `${weapon.range}${hasBand ? `-${weapon.maxRange}` : ''}h`);
   const radiusDisplay = weapon.magicDimension > 0 ? `, r${weapon.magicDimension}` : '';
   const attacksDisplay = weapon.numberOfAttacks && weapon.numberOfAttacks > 1 ? `, ${weapon.numberOfAttacks}atk` : '';
   const tags = `${weapon.warMachine ? ' | WM' : ''}${(weapon.minCrew ?? 0) > 0 ? ` | crew ${weapon.minCrew}` : ''}`;

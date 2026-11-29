@@ -149,7 +149,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
   const [pendingWeaponSwitch, setPendingWeaponSwitch] = useState<PendingWeaponSwitch | null>(null);
   const [pendingMountTarget, setPendingMountTarget] = useState<{ attacker: Unit; target: Unit; rider: Unit } | null>(null);
   /** A hostile drop-attack where >1 weapon (or a mounted pair) needs a choice from
-   *  the player — the combined weapon + mount/rider picker. */
+   *  the player - the combined weapon + mount/rider picker. */
   const [pendingAttackChoice, setPendingAttackChoice] = useState<{
     attacker: Unit;
     target: Unit;
@@ -166,7 +166,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
       if ((attacker.attacksUsed ?? 0) >= cap) {
         addError(`${attacker.unitName} attacked past the ${cap}-attack cap (${(attacker.attacksUsed ?? 0) + 1}/${cap})`);
       } else {
-        addError(`${attacker.unitName} attacked with no actions left — over budget`);
+        addError(`${attacker.unitName} attacked with no actions left - over budget`);
       }
     }
     const isChargingAttack = options?.isCharging ?? false;
@@ -193,7 +193,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // opponent's kill zone (engaged frontally) OR the weapon is below its own
     // minimum range (a war machine can't fire point-blank). Outside those, a
     // ranged weapon may fire at point-blank; magic always acts at range. A war
-    // machine is NOT magic here — it melees like a bow (crew falls back).
+    // machine is NOT magic here - it melees like a bow (crew falls back).
     const inTargetKillZone = isInKillZone(target, attacker.hex, attacker.elevation, structureSurfaceAt(target.hex, structures, structureTemplates), structures, structureTemplates);
     const inAttackerKillZone = isInKillZone(attacker, target.hex, target.elevation, structureSurfaceAt(attacker.hex, structures, structureTemplates), structures, structureTemplates);
     const isMagicWeapon = weapon.magicDimension > 0 && !weapon.warMachine;
@@ -230,8 +230,8 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const indirectShot = isRanged && !hasLineOfSight(attacker.hex, target.hex, units, new Set([attacker.id, target.id]), structures, structureTemplates, { fromElevation: attacker.elevation ?? 0, toElevation: target.elevation ?? 0 });
     const hostileTarget = isHostile(attacker.team, target.team, alliances);
 
-    // A leading (front-attached) hero AUTO-joins the host's attack — melee OR
-    // ranged — when it has an action and a weapon that reaches, spending that
+    // A leading (front-attached) hero AUTO-joins the host's attack - melee OR
+    // ranged - when it has an action and a weapon that reaches, spending that
     // action and triggering Heroic Inspiration. It auto-switches to a suitable
     // weapon (a melee draw at adjacency, else its first reaching ranged weapon),
     // mirroring the host's auto-draw. A protected (back) hero never joins; with
@@ -269,8 +269,8 @@ export function useCombatActions(deps: CombatActionsDeps) {
         })()
       : null;
 
-    // Heroic Inspiration: a hero making a hostile attack — stand-alone (the hero
-    // is the attacker) or leading (a front-attached hero joining the volley) —
+    // Heroic Inspiration: a hero making a hostile attack - stand-alone (the hero
+    // is the attacker) or leading (a front-attached hero joining the volley) -
     // inspires allies until the start of his next alliance turn.
     const inspirationHero = (isHeroMoraleBoostEnabled() && hostileTarget)
       ? (attacker.isHero ? attacker : attackerHeroUnit)
@@ -294,11 +294,11 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const effectivePos = getEffectivePosition(formationsMap[target.currentFormation], rawPos);
     const isRear = effectivePos === 'rear';
     // Attached heroes only share damage when attached in FRONT (Leader mode); a
-    // back-attached (protected) hero is mostly shielded — it only takes a RANGED
+    // back-attached (protected) hero is mostly shielded - it only takes a RANGED
     // share (protected_hero_range_split) or, when the host is struck from its
     // effective REAR arc, the same share a front hero takes (hero_attack_split).
     // The exposure rule lives in `attachedDefenderHeroShare`. A RIDER (mounted on
-    // a larger hero) is a targetable pool too — the attacker's chosen main target
+    // a larger hero) is a targetable pool too - the attacker's chosen main target
     // takes the larger share (mount_main_attack_split, default 0.7), the other the
     // remainder.
     const attachedDefenderHero = (() => {
@@ -339,8 +339,8 @@ export function useCombatActions(deps: CombatActionsDeps) {
     if (options?.damageDice && attackerSwitchIdx === null) {
       weapon = { ...weapon, damageDice: options.damageDice };
     }
-    // Range bonus (from effects and from a hex structure's zone membership — see
-    // `structureZones`) extends the occupant's reach — but ONLY for ranged
+    // Range bonus (from effects and from a hex structure's zone membership - see
+    // `structureZones`) extends the occupant's reach - but ONLY for ranged
     // weapons (maxRange > 1); a melee weapon gains no reach from a range effect.
     const atkRangeBonusRaw = rangeBonusAt(effAttacker, groundZones);
     const tgtRangeBonusRaw = rangeBonusAt(effTarget, groundZones);
@@ -443,7 +443,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
       });
     }
     // The leading hero auto-switches to a suitable weapon (melee draw at
-    // adjacency / first reaching ranged weapon) — persistent, like the host.
+    // adjacency / first reaching ranged weapon) - persistent, like the host.
     if (heroWeaponSwitchIdx !== null && attackerHeroUnit && attackerHeroWeapon) {
       const heAc = computeWeaponSwitchAc(attackerHeroUnit, attackerHeroWeapon);
       subSteps.push({
@@ -478,13 +478,13 @@ export function useCombatActions(deps: CombatActionsDeps) {
       const freeChanges: UnitChange[] = [
         { field: 'attacksUsed', from: attacker.attacksUsed ?? 0, to: (attacker.attacksUsed ?? 0) + 1 },
       ];
-      // A parting shot is once per turn per defender — flag it in the same command.
+      // A parting shot is once per turn per defender - flag it in the same command.
       if (options?.opportunityAttack) {
         freeChanges.push({ field: 'pursuitUsed', from: attacker.pursuitUsed ?? false, to: true });
       }
       subSteps.push({
         type: 'ATTACK',
-        description: `${attacker.unitName} attacked with ${weapon.name} — cap count`,
+        description: `${attacker.unitName} attacked with ${weapon.name} - cap count`,
         unitId: attacker.id,
         changes: freeChanges,
       });
@@ -515,14 +515,14 @@ export function useCombatActions(deps: CombatActionsDeps) {
 
     if (!outcome.aggrPassed) {
       // Threat penalty only applies while the attacker stands in the target's
-      // kill zone (front two hexes) — otherwise the target's rating doesn't
+      // kill zone (front two hexes) - otherwise the target's rating doesn't
       // pressure the attacker's nerve.
       const threatPenalty = isInKillZone(target, attacker.hex, attacker.elevation, structureSurfaceAt(target.hex, structures, structureTemplates), structures, structureTemplates)
         ? Math.max(0, Math.round(computeThreatRating(target) / computeThreatRating(attacker)) - 1)
         : 0;
       // Plain: just the outcome. The dice/bonus breakdown is verbose-only.
-      const aggrFailDesc = `${attacker.unitName} AGR failed — no attack`;
-      const aggrFailVerbose = `${attacker.unitName} AGR check (AGR ${attacker.aggressiveness}${threatPenalty > 0 ? ` - ${threatPenalty} threat` : ''} → need ≤${attacker.aggressiveness - threatPenalty}, rolled ${outcome.aggrRoll}) — failed, no attack`;
+      const aggrFailDesc = `${attacker.unitName} AGR failed - no attack`;
+      const aggrFailVerbose = `${attacker.unitName} AGR check (AGR ${attacker.aggressiveness}${threatPenalty > 0 ? ` - ${threatPenalty} threat` : ''} -> need <=${attacker.aggressiveness - threatPenalty}, rolled ${outcome.aggrRoll}) - failed, no attack`;
       await execute('ATTACK', subSteps, aggrFailDesc, {
         ...(options?.chained ? { chained: true } : {}),
         verboseMessage: aggrFailVerbose,
@@ -563,7 +563,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     }
 
     // Soft 5-cap: a retaliator that already made 5 attacks+retaliations this
-    // turn simply forfeits its retaliation (no pause — one retaliation isn't
+    // turn simply forfeits its retaliation (no pause - one retaliation isn't
     // worth stopping the game for).
     if (effectiveOutcome.retaliationAttacks.length > 0) {
       const retaliator = outcome.strikerFirst === 'attacker' ? target : attacker;
@@ -613,13 +613,13 @@ export function useCombatActions(deps: CombatActionsDeps) {
     }
 
     // Morale check for the defender after taking damage (from the attacker's first
-    // strike or the attacker's retaliation) — an attack that breaks morale routs.
+    // strike or the attacker's retaliation) - an attack that breaks morale routs.
     const defModUnit = { ...target, currentUnitHp: newDefenderHp };
     const defFormation = formationsMap[target.currentFormation] ?? null;
     const defEffectiveMod = defModUnit.currentMoraleModifier + computeEffectiveMoraleModifier(defModUnit, moraleUnits, alliances, defFormation);
     const defenderRouted = !defenderKilled && shouldRout(defModUnit, moraleUnits, alliances, defFormation);
 
-    // Build description — unit volley and (when attached front) the hero's own
+    // Build description - unit volley and (when attached front) the hero's own
     // share are reported separately so the hero's AC/HP tanking is visible.
     const firstStriker = outcome.strikerFirst === 'attacker' ? attacker : target;
     const firstStrikeHeroHostId = outcome.strikerFirst === 'attacker' ? target.id : attacker.id;
@@ -627,7 +627,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const firstStrikeHeroAttacks = outcome.firstStrikeHeroAttacks;
     const firstStrikeHeroHits = firstStrikeHeroAttacks.filter(a => a.isHit).length;
     const firstStrikeHeroCrits = firstStrikeHeroAttacks.filter(a => a.isCrit).length;
-    // The attacking hero's own volley lands with the attacker's blow — which is
+    // The attacking hero's own volley lands with the attacker's blow - which is
     // the first strike only when the attacker strikes first (else it's the
     // retaliation, handled below).
     const firstStrikeJoiner = outcome.firstStrikeAttackerHeroAttacks;
@@ -644,7 +644,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     if (weapon.freeAction) weaponTags.push('FREE');
     if (weapon.noRetaliation) weaponTags.push('NO RETALIATION');
     if (isChargingAttack) weaponTags.push('CHARGE');
-    if (usedFists) weaponTags.push('FISTS — NO MELEE WEAPON');
+    if (usedFists) weaponTags.push('FISTS - NO MELEE WEAPON');
     const heroTag = attackerHeroUnit ? ` (+ ${attackerHeroUnit.unitName})` : '';
     // Roll-mode causes (advantage/disadvantage effect, long range, or a cancel).
     const firstStrikeRollNote = outcome.firstStrikeRoll.note;
@@ -666,12 +666,12 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const attackerAcCovered = combatDefWeapon?.warMachine
       ? acVsWarMachine(effAttacker, isRanged, wallCoverAgainst(walls, target.hex, attacker.hex, isRanged))
       : effectiveAc(effAttacker, formationsMap[effAttacker.currentFormation] ?? null, attackerAcDir, isRanged, wallCoverAgainst(walls, target.hex, attacker.hex, isRanged), atkAura.ac);
-    // A formation gives no AC from the rear — call it out instead of a bare number.
+    // A formation gives no AC from the rear - call it out instead of a bare number.
     const defenderForm = formationsMap[target.currentFormation];
     const defenderFormAc = (isRanged ? defenderForm?.range_ac_modifier : defenderForm?.melee_ac_modifier) ?? 0;
     if (defenderAcDir === 'rear' && defenderFormAc !== 0) {
-      desc += ' [rear — no formation bonus]';
-      msgDesc += ' [rear — no formation bonus]';
+      desc += ' [rear - no formation bonus]';
+      msgDesc += ' [rear - no formation bonus]';
     }
     const firstStrikeCountNote = outcome.firstStrikeCountNote ? ` [${outcome.firstStrikeCountNote}]` : '';
     const troopsKilledFirst = outcome.strikerFirst === 'attacker' ? defenderTroopsKilled : attackerTroopsKilled;
@@ -692,7 +692,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
         ? formatStrikeDetail(firstStrikeJoiner, attackerHeroWeapon!.attackBonus + formationAtkMod, targetAcCovered, attackerHeroWeapon!.damageDice, isChargingAttack, firstStrikeJoinerDamage)
       : '';
     // One clause per line. `desc` is the plain log/summary; `msgDesc` is the full
-    // verbose text — always recorded, only DISPLAYED when verbose combat is on.
+    // verbose text - always recorded, only DISPLAYED when verbose combat is on.
     desc += `\n${firstStriker.unitName} strikes first`;
     msgDesc += `\n${firstStriker.unitName} strikes first`;
     if (joinerActive) {
@@ -735,14 +735,14 @@ export function useCombatActions(deps: CombatActionsDeps) {
       msgDesc += `\n${firstStrikeHeroUnit.unitName} took ${firstStrikeHeroAttacks.length} attacks${heroDice}${strikeKilledSuffix}`;
     }
 
-    // Retaliation — reported whenever the actual retaliator attacked, even if every
+    // Retaliation - reported whenever the actual retaliator attacked, even if every
     // swing missed (0 damage), so an all-miss counterattack isn't invisible.
     const retaliator = effectiveOutcome.strikerFirst === 'attacker' ? target : attacker;
     if (effectiveOutcome.retaliationAttacks.length > 0) {
       // Retaliation counts toward the retaliator's own 5-attack cap.
       subSteps.push({
         type: 'ATTACK',
-        description: `${retaliator.unitName} retaliated — cap count`,
+        description: `${retaliator.unitName} retaliated - cap count`,
         unitId: retaliator.id,
         changes: [
           { field: 'attacksUsed', from: retaliator.attacksUsed ?? 0, to: (retaliator.attacksUsed ?? 0) + 1 },
@@ -752,7 +752,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
       const retaliationHeroHits = retaliationHeroAttacks.filter(a => a.isHit).length;
       const retaliationHeroCrits = retaliationHeroAttacks.filter(a => a.isCrit).length;
       // The attacking hero's blow lands as the retaliation when the defender
-      // struck first (attacker-side only — a defending hero never joins).
+      // struck first (attacker-side only - a defending hero never joins).
       const retJoiner = effectiveOutcome.retaliationAttackerHeroAttacks;
       const retJoinerHits = retJoiner.filter(a => a.isHit).length;
       const retJoinerCrits = retJoiner.filter(a => a.isCrit).length;
@@ -784,7 +784,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
         : '';
       // The hero on the receiving side of the retaliation (front-attached). Its
       // "took" line is placed AFTER the retaliator's own volley lines (matching the
-      // first-strike block: action → volley → the hero that took it).
+      // first-strike block: action -> volley -> the hero that took it).
       const retaliationHeroHostId = effectiveOutcome.strikerFirst === 'attacker' ? attacker.id : target.id;
       const retaliationHeroUnit = units.find(u => u.attachedToUnitId === retaliationHeroHostId && !u.isDeleted);
       let heroTookLine = '';
@@ -819,8 +819,8 @@ export function useCombatActions(deps: CombatActionsDeps) {
           heroDamage,
         )}${retKilledSuffix}`;
       }
-      // One clause per line, mirroring the first strike: retaliates → the volley
-      // (retaliator's hero joiner, then host) → the hero that TOOK it last.
+      // One clause per line, mirroring the first strike: retaliates -> the volley
+      // (retaliator's hero joiner, then host) -> the hero that TOOK it last.
       desc += `\n${retaliator.unitName} retaliates`;
       if (retJoinerActive) {
         desc += `\n${attackerHeroUnit!.unitName}: ${retJoiner.length} attacks${heroRollNote}, ${retJoinerHits} hits${retJoinerCrits > 0 ? `, ${retJoinerCrits} critical` : ''}, ${retJoinerDamage} damage`;
@@ -843,7 +843,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     }
 
     // Morale check for the attacker after taking damage (from the defender's first strike
-    // or from retaliation) — an attack that breaks morale routs regardless of who dealt the blow.
+    // or from retaliation) - an attack that breaks morale routs regardless of who dealt the blow.
     const attackerKilled = newAttackerHp <= 0;
     let attackerRouted = false;
     let attMoraleBreak = 0;
@@ -861,7 +861,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // attacker in the same chain does not compute damage from a stale snapshot.
     options?.onExecuted?.(subSteps);
 
-    // Only the attacked unit can rout — no morale cascade to nearby units.
+    // Only the attacked unit can rout - no morale cascade to nearby units.
     // `deferRouting` (opportunity attacks): the whole volley resolves first and the
     // caller issues a single ROUT afterwards, so an early break can't skip the
     // remaining attackers.
@@ -907,7 +907,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
   ) => {
     if (!isZocPursuitEnabled()) return;
     let live = units.find(u => u.id === mover.id) ?? mover;
-    if (live.hidden) return; // hidden units are concealed — no scatter/pursue reaction
+    if (live.hidden) return; // hidden units are concealed - no scatter/pursue reaction
     if (isAirborne(live.elevation, structureSurfaceAt(live.hex, structures, structureTemplates))) return; // flyers are never pursued
     // No pursuit off a RAISED surface (a garrison on a wall/worktop): the vacated
     // hex's entry cost is > 1.
@@ -949,7 +949,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
 
     // Nothing to do unless a hostile kill zone was actually LEFT. This gates the
     // WHOLE reaction (scatter included): entering a ZoC, or moving in open ground,
-    // must NOT scatter the mover — only disengaging does.
+    // must NOT scatter the mover - only disengaging does.
     const leftZoc = hostilesLeftZoc(live, originHex, destHex, units, alliances, formationsMap, structures, structureTemplates);
     if (leftZoc.length === 0) return;
 
@@ -960,24 +960,24 @@ export function useCombatActions(deps: CombatActionsDeps) {
         description: `${live.unitName} scatters on disengaging`,
         unitId: live.id,
         changes: [{ field: 'currentFormation', from: live.currentFormation, to: 'Scattered' }],
-      }], `${live.unitName} breaks formation to disengage — Scattered!`, { chained: true });
+      }], `${live.unitName} breaks formation to disengage - Scattered!`, { chained: true });
     }
 
     const candidates = pursuitCandidates(live, originHex, destHex, units, alliances, formationsMap, structures, structureTemplates);
     const sel = selectPursuer(candidates, opts?.attacker ?? null, units, alliances, formationsMap);
     if (!sel.pursuer) {
       for (const f of sel.failedAgr) {
-        addMessage(`${f.unit.unitName} AGR failed (${f.roll} > ${f.aggr}) — does not pursue`);
+        addMessage(`${f.unit.unitName} AGR failed (${f.roll} > ${f.aggr}) - does not pursue`);
       }
       if (sel.suppressed.length > 0) {
         const heroes = Array.from(new Set(sel.suppressed.map(s => s.hero.unitName))).join(', ');
-        addMessage(`No pursue on ${live.unitName} — held in line by ${heroes}'s Commanding Presence.`);
+        addMessage(`No pursue on ${live.unitName} - held in line by ${heroes}'s Commanding Presence.`);
       }
       return;
     }
     const pursuer = units.find(u => u.id === sel.pursuer!.id) ?? sel.pursuer;
     if (sel.pursuerRoll) {
-      addMessage(`${pursuer.unitName} passes AGR (${sel.pursuerRoll.roll} ≤ ${sel.pursuerRoll.aggr}) and pursues ${live.unitName}`);
+      addMessage(`${pursuer.unitName} passes AGR (${sel.pursuerRoll.roll} <= ${sel.pursuerRoll.aggr}) and pursues ${live.unitName}`);
     }
 
     // Free 1-hex step into the contact hex (only if it is empty), then a free
@@ -1004,12 +1004,12 @@ export function useCombatActions(deps: CombatActionsDeps) {
     });
   }, [units, alliances, formationsMap, performAttack, execute, addMessage]);
 
-  // A healing weapon (isHealing) recovers the target's HP instead of damaging it —
+  // A healing weapon (isHealing) recovers the target's HP instead of damaging it -
   // same dice mechanic as damage, capped at maxUnitHp. No combat sequence, AGR,
   // retaliation, morale, or LoS requirement (healing never misses). The alliance
   // gate in handleAttackRequest restricts this to same-alliance targets only.
   // Heals with the unit's FULL rank volley (same attack count as combat: rank
-  // capacity × weapon attacks), so a full-rank healer heals like a full-rank
+  // capacity x weapon attacks), so a full-rank healer heals like a full-rank
   // attacker strikes.
   const performHeal = useCallback(async (healer: Unit, target: Unit, weapon: Weapon) => {
     const rowCap = getRowCapacity(sizeCategories, healer.sizeCategory);
@@ -1060,7 +1060,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
       const lower = nextLowerFormation(attacker.currentFormation);
       if (lower) {
         changes.push({ field: 'currentFormation', from: attacker.currentFormation, to: lower });
-        dropText = ` — dropped to ${lower}`;
+        dropText = ` - dropped to ${lower}`;
       }
     }
     await execute('CHARGE_END', [{
@@ -1115,7 +1115,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
   }, [units, buildSwoopDropPlan]);
 
   /** A ground unit adjacent to a garrison on a HIGHER structure top may climb up
-   *  and melee it. One undoable command; MP-aware (too little MP → climb to the
+   *  and melee it. One undoable command; MP-aware (too little MP -> climb to the
    *  last 10-ft step, no attack). Returns false when not a climb-attack case. */
   const performClimbAttack = useCallback(async (attackerId: string, targetId: string): Promise<boolean> => {
     const attacker = units.find(u => u.id === attackerId);
@@ -1143,7 +1143,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
         ? isHeroMoveAffordable(budgetUnit, cost, maxMP)
         : isMoveAffordable(budgetUnit, cost, maxMP);
       if ((attacker.actionsAvailable ?? 0) < 1 || !affordable) {
-        addError(`${attacker.unitName} cannot afford the climb — no action/MP left`);
+        addError(`${attacker.unitName} cannot afford the climb - no action/MP left`);
         return true;
       }
     }
@@ -1177,7 +1177,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
 
   /**
    * Execute the swoop drop as ONE command: charge MOVE (hex + MP/action spend),
-   * ELEVATE (dive to melee), CHARGE distance tick, then the free melee attack —
+   * ELEVATE (dive to melee), CHARGE distance tick, then the free melee attack -
    * all applied atomically so undo never sees a half-moved state.
    */
   const performSwoopDrop = useCallback(async (attackerId: string, targetId: string) => {
@@ -1243,9 +1243,9 @@ export function useCombatActions(deps: CombatActionsDeps) {
     if ((target.currentUnitHp ?? 0) <= 0) return;
     // A downed hero may be dragged for recovery, but cannot initiate attacks.
     if ((attacker.currentUnitHp ?? 0) <= 0) return;
-    // Hidden units are concealed — they cannot be targeted until unhidden.
+    // Hidden units are concealed - they cannot be targeted until unhidden.
     if (target.hidden) {
-      addMessage(`${target.unitName} is hidden — cannot attack`);
+      addMessage(`${target.unitName} is hidden - cannot attack`);
       return;
     }
     if (!canControlUnit(attacker)) return;
@@ -1262,7 +1262,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
       const atTop = (attacker.elevation ?? 0) >= top;
       const isTopOccupant = !!ct && target.hex.q === ct.q && target.hex.r === ct.r;
       if (!atTop || !isTopOccupant) {
-        addMessage(`${attacker.unitName} is climbing — it can only attack the defender at the top of the wall`);
+        addMessage(`${attacker.unitName} is climbing - it can only attack the defender at the top of the wall`);
         return;
       }
     }
@@ -1299,9 +1299,9 @@ export function useCombatActions(deps: CombatActionsDeps) {
       return;
     }
 
-    // Hidden units are concealed — they cannot initiate attacks until unhidden.
+    // Hidden units are concealed - they cannot initiate attacks until unhidden.
     if (attacker.hidden) {
-      addMessage(`${attacker.unitName} is hidden — cannot attack`);
+      addMessage(`${attacker.unitName} is hidden - cannot attack`);
       return;
     }
 
@@ -1343,32 +1343,32 @@ export function useCombatActions(deps: CombatActionsDeps) {
         // No legal weapon reaches and the active one is a valid match: a genuine
         // range miss.
         flashRangeViolation(target.hex);
-        addMessage(`${attacker.unitName} cannot reach ${target.unitName} — out of range (max ${weapon.maxRange + rangeBonus} hexes)`);
+        addMessage(`${attacker.unitName} cannot reach ${target.unitName} - out of range (max ${weapon.maxRange + rangeBonus} hexes)`);
         return;
       }
-      // Otherwise the active weapon is illegal against this target's alliance —
+      // Otherwise the active weapon is illegal against this target's alliance -
       // fall through so the alliance gate below reports the real blocker.
     }
 
     // Hard alliance gate: offensive weapons may only target a DIFFERENT
     // alliance, healing weapons only the SAME alliance. No friendly fire and no
-    // healing an enemy (the old cross-alliance soft confirm is gone — those are
+    // healing an enemy (the old cross-alliance soft confirm is gone - those are
     // anti-intuitive and near-unused; the DM has explicit tools for them).
     const verdict = validateTargetAlliance(attackerGroup, targetGroup, weapon);
     if (verdict === 'friendly-fire') {
       // A same-team HERO dropped on a same-team unit is an attach/ride attempt,
-      // not an attack — report the real blocker (mount state first) instead of
+      // not an attack - report the real blocker (mount state first) instead of
       // the misleading friendly-fire message. Healing is verdict 'ok', so a
       // mounted hero can still heal a friendly (never reaches here).
       if (attacker.isHero && attacker.team === target.team) {
         addMessage(describeAttachBlocker(attacker, target, targetHasHero));
         return;
       }
-      addMessage(`${attacker.unitName} cannot attack ${target.unitName} — same alliance`);
+      addMessage(`${attacker.unitName} cannot attack ${target.unitName} - same alliance`);
       return;
     }
     if (verdict === 'heal-enemy') {
-      addMessage(`${attacker.unitName} cannot heal ${target.unitName} — different alliance`);
+      addMessage(`${attacker.unitName} cannot heal ${target.unitName} - different alliance`);
       return;
     }
 
@@ -1378,11 +1378,11 @@ export function useCombatActions(deps: CombatActionsDeps) {
       await performHeal(attacker, target, weapon);
       return;
     }
-    // Fog-of-war gate: a unit cannot attack what its OWN side cannot see — even a
+    // Fog-of-war gate: a unit cannot attack what its OWN side cannot see - even a
     // DM-controlled unit (the DM's translucent overlay is viewer convenience, not
     // the unit's sight). Healing above is LoS-free by design, so it is exempt.
     if (canAttackTarget && !canAttackTarget(attacker, target)) {
-      addError(`${attacker.unitName} cannot see ${target.unitName} — it is hidden in the dark beyond the side's sight`);
+      addError(`${attacker.unitName} cannot see ${target.unitName} - it is hidden in the dark beyond the side's sight`);
       return;
     }
     // Magic (area) weapons always act at range. At adjacency a ranged weapon is
@@ -1392,7 +1392,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const inTargetKillZone = isInKillZone(target, attacker.hex, attacker.elevation, structureSurfaceAt(target.hex, structures, structureTemplates), structures, structureTemplates);
     const attackType = attackKind(weapon, isAdjacent, inTargetKillZone);
     if (attackType === 'none') {
-      addMessage(`${attacker.unitName} cannot reach ${target.unitName} — get within 10 ft to melee`);
+      addMessage(`${attacker.unitName} cannot reach ${target.unitName} - get within 10 ft to melee`);
       return;
     }
     const isRangedThisAttack = attackType === 'ranged';
@@ -1401,21 +1401,21 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // zone or hex structure) or a wall. AoE magic casts take the separate cast
     // path below and are NOT blocked.
     if (attacksBlocked(attacker, target, isRangedThisAttack, { structures, templates: structureTemplates, zones: groundZones })) {
-      addError(`${attacker.unitName} cannot attack ${target.unitName} — attacks are blocked there`);
+      addError(`${attacker.unitName} cannot attack ${target.unitName} - attacks are blocked there`);
       return;
     }
 
     // A war machine cannot fire in Scattered: it has lost its facing, and the
-    // machine can never shoot 360°. (Melee is unaffected; this gates ONLY war
+    // machine can never shoot 360deg. (Melee is unaffected; this gates ONLY war
     // machines, not ordinary Scattered units.)
     if (weapon.warMachine && isRangedThisAttack && attacker.currentFormation === 'Scattered') {
-      addMessage(`${attacker.unitName} (Scattered) cannot fire ${weapon.name} — the war machine has lost its facing`);
+      addMessage(`${attacker.unitName} (Scattered) cannot fire ${weapon.name} - the war machine has lost its facing`);
       return;
     }
 
     // War machines are crew-served whole-turn weapons: gate on the attack cap, then
     // the action pool (a unit needs 2 actions, a hero 5), and a Hero operating one
-    // is illegal — all soft-confirmed BEFORE rolling to-hit / opening the window.
+    // is illegal - all soft-confirmed BEFORE rolling to-hit / opening the window.
     // `forceAction` (the confirm resume) skips the gate; a hero that got through is
     // flagged red (illegal).
     if (weapon.warMachine && isRangedThisAttack && !weapon.freeAction) {
@@ -1438,7 +1438,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
 
     // War machine: crew-served (per-unit attacks). Against a HERO or a lone
     // survivor it resolves as a normal ranged attack (falls through below).
-    // Against a troop unit it BOMBARDS — roll the shots and place one AoE marker
+    // Against a troop unit it BOMBARDS - roll the shots and place one AoE marker
     // per hit over the target's troops.
     if (weapon.warMachine && isRangedThisAttack && reachDist >= (weapon.minRange ?? 0) && !target.isHero && target.currentTroopCount > 1) {
       const shots = Math.max(1, weapon.numberOfAttacks ?? 1);
@@ -1454,9 +1454,9 @@ export function useCombatActions(deps: CombatActionsDeps) {
       const mode = combatRollMode({ attackerAdvantage: aFlags.advantage, attackerDisadvantage: aFlags.disadvantage, targetAdvantage: tFlags.grantAdvantage, targetDisadvantage: tFlags.grantDisadvantage, rangeDisadvantage: rangeDis, losDisadvantage: losDis }).mode;
       const { hits, rolls: toHitRolls } = rollWarMachineHits(shots, attackBonus, targetAc, Math.random, mode);
       if (hits <= 0) {
-        const plain = `${attacker.unitName} fires ${weapon.name} at ${target.unitName} — all ${shots} shot(s) missed`;
+        const plain = `${attacker.unitName} fires ${weapon.name} at ${target.unitName} - all ${shots} shot(s) missed`;
         addMessage(plain, `${plain} ${formatWarMachineToHit(toHitRolls, attackBonus, targetAc)}`);
-        // The shot was fired — spend the whole-turn cost even on a total miss.
+        // The shot was fired - spend the whole-turn cost even on a total miss.
         if (!weapon.freeAction) {
           await execute('ATTACK', [{
             type: 'ATTACK',
@@ -1498,7 +1498,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
         maxMarkers: hits,
         warMachine: { toHit: toHitRolls, attackBonus, ac: targetAc },
       });
-      addMessage(`${attacker.unitName} fires ${weapon.name} at ${target.unitName} — ${hits}/${shots} hit — place ${hits} blast marker(s)`);
+      addMessage(`${attacker.unitName} fires ${weapon.name} at ${target.unitName} - ${hits}/${shots} hit - place ${hits} blast marker(s)`);
       return;
     }
 
@@ -1539,19 +1539,19 @@ export function useCombatActions(deps: CombatActionsDeps) {
     }
 
     // A back-attached (Protected) hero sits behind its host with no forward line
-    // of sight. It may only attack into the HOST's REAR cone — computed from the
+    // of sight. It may only attack into the HOST's REAR cone - computed from the
     // host's hex/facing, not the hero's stale own facing. Heal/magic (handled
     // above) stay LoS-free. The cone rule is `inHostRearCone` (combat/protectedHero).
     const protectedHost = isProtectedHero(attacker) ? protectedHeroHost(attacker, units) : null;
     if (isProtectedHero(attacker) && !protectedHost) {
-      addError(`${attacker.unitName} is attached to no unit — cannot attack`);
+      addError(`${attacker.unitName} is attached to no unit - cannot attack`);
       return;
     }
 
     // Arc / formation validation for attackers. The formations matrix drives which
     // arcs each formation may melee / ranged-attack into. The matrix arcs are
     // relative to the ATTACKER's own body (like threat_arcs / stop_enemy_movement_arcs),
-    // so the arc here is where the TARGET sits relative to the attacker's facing —
+    // so the arc here is where the TARGET sits relative to the attacker's facing -
     // not the target's facing. A protected hero uses its HOST's origin/facing and
     // is further restricted to the host's rear cone.
     const attackerForm = formationsMap[attacker.currentFormation];
@@ -1604,7 +1604,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
         return;
       }
       const result = await performAttack(attacker, target, false, { isCharging: true, mainTarget: opts?.mainTarget, damageDice: opts?.damageDice });
-      // undefined = the retaliation-cap prompt is open — its handlers resume the
+      // undefined = the retaliation-cap prompt is open - its handlers resume the
       // attack and finish the charge; don't end the charge here.
       if (!result) return;
       // Charge-over: if the combat left the attacker standing and the target

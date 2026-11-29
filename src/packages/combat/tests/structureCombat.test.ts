@@ -147,8 +147,8 @@ describe('resolveHexStructureAttack (simultaneous door + HP)', () => {
 
   it('multi-attack sums only the rolls that meet the DT', () => {
     // 3 attacks: each rolls to-hit (face 10 = hit vs AC 10) then a damage roll
-    // (6, 6, 4 against DT 5) — the two 6s land, the 4 is shrugged.
-    const face = (n: number) => (n - 1) / 6;   // 1d6 → n
+    // (6, 6, 4 against DT 5) - the two 6s land, the 4 is shrugged.
+    const face = (n: number) => (n - 1) / 6;   // 1d6 -> n
     const d20 = (n: number) => (n - 0.5) / 20; // d20 face n
     let i = 0; const seq = [d20(10), face(6), d20(10), face(6), d20(10), face(4)];
     const rng = () => seq[i++];
@@ -160,14 +160,14 @@ describe('resolveHexStructureAttack (simultaneous door + HP)', () => {
   });
 
   it('requires a to-hit vs the AC (a miss deals nothing; nat 20 hits)', () => {
-    // to-hit face 5 (+0 bonus) < AC 10 → miss for both attacks.
+    // to-hit face 5 (+0 bonus) < AC 10 -> miss for both attacks.
     let i = 0; const seq = [(5 - 0.5) / 20, (5 - 0.5) / 20];
     const miss = resolveHexStructureAttack(template(), inst(), bow, () => seq[i++], 2);
     expect(miss.hits).toBe(0);
     expect(miss.toHit).toEqual([5, 5]);
     expect(miss.rolls).toEqual([]);
     expect(miss.applied).toBe(0);
-    // AC 99 with a nat 20 → hit.
+    // AC 99 with a nat 20 -> hit.
     const nat20 = resolveHexStructureAttack(template({ ac: 99 }), inst(), bow, () => (20 - 0.5) / 20, 1);
     expect(nat20.hits).toBe(1);
   });

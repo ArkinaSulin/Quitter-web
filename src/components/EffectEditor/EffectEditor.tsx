@@ -1,8 +1,8 @@
 'use client';
 // src/components/EffectEditor/EffectEditor.tsx
-// Effect Editor (3 panels like Unit Editor). Author reusable effect templates —
+// Effect Editor (3 panels like Unit Editor). Author reusable effect templates -
 // a name/color/image/layer plus a list of modifiers (ac/morale/movement/dot/
-// hp_borrow/entry/mp_cost) — that any scenario can apply.
+// hp_borrow/entry/mp_cost) - that any scenario can apply.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/packages/infra/supabase';
 import { ImagePickerModal } from '@/components/ImagePickerModal';
@@ -138,7 +138,7 @@ export default function EffectEditor({ readOnly: capabilityReadOnly }: { readOnl
   const summary = useMemo(
     () =>
       draft
-        ? draft.modifiers.map(m => modifierSummary(m)).join(' · ') || '(no modifiers)'
+        ? draft.modifiers.map(m => modifierSummary(m)).join(' - ') || '(no modifiers)'
         : '',
     [draft],
   );
@@ -163,7 +163,7 @@ export default function EffectEditor({ readOnly: capabilityReadOnly }: { readOnl
       </header>
 
       <div className="flex flex-1 min-h-0">
-        {/* LEFT — template selector */}
+        {/* LEFT - template selector */}
         <div className="w-52 lg:w-64 shrink-0 border-r border-gray-700 p-2 space-y-1 overflow-y-auto">
           {!readOnly && (
             <button onClick={fresh} className="w-full py-1.5 rounded bg-emerald-800 hover:bg-emerald-700 text-sm mb-2">
@@ -186,7 +186,7 @@ export default function EffectEditor({ readOnly: capabilityReadOnly }: { readOnl
               <span className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style={{ backgroundColor: t.color }} />
               {t.name}
               <span className="block text-[10px] text-gray-400">
-                {t.scope} · {t.modifiers.map(m => m.kind).join('+') || '—'}
+                {t.scope} - {t.modifiers.map(m => m.kind).join('+') || '-'}
               </span>
               <span className="mt-0.5 block">
                 <OwnerChip ownership={ownership} ownerId={t.ownerId} />
@@ -195,7 +195,7 @@ export default function EffectEditor({ readOnly: capabilityReadOnly }: { readOnl
           ))}
         </div>
 
-        {/* MIDDLE — editor */}
+        {/* MIDDLE - editor */}
         <div className="flex-1 min-w-0 p-4 overflow-y-auto">
           {!draft ? (
             <p className="text-gray-500 text-sm">Select an effect from the list (or create one) to edit it.</p>
@@ -253,7 +253,7 @@ export default function EffectEditor({ readOnly: capabilityReadOnly }: { readOnl
                   </select>
                 </label>
               </div>
-              <label className="block text-xs text-gray-400">Image size — {draft.imageScale}%
+              <label className="block text-xs text-gray-400">Image size - {draft.imageScale}%
                 <input
                   type="range" min={10} max={300} step={5}
                   value={draft.imageScale}
@@ -276,7 +276,7 @@ export default function EffectEditor({ readOnly: capabilityReadOnly }: { readOnl
                 <label className="text-xs text-gray-400">Duration (caster activations)
                   <input className={input} type="number" min={1} max={50} value={draft.defaultDuration} disabled={readOnly || draft.permanent} onChange={e => setDraft({ ...draft, defaultDuration: Math.max(1, Math.floor(Number(e.target.value) || 1)) })} />
                 </label>
-                <label className="text-xs text-gray-400">Elevation (ft) — 0 = ground
+                <label className="text-xs text-gray-400">Elevation (ft) - 0 = ground
                   <input className={input} type="number" min={0} step={10} value={draft.elevation} disabled={readOnly} onChange={e => setDraft({ ...draft, elevation: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
                 </label>
               </div>
@@ -289,11 +289,11 @@ export default function EffectEditor({ readOnly: capabilityReadOnly }: { readOnl
                   onChange={e => setDraft({ ...draft, permanent: e.target.checked })}
                   className="h-3.5 w-3.5 accent-amber-400"
                 />
-                Permanent — never ticks or expires (innate / board feature)
+                Permanent - never ticks or expires (innate / board feature)
               </label>
 
               <div>
-                <p className="text-xs text-gray-400 mb-1">Modifiers (combine freely — e.g. Haunted = AC −2 + Morale −1)</p>
+                <p className="text-xs text-gray-400 mb-1">Modifiers (combine freely - e.g. Haunted = AC -2 + Morale -1)</p>
                 <div className="space-y-1.5">
                   {draft.modifiers.map((m, i) => (
                     <EffectModifierFields
@@ -336,7 +336,7 @@ export default function EffectEditor({ readOnly: capabilityReadOnly }: { readOnl
           )}
         </div>
 
-        {/* RIGHT — preview summary */}
+        {/* RIGHT - preview summary */}
         <div className="w-56 lg:w-80 shrink-0 border-l border-gray-700 p-4 space-y-3 overflow-y-auto">
           <p className="text-[10px] uppercase tracking-wide text-gray-500">Preview</p>
           {!draft ? (
@@ -356,7 +356,7 @@ export default function EffectEditor({ readOnly: capabilityReadOnly }: { readOnl
               <p className="text-xs text-gray-300">{summary}</p>
               <p className="text-[11px] text-gray-500">{draft.description}</p>
               <p className="text-[11px] text-gray-500">
-                Scope: {draft.scope} · Layer: {draft.layer} · Duration: {draft.defaultDuration}
+                Scope: {draft.scope} - Layer: {draft.layer} - Duration: {draft.defaultDuration}
               </p>
             </>
           )}

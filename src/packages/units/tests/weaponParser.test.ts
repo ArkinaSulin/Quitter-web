@@ -266,7 +266,7 @@ describe('war machine helpers', () => {
     expect(isWarMachineUnit({ weaponString: '' })).toBe(false);
   });
 
-  it('warMachineTurnActionCost: 2 actions per 60° in Open Order only', () => {
+  it('warMachineTurnActionCost: 2 actions per 60deg in Open Order only', () => {
     expect(warMachineTurnActionCost({ weaponString: wm, currentFormation: 'Open Order' }, 1)).toBe(2);
     expect(warMachineTurnActionCost({ weaponString: wm, currentFormation: 'Open Order' }, 3)).toBe(6);
     expect(warMachineTurnActionCost({ weaponString: wm, currentFormation: 'Scattered' }, 1)).toBeNull();
@@ -281,10 +281,10 @@ describe('formatWeaponDisplay', () => {
     expect(formatWeaponDisplay(weapon)).toBe('Spear 1x +3 1d6+1 1hex');
   });
 
-  it('formats a ranged weapon with max range as range–maxRange', () => {
+  it('formats a ranged weapon with max range as range-maxRange', () => {
     const weapon: Weapon = { name: 'Longbow', attackBonus: 3, damageDice: '1d8', isHealing: false, range: 4, maxRange: 8, magicDimension: 0, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 1, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10 };
 
-    expect(formatWeaponDisplay(weapon)).toBe('Longbow 1x +3 1d8 4–8hex');
+    expect(formatWeaponDisplay(weapon)).toBe('Longbow 1x +3 1d8 4-8hex');
   });
 
   it('shows a single range when maxRange equals range', () => {
@@ -296,7 +296,7 @@ describe('formatWeaponDisplay', () => {
   it('formats an area weapon with radius', () => {
     const weapon: Weapon = { name: 'Fireball', attackBonus: 7, damageDice: '8d6', isHealing: false, range: 4, maxRange: 8, magicDimension: 2, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 2, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10 };
 
-    expect(formatWeaponDisplay(weapon)).toBe('Fireball 2x +7 8d6 4–8hex 2ft');
+    expect(formatWeaponDisplay(weapon)).toBe('Fireball 2x +7 8d6 4-8hex 2ft');
   });
 
   it('shows a (h) appendix for healing weapons', () => {
@@ -387,5 +387,10 @@ describe('war machine reload steps', () => {
     // An explicit personal/magic class clears the legacy flag.
     const personal = parseWeapons('Spear,3,1d6,false,1,0,0,false,false,false,false,1,true,Dex,circle,10,true,0,0,personal')[0];
     expect(personal.warMachine).toBe(false);
+  });
+
+  it('ignores legacy trailing max-target data', () => {
+    const legacy = parseWeapons('Ballista,3,2d6,false,2,8,0,false,false,false,false,1,true,Dex,circle,10,true,0,0,warmachine,2,3')[0];
+    expect(legacy.reloadSteps).toBe(2);
   });
 });

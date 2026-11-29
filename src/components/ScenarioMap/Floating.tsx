@@ -4,7 +4,7 @@
 // The ONE floating-layer primitive for the scenario UI: tooltips and small
 // pop-up menus (context menu, message menu, effect/structure/unit-template
 // tooltips). It PORTALS to document.body and positions with `position: fixed`,
-// so it is always bound to the BROWSER viewport — never clipped or re-anchored
+// so it is always bound to the BROWSER viewport - never clipped or re-anchored
 // by a panel's `overflow-hidden` or `backdrop-blur` (which creates a containing
 // block for fixed descendants). Sizing is measured, never estimated.
 //
@@ -30,7 +30,7 @@ interface FloatingProps {
   z?: number;
   /** Interactive menus receive pointer events; tooltips do not. */
   interactive?: boolean;
-  /** Visual styles (background/border/padding/width…). `fixed`/pointer-events/z are owned here. */
+  /** Visual styles (background/border/padding/width...). `fixed`/pointer-events/z are owned here. */
   className?: string;
   children: React.ReactNode;
 }

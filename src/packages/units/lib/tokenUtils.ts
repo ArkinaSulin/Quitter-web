@@ -51,13 +51,13 @@ export function getFormationConfig(
     baseRows = Math.floor(baseRows / 2);
   }
 
-  // Determine effective formation – mounted Phalanx/Shield Wall become Routed
+  // Determine effective formation - mounted Phalanx/Shield Wall become Routed
   let effectiveFormation = formation;
   if (isMounted && (formation === 'Phalanx' || formation === 'Shield Wall')) {
     effectiveFormation = 'Routed';
   }
 
-  // Scatter layout depends on formation, not on row capacity — preserve it even
+  // Scatter layout depends on formation, not on row capacity - preserve it even
   // when visualDotsPerRow comes from the DB (mounted Scattered = circle, else random).
   let scatteredLayout: 'random' | 'circle' = 'random';
   if (isMounted && effectiveFormation === 'Scattered') {
@@ -65,7 +65,7 @@ export function getFormationConfig(
   }
 
   // If visualDotsPerRow provided from DB, use it directly (skip hardcoded logic).
-  // Formation-specific row spacing is still honored — Phalanx/Shield Wall pack
+  // Formation-specific row spacing is still honored - Phalanx/Shield Wall pack
   // their ranks close together (nearly touching), everything else spreads 2.0.
   if (visualDotsPerRow !== undefined) {
     let rowSpacing = 2.0;
@@ -205,7 +205,7 @@ export function generateDotPositions(
   const padding = dotRadius * 0.5;
 
   // A charging LOOSE unit (Scattered/Routed) forms a forward triangle instead of
-  // its scattered blob. (A charging FORMED unit uses the chevron below — loose
+  // its scattered blob. (A charging FORMED unit uses the chevron below - loose
   // formations return here, so they never reach it.)
   if (chargeStagger && (effectiveFormation === 'Scattered' || effectiveFormation === 'Routed')) {
     return generateTrianglePositions(troopCount, maxTroopCount, tokenWidth, topStart, topEnd, dotRadius);
@@ -373,7 +373,7 @@ function generateCirclePositions(
   dotRadius: number,
   padding: number,
   random: () => number,
-  isMounted: boolean
+  isMounted: boolean,
 ): Array<{ x: number; y: number; isDead: boolean; direction?: number }> {
   const positions: Array<{ x: number; y: number; isDead: boolean; direction?: number }> = [];
   const count = Math.min(maxTroopCount, 40);
@@ -381,7 +381,7 @@ function generateCirclePositions(
   const centerY = (topStart + topEnd) / 2;
   const outerRadius = Math.min(tokenWidth, topEnd - topStart) * 0.50;
 
-  // ≤ 20: 2 rings (outer 12, inner 8). > 20: 3 rings (outer 21, mid 13, inner 6).
+  // <= 20: 2 rings (outer 12, inner 8). > 20: 3 rings (outer 21, mid 13, inner 6).
   // Proportional radii = equal arc distance on every ring.
   const rings = count <= 20
     ? [
@@ -415,7 +415,7 @@ function generateCirclePositions(
   return positions;
 }
 
-/** Live troops of a charging LOOSE unit: a forward (apex-up) triangle — one dot
+/** Live troops of a charging LOOSE unit: a forward (apex-up) triangle - one dot
  *  on the top row, growing one wider per row down to the base. Deterministic so
  *  the shape is stable across frames (no scatter seed needed). */
 function generateTrianglePositions(
@@ -430,7 +430,7 @@ function generateTrianglePositions(
   const count = Math.min(maxTroopCount, 40);
   if (count <= 0) return positions;
 
-  // Rows grow 1, 2, 3, … so a triangular number covers `count`.
+  // Rows grow 1, 2, 3, ... so a triangular number covers `count`.
   const rows = Math.max(1, Math.round((Math.sqrt(8 * count + 1) - 1) / 2));
   const centerX = tokenWidth / 2;
   const maxRowWidth = Math.max(0, tokenWidth - dotRadius * 2);

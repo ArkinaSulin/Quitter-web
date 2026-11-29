@@ -227,7 +227,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
   const formationOptions = Object.values(formationsMap)
     .map(f => f.name)
     // Fearless units can never enter Routed (a fearless hero stays in its own
-    // formation while down) — hide it from the picker and availability chips.
+    // formation while down) - hide it from the picker and availability chips.
     .filter(name => !(draft.ignoreMoraleChecks && name === 'Routed'))
     .sort((a, b) => getOrganizationLevel(b) - getOrganizationLevel(a) || a.localeCompare(b));
 
@@ -290,7 +290,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
     if (formationChange) {
       changes.push({ field: 'organizationLevel', from: unit.organizationLevel, to: getOrganizationLevel(formationChange.to) });
     }
-    // Derived: maxUnitHp recomputes from troopHp × maxTroopCount whenever either changes.
+    // Derived: maxUnitHp recomputes from troopHp x maxTroopCount whenever either changes.
     const maxTroopChange = changes.find(c => c.field === 'maxTroopCount')?.to ?? unit.maxTroopCount;
     if (changes.some(c => c.field === 'troopHp') || changes.some(c => c.field === 'maxTroopCount')) {
       changes.push({ field: 'maxUnitHp', from: unit.maxUnitHp, to: parsedTroopHp * Math.max(1, maxTroopChange) });
@@ -337,13 +337,13 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
         className="bg-gray-900 border border-gray-600 rounded-xl shadow-2xl w-[460px] max-h-[92vh] flex flex-col"
         style={{ left: pos.x, top: pos.y, position: 'absolute' }}
       >
-        {/* Title bar — drag to move */}
+        {/* Title bar - drag to move */}
         <div
           className="flex items-center justify-between px-4 py-2 border-b border-gray-700 cursor-move select-none rounded-t-xl bg-gray-800"
           onMouseDown={startDrag}
         >
-          <span className="text-white font-semibold text-sm">Edit Unit — {unit.unitName}</span>
-          <button onClick={onClose} className="text-gray-400 hover:text-white text-sm px-1">✕</button>
+          <span className="text-white font-semibold text-sm">Edit Unit - {unit.unitName}</span>
+          <button onClick={onClose} className="text-gray-400 hover:text-white text-sm px-1">X</button>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5">
@@ -485,7 +485,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
             </div>
           </div>
 
-          {/* Weapons — edited via the shared weapon editor */}
+          {/* Weapons - edited via the shared weapon editor */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs text-gray-300">Weapons</label>
@@ -509,7 +509,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
                       className="text-[10px] bg-gray-700 hover:bg-gray-600 text-white rounded px-1.5 py-0.5 disabled:opacity-40"
                       title="Move up (weapon order = priority: index 0 is the primary)"
                     >
-                      ↑
+                      ^
                     </button>
                     <button
                       onClick={() => setWeaponsDraft(list => i < list.length - 1 ? list.map((x, j) => j === i ? list[i + 1] : j === i + 1 ? list[i] : x) : list)}
@@ -517,7 +517,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
                       className="text-[10px] bg-gray-700 hover:bg-gray-600 text-white rounded px-1.5 py-0.5 disabled:opacity-40"
                       title="Move down"
                     >
-                      ↓
+                      v
                     </button>
                     <button
                       onClick={() => { setWeaponEditingIndex(i); setWeaponEditorOpen(true); }}
@@ -529,7 +529,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
                       onClick={() => setWeaponsDraft(list => list.filter((_, j) => j !== i))}
                       className="text-[10px] bg-red-700 hover:bg-red-600 text-white rounded px-1.5 py-0.5"
                     >
-                      ×
+                      x
                     </button>
                   </div>
                 </div>
@@ -537,7 +537,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
             )}
           </div>
 
-          {/* Mount split — per-pair, rider only */}
+          {/* Mount split - per-pair, rider only */}
           {unit.attachedPosition === 'rider' && (
             <div className="rounded border border-gray-700 p-2 space-y-1">
               <div className="flex items-center justify-between">
@@ -556,7 +556,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
             </div>
           )}
 
-          {/* Effects (own, non-zone) — edit/remove via the shared effect handlers */}
+          {/* Effects (own, non-zone) - edit/remove via the shared effect handlers */}
           <div className="space-y-1.5">
             <label className="text-xs text-gray-300">Effects</label>
             {(unit.effects ?? []).filter(e => !e.zoneHex).length === 0 ? (
@@ -583,7 +583,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
                         onClick={() => onRemoveEffect(e.key)}
                         className="text-[10px] bg-red-700 hover:bg-red-600 text-white rounded px-1.5 py-0.5"
                       >
-                        ×
+                        x
                       </button>
                     )}
                   </div>
@@ -597,7 +597,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
           </p>
         </div>
 
-        {/* Pinned footer — always visible, no scroll needed to save */}
+        {/* Pinned footer - always visible, no scroll needed to save */}
         <div className="flex justify-end gap-2 px-4 py-3 border-t border-gray-700 bg-gray-900">
           <button onClick={onClose} className="px-4 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-white text-sm">
             Cancel
@@ -607,7 +607,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
             disabled={saving}
             className="px-4 py-1.5 rounded bg-amber-700 hover:bg-amber-600 text-white text-sm disabled:opacity-50"
           >
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? 'Saving...' : 'Save'}
           </button>
         </div>
       </div>

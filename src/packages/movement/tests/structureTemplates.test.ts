@@ -34,7 +34,7 @@ describe('mapStructureRow', () => {
       updated_at: 'b',
     });
     expect(t?.anchor).toBe('edge');
-    expect(t?.mpClimbUp).toBe(4); // null → default 4 (columns are NOT NULL DEFAULT 4)
+    expect(t?.mpClimbUp).toBe(4); // null -> default 4 (columns are NOT NULL DEFAULT 4)
     expect(t?.mpClimbDown).toBe(4);
     expect(t?.mpMountedUp).toBe(-1); // kept (hard block)
     expect(t?.mpMountedDown).toBe(2);

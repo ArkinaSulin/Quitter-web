@@ -61,11 +61,14 @@ tables.
 | `user_profile_last_change` (view) | Admin-panel read model: profile + latest `admin_role_changes` row + changer name | see `03` |
 | `user_has_access(permission)` | SECURITY DEFINER helper returning whether the caller's role grants `permission` | used inside RLS policies |
 | `admin_game_settings` | Game-wide JSONB key/value balance constants | RLS: select authenticated, write admin |
-| `scenarios` | One battle. `name`, creator, password_hash, `map_data` jsonb, screenshot, `turn_number`, `current_turn_alliance`, `free_move`, `room_open`, deletion-request columns, `dm_heartbeat_at`, `halloween_siege` jsonb | creator is the GM |
+| `scenarios` | One battle. `name`, creator, password_hash, screenshot, `turn_number`, `current_turn_alliance`, `free_move`, `room_open`, deletion-request columns, `halloween_siege` jsonb, `map_data_version` | creator is the GM; **not** the heartbeat (see `scenario_heartbeat_tracker`) and **not** the map payload (see `scenario_runtime_map_data`) |
+| `scenario_runtime_map_data` | One row per scenario: `scenario_id`, `map_data` jsonb, `version`, `updated_at` | scenario instance map state; **not** realtime-published; clients fetch it when `scenarios.map_data_version` changes |
+| `scenario_heartbeat_tracker` | One row per scenario: `scenario_id`, `dm_heartbeat_at` | tiny liveness table, polled; never publishes the large `scenarios` row |
 | `scenario_participants` | user ↔ scenario: `role` (GM/AssistGM/SuperPlayer/Player), `team` | team drives control |
 | `scenario_team_alliance` | team → alliance group (`friendly`/`enemy`/`neutral`) per scenario | realtime-published |
 | `scenario_role_access_rights` | Per-scenario-role permission matrix (Player…AssistGM) | see `03` |
-| `scenario_command_log` | Append-only command history; `seq BIGSERIAL`, `sub_steps jsonb`, `chained`, `deleted_at` | the timeline; see `04` |
+| `scenario_command_log` | Append-only command header; `seq BIGSERIAL`, `fallen` jsonb, `chained`, `deleted_at` | authoritative order; **realtime-published** |
+| `scenario_command_substeps` | One row per command: `command_id`, `scenario_id`, `sub_steps` jsonb | payload; **not** published; fetched for undo/replay/stats |
 | `scenario_replay_state` | Persisted replay mode/cursor/playing per scenario | see `12` |
 | `units` | Live battlefield instances (a copy of the template + dynamic state) | key columns below |
 | `unit_templates` | Authorable blueprints (the Unit Library) | RLS: read = `view_unit_editor`, write = `unit_editor` |
@@ -74,7 +77,10 @@ tables.
 | `map_images` (bucket) / `maps` | Reusable authored maps (`image_url`, `offset_x/y`, `scale`, `grid_radius`, `terrain_costs jsonb`, `hex_effects`, `structures`) | see `13`, `18` |
 | `map_structure_templates` | Authored map-feature library (walls, spikes, gates, towers) | see `18` |
 | `ship_armors`, `ship_components`, `ship_weapons`, `ship_crews`, `ship_templates` (+ join tables) | Archfar's Shipyard catalogs (UUID id + unique `name`; optional components are `ship_components` rows) and template data | see `16` |
-| `ship_spelljammer` | Placed ship instances (engine pending) | reserved |
+| `ship_spelljammer` | Placed ship instances | snapshot payload; **not** realtime-published |
+| `ship_spelljammer_runtime` | Per-ship runtime mirror: `state` (all columns except `snapshot`), `snapshot_version` | Realtime-published; fetch snapshot on version change |
+| `ship_campaign` | Campaign ship versions | snapshot payload; **not** realtime-published |
+| `ship_campaign_runtime` | Per-version runtime mirror: `state`, `snapshot_version`, owner/scenario ids | Realtime-published |
 | `units.effects` | jsonb `UnitEffect[]` on the units row (not a table) | migration 073 |
 | Storage buckets | `scenario_screenshots`, `unit_images`, `map_images`, `effect_images`, `structure_images`, `ship_images` | public read |
 
@@ -220,7 +226,7 @@ as applied in the notes — check the live DB before relying on it).
 | 151 | Ability scores split from saving throws: `str..cha` = abilities, `str_sav..cha_sav` = save bonuses (also on `unit_templates`; `unit_field_to_column` updated) | applied (schema verified 2026-11-14) |
 | 152 | Scenario Spelljammer mode: `ship_mode`, `ship_firing_arcs`, `ship_step` | applied (schema verified 2026-11-14) |
 | 153 | Ship weapon reload/area fields: `reload_steps`, `magic_dimension`, `shape`, `saving_throw`, `save_dc`, `on_save_half_or_neg` | applied (schema verified 2026-11-14) |
-| 154 | `ship_components.is_ram` + hull repair station | applied (schema verified 2026-11-14) |
+| 154 | `ship_components.is_ram` + hull repair station (ram moved to `ship_weapons.ram_type` by 190) | applied (schema verified 2026-11-14) |
 | 155 | `ship_spelljammer` runtime columns (`snapshot`, `stations`, `crew_state`, `reload`, `card_state` (renamed by 169), movement fields) | applied (schema verified 2026-11-14) |
 | 156 | `ship_spelljammer` RLS (participant read, GM write) | applied (logic; not anon-verifiable) |
 | 157 | `SHIP` command sub-steps + `ship_step` scenario field | applied (logic; not anon-verifiable) |
@@ -247,12 +253,21 @@ as applied in the notes — check the live DB before relying on it).
 | 177 | Content ownership: `owner_id` on the authoring tables, `is_admin_user`/`owns_content`/`enforce_content_owner` trigger (creator-locked edits, NULL = admin-only), normalises the old `created_by` columns | applied |
 | 178 | Campaign numbering: server-authoritative `fork_campaign_version` (family max + 1, rename resets to 1), `roman_numeral`, owner-only `renumber_campaign_family` repair | applied |
 | 179 | Fix ambiguous `numeral` in `fork_campaign_version` (rename the PL/pgSQL variable and CTE column) | pending |
-| 180 | Ship weapon `max_targets` (default 1, `>= 1`; Mangonel rows seeded to 3) | pending |
+| 180 | Ship weapon `max_targets` (default 1, `>= 1`; Mangonel rows seeded to 3) — superseded by 190 (default 0) | pending |
 | 181 | Drop `ship_weapons.damage_formula` (ship weapons use authored `damage`; ram uses a derived formula) | pending |
 | 182 | Ground movement + atmosphere pools + claw threat: `ship_components.is_terrain_legs`/`ground_mp`, `ship_weapons.threat`, `ship_spelljammer.mp_spent`/`fp_spent`, ship field mapping | pending |
 | 183 | Drop unused catalog `image_url` plus free-form `ship_components.effect` and `ship_weapons.special` notes | pending |
 | 184 | Land-unit deployed warmachine state: `units.deployed_war_machine` + field mapping | pending |
 | 185 | Deployed war machine 5-step state: `units.war_machine_state` jsonb + field mapping | pending |
+| 189 | Unit war-machine crew targets: `unit_weapons.max_targets` (default 0, `>= 0`; 0 = ship HP/components only) | applied |
+| 190 | Drop derived `unit_weapons.max_targets`; ship weapon `number_of_attacks` (default 1), `grapple` (default false), `ram_type` (`none`/`piercing`/`bludgeoning`), `max_targets` default 0 and all rows reset to 0; drop `ship_components.is_ram` | pending |
+| 191 | Move DM heartbeat to `scenario_heartbeat_tracker` (tiny polled table); drop `scenarios.dm_heartbeat_at` | pending |
+| 192 | Move `scenarios.map_data` to `scenario_runtime_map_data`; add `scenarios.map_data_version` and fetch-on-version-change | pending |
+| 193 | Ship runtime mirror tables (`ship_spelljammer_runtime`, `ship_campaign_runtime`); base snapshot rows leave the Realtime publication | pending |
+| 194 | Coalesce `apply_substeps` to one UPDATE per unit/ship per command (non-entity branches keep the proven per-change helper) | pending |
+| 195 | Command notice table + compact `fallen` summary; `scenario_command_log` leaves the Realtime publication (superseded by 196) | pending |
+| 196 | Physical command payload split: `scenario_command_substeps`, drop `scenario_command_log.sub_steps`, remove the notice table and republish the header row | pending |
+| 197 | Restore the proven per-change `apply_substeps_core` after the 194 coalescing helper failed to update units; drop the coalescing helpers | pending |
 
 ### Verify what's actually applied
 
@@ -297,7 +312,7 @@ empty array, so this verifies schema presence, not data presence.
 | `undo_commands` / `redo_commands` | soft-delete/restore scenario_command_log rows + inverse deltas | owner-or-GM; redo invalidated by any newer live seq |
 | `undo_state` | none (reads) | returns `{undo:{ids,count,description,playerName,canUndo}, redo}` |
 | `set_player_role` | user_profile role | admin panel |
-| DM heartbeat | scenarios.dm_heartbeat_at | GM every ~5s |
+| DM heartbeat | scenario_heartbeat_tracker.dm_heartbeat_at | GM every ~5s; tiny table only |
 | `user_has_access(permission)` | none | matrix check for RLS |
 
 ## Realtime publications

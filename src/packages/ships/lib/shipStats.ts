@@ -1,16 +1,16 @@
 // src/packages/ships/lib/shipStats.ts
 // Pure Spelljammer mass-first formulas (2026 overhaul). Shared by the Ship Editor
-// and (later) the ship engine — every value here is a pure function of the build.
+// and (later) the ship engine - every value here is a pure function of the build.
 //
 // Model facts encoded below:
 //  - The player designates a TOTAL ship mass. Hull and armor are paid out of it:
-//      hullMass  = totalMass × (10% + totalMass / 500)
-//      armorMass = totalMass × armor.massPct
+//      hullMass  = totalMass x (10% + totalMass / 500)
+//      armorMass = totalMass x armor.massPct
 //    The rest is furnished with components, weapons and cargo.
-//  - HP = totalMass × 3 + 40, multiplied by the armor's HP multiplier (×2).
-//  - Acceleration = (sails + rudders) / totalMass × 15 (counts, not masses).
-//  - MC = x = rudders × 10 / totalMass; if x < 1 then 1/x + 2 else 4 − x.
-//    Effective MC adds a speed band: −1 at speed 0–2, 0 at 3–7, +1 at 8–12.
+//  - HP = totalMass x 3 + 40, multiplied by the armor's HP multiplier (x2).
+//  - Acceleration = (sails + rudders) / totalMass x 15 (counts, not masses).
+//  - MC = x = rudders x 10 / totalMass; if x < 1 then 1/x + 2 else 4 - x.
+//    Effective MC adds a speed band: -1 at speed 0-2, 0 at 3-7, +1 at 8-12.
 //  - Hit boxes: 1 ton = 1 box. Boxes carry no HP; each hit destroys one box.
 //    Hull + armor are safe. Reinforcement is +10 temp HP per unit (assigned later).
 //  - Crew sleep wherever there is space (Deck/Cargo); food & water supplies limit endurance.
@@ -187,14 +187,14 @@ export function heroCheckBonus(actor: CheckActor, stat: CheckStat): number {
   return abilityModifier(actor[stat]) + proficiencyBonus(actor.level);
 }
 
-/** Signed display for a modifier: `+3`, `−2`, `0` (never `+-2`). */
+/** Signed display for a modifier: `+3`, `-2`, `0` (never `+-2`). */
 export function signedBonus(value: number): string {
   const n = Math.round(Number.isFinite(value) ? value : 0);
   return n > 0 ? `+${n}` : `${n}`;
 }
 
 /**
- * Intelligence captaincy: `Int + PB − 5` (docs/dev/21). It may be negative and
+ * Intelligence captaincy: `Int + PB - 5` (docs/dev/21). It may be negative and
  * is the bonus awarded by the Bridge Command button. Generic crew keep their
  * CrewSkill +2, matching every other crew ship check (crew never captain).
  */
@@ -218,13 +218,13 @@ export function bestCheckBonus(
   )));
 }
 
-/** Generic crew HP default: 10 + 7 per level above 1 (3 + 7 × level). */
+/** Generic crew HP default: 10 + 7 per level above 1 (3 + 7 x level). */
 export function computeCrewHp(level: number): number {
   const lvl = Math.max(1, Math.floor(Number.isFinite(level) ? level : 1));
   return CREW_BASE_HP + CREW_HP_PER_LEVEL * (lvl - 1);
 }
 
-/** Default weekly crew cost in gp: level² × 2 + 2. */
+/** Default weekly crew cost in gp: level2 x 2 + 2. */
 export function computeCrewWeeklyCost(level: number): number {
   const lvl = Math.max(1, Math.floor(Number.isFinite(level) ? level : 1));
   return lvl * lvl * CREW_WEEKLY_COST_FACTOR + CREW_WEEKLY_COST_FLAT;
@@ -264,7 +264,7 @@ export function computeSailRudderCrew(sails: number, rudders: number): number {
 }
 
 /**
- * Σ built-in component + optional component crew requirements.
+ * Sum built-in component + optional component crew requirements.
  * Weapon handling crew is deliberately excluded: it is not needed for
  * spelljamming. Each component group is rounded up separately.
  */
@@ -328,7 +328,7 @@ export function computeOptionalComponentMass(build: ShipBuild): number {
   }, 0);
 }
 
-/** Actual placed weapon mass (authored mass × count). */
+/** Actual placed weapon mass (authored mass x count). */
 export function computeWeaponMass(build: ShipBuild): number {
   return build.templateWeapons.reduce((sum, w) => {
     const weapon = weaponById(build.weaponsCatalog, w.weaponId);
@@ -436,7 +436,7 @@ export function computeArmorClass(build: ShipBuild): number {
   return build.armor.ac;
 }
 
-/** HP = totalMass × 3 + 40, multiplied by the armor's HP multiplier. */
+/** HP = totalMass x 3 + 40, multiplied by the armor's HP multiplier. */
 export function computeShipHp(build: ShipBuild): number {
   const base = Math.round(Math.max(0, build.totalMass) * HP_PER_TON + HP_BASE);
   return base * Math.max(1, build.armor.hpMult);
@@ -447,7 +447,7 @@ export function performanceMassOf(build: ShipBuild): number {
   return Math.max(1, build.performanceMass ?? build.totalMass);
 }
 
-/** Acceleration = (sails + rudders) / performanceMass × 15 (counts). */
+/** Acceleration = (sails + rudders) / performanceMass x 15 (counts). */
 export function accelFor(sails: number, rudders: number, performanceMass: number): number {
   const mass = Math.max(1, performanceMass);
   return round1(((Math.max(0, sails) + Math.max(0, rudders)) / mass) * ACCEL_SCALE);
@@ -457,7 +457,7 @@ export function computeAccel(build: ShipBuild): number {
   return accelFor(build.sails, build.rudders, performanceMassOf(build));
 }
 
-/** Raw MC: x = rudders × 10 / performanceMass; x < 1 → 1/x + 2, else 4 − x. */
+/** Raw MC: x = rudders x 10 / performanceMass; x < 1 -> 1/x + 2, else 4 - x. */
 export function mcRawFor(rudders: number, performanceMass: number): number {
   const mass = Math.max(1, performanceMass);
   const x = (Math.max(0, rudders) * MC_RUDDER_SCALE) / mass;
@@ -499,9 +499,9 @@ export function mcBandsFor(mcRaw: number): MCBand[] {
       : Number.POSITIVE_INFINITY
   );
   return [
-    { label: 'Speed 0–2', speedMin: 0, speedMax: 2, mc: effective(0) },
-    { label: 'Speed 3–7', speedMin: 3, speedMax: 7, mc: effective(3) },
-    { label: 'Speed 8–12', speedMin: 8, speedMax: 12, mc: effective(8) },
+    { label: 'Speed 0-2', speedMin: 0, speedMax: 2, mc: effective(0) },
+    { label: 'Speed 3-7', speedMin: 3, speedMax: 7, mc: effective(3) },
+    { label: 'Speed 8-12', speedMin: 8, speedMax: 12, mc: effective(8) },
   ];
 }
 
@@ -513,7 +513,7 @@ export function computeMCBands(build: ShipBuild): MCBand[] {
 /**
  * Effective rudder count from surviving rudder tonnage: a rudder is not
  * destroyed until its full mass is gone, so the count uses ceiling.
- * 10.5 t with one ton destroyed → 9.5 / 1.5 = 6.33 → 7.
+ * 10.5 t with one ton destroyed -> 9.5 / 1.5 = 6.33 -> 7.
  */
 export function effectiveRuddersFromTons(designRudders: number, rudderMass: number, survivingTons: number): number {
   const count = Math.max(0, designRudders);

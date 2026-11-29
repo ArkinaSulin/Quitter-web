@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { isAttackAllowed } from '@/packages/combat/lib/attackCap';
 
-describe('isAttackAllowed — 5-attack+retaliation cap', () => {
+describe('isAttackAllowed - 5-attack+retaliation cap', () => {
   it('allows attacks while below the cap', () => {
     expect(isAttackAllowed(0, 5)).toBe(true);
     expect(isAttackAllowed(4, 5)).toBe(true);

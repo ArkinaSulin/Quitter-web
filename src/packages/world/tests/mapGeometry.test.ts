@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { hexMpLabelAt, makeCostOfHex, mpCostOverrides, mpPairText, computeOccupiedHexes, tokenDrawOrder, isHexOnGrid } from '@/packages/world/lib/mapGeometry';
+import { hexMpLabelAt, makeCostOfHex, makeBlockedEdge, mpCostOverrides, mpPairText, computeOccupiedHexes, tokenDrawOrder, isHexOnGrid } from '@/packages/world/lib/mapGeometry';
 import { StructureTemplate } from '@/types/structure';
 import { GroundEffect } from '@/types/gameProtocol';
+import { directionBetween, edgeRef } from '@/packages/movement';
 
 describe('isHexOnGrid', () => {
   it('uses the axial max coordinate', () => {
@@ -62,7 +63,7 @@ describe('hexMpLabelAt', () => {
     expect(label?.blocked).toBe(false);
   });
 
-  it('ignores a hex structure at the centre — its climb cost is drawn per-edge', () => {
+  it('ignores a hex structure at the centre - its climb cost is drawn per-edge', () => {
     const t = template({ mpClimbUp: 3, mpMountedUp: -1 });
     expect(hexMpLabelAt({ q: 0, r: 0 }, { '0,0': { templateId: 't1' } }, { t1: t }, null)).toBeNull();
   });
@@ -86,7 +87,7 @@ describe('hexMpLabelAt', () => {
 });
 
 describe('mpCostOverrides (terrain cost replaces the base MP)', () => {
-  it('replaces, not offsets — "4" is 4 MP, not 5', () => {
+  it('replaces, not offsets - "4" is 4 MP, not 5', () => {
     expect(mpCostOverrides([zone(0, 0, '4')])).toEqual({ '0,0': 4 });
   });
 
@@ -107,7 +108,7 @@ describe('makeCostOfHex', () => {
 
   it('a rising structure step costs the climb (replaces terrain)', () => {
     const cost = makeCostOfHex({}, null, { structures, templates: { t1: tower }, isMounted: false });
-    expect(cost(0, 0, -1, 0)).toBe(3); // entering (0,0) from (-1,0): 1 step × 3
+    expect(cost(0, 0, -1, 0)).toBe(3); // entering (0,0) from (-1,0): 1 step x 3
   });
 
   it('a decorative (elevation 0) structure hex falls back to the base terrain (1)', () => {
@@ -127,6 +128,50 @@ describe('makeCostOfHex', () => {
   });
 });
 
+describe('makeBlockedEdge - closed doors', () => {
+  it('blocks a ground crossing into a closed hex gate; open/broken passes', () => {
+    const gate = template({ anchor: 'hex', elevation: 10, doorHp: 10, maxHp: 30 });
+    const closed = { '0,0': { templateId: 't1' } };
+    const open = { '0,0': { templateId: 't1', open: true } };
+    const blocked = (structures: Record<string, unknown>) =>
+      makeBlockedEdge(null, { structures: structures as never, templates: { t1: gate } })!(-1, 0, 0, 0);
+    expect(blocked(closed)).toBe(true);
+    expect(blocked(open)).toBe(false);
+  });
+
+  it('blocks a ground crossing over a closed edge gate; open passes', () => {
+    const gate = template({ anchor: 'edge', elevation: 10, doorHp: 10, maxHp: 30 });
+    const key = edgeRef(-1, 0, directionBetween({ q: -1, r: 0 }, { q: 0, r: 0 })).key;
+    const closed = { [key]: { templateId: 't1', outside: 'a' } };
+    const open = { [key]: { templateId: 't1', outside: 'a', open: true } };
+    const blocked = (structures: Record<string, unknown>) =>
+      makeBlockedEdge(null, { structures: structures as never, templates: { t1: gate } })!(-1, 0, 0, 0);
+    expect(blocked(closed)).toBe(true);
+    expect(blocked(open)).toBe(false);
+  });
+
+  it('blocks a ground path step onto a higher structure (elevation is not a walk)', () => {
+    const tower = template({ anchor: 'hex', elevation: 10, mpClimbUp: 4, mpClimbDown: 4 });
+    const structures = { '2,1': { templateId: 't1' } };
+    const edge = makeBlockedEdge(null, { structures: structures as never, templates: { t1: tower }, surface: 0 })!;
+    expect(edge(1, 1, 2, 1)).toBe(true);
+  });
+
+  it('keeps same-height structure tops walkable', () => {
+    const top = template({ anchor: 'hex', elevation: 10 });
+    const structures = { '0,0': { templateId: 't1' }, '1,0': { templateId: 't1' } };
+    const edge = makeBlockedEdge(null, { structures: structures as never, templates: { t1: top }, surface: 10 })!;
+    expect(edge(0, 0, 1, 0)).toBe(false);
+  });
+
+  it('does not block movement on a structure top (door is ground-level only)', () => {
+    const gate = template({ anchor: 'hex', elevation: 10, doorHp: 10, maxHp: 30 });
+    const structures = { '0,0': { templateId: 't1' }, '1,0': { templateId: 't1' } };
+    const edge = makeBlockedEdge(null, { structures: structures as never, templates: { t1: gate } })!;
+    expect(edge(0, 0, 1, 0)).toBe(false);
+  });
+});
+
 describe('mpPairText', () => {
   it('collapses equal foot/mounted into one value', () => {
     expect(mpPairText(2, 2)).toBe('2');
@@ -140,7 +185,7 @@ describe('mpPairText', () => {
   });
 });
 
-describe('computeOccupiedHexes — ground slot + air slot', () => {
+describe('computeOccupiedHexes - ground slot + air slot', () => {
   const u = (id: string, q: number, r: number, elevation = 0, over: any = {}) => ({
     id, hex: { q, r, s: -q - r }, elevation, isDeleted: false, attachedToUnitId: null, currentUnitHp: 10, isHero: false, flySpeed: 0, ...over,
   });

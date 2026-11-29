@@ -10,7 +10,7 @@ function sorted(nums: number[]): number[] {
 }
 
 /**
- * `[adv] {D20+{bonus} vs {AC}: {sorted rolls}}` — when every attack rolled a
+ * `[adv] {D20+{bonus} vs {AC}: {sorted rolls}}` - when every attack rolled a
  * two-die pair (advantage/disadvantage), the pair is shown as `(taken,discarded)`
  * (no spaces) and the roll is tagged `[adv]`/`[dis]`, sorted ascending by the
  * taken roll; ties keep engine order.
@@ -28,7 +28,7 @@ export function formatAttackRolls(attacks: SingleAttackResult[], attackBonus: nu
 }
 
 /**
- * `{N} hits {hitRolls}, {M} critical {critRolls}` — rolls split the same way the
+ * `{N} hits {hitRolls}, {M} critical {critRolls}` - rolls split the same way the
  * summary does. The empty half is omitted (no "0 hits {}" noise).
  */
 export function formatHitCritRolls(attacks: SingleAttackResult[]): string {
@@ -42,9 +42,9 @@ export function formatHitCritRolls(attacks: SingleAttackResult[]): string {
 
 /**
  * Damage dice segment. Hit faces are shown as-is; crit faces are shown ONCE with
- * the applied multiplier label (×2 per crit/charge) — the message's damage total
- * lets the reader verify `facesSum × multiplier + bonus`.
- * e.g. `{1d8+2: 3,5; (1d8+2)×4: 4}`
+ * the applied multiplier label (x2 per crit/charge) - the message's damage total
+ * lets the reader verify `facesSum x multiplier + bonus`.
+ * e.g. `{1d8+2: 3,5; (1d8+2)x4: 4}`
  */
 export function formatDamageFaces(
   attacks: SingleAttackResult[],
@@ -61,15 +61,15 @@ export function formatDamageFaces(
   if (crits.length > 0) {
     const multiplier = (isCharging ? 2 : 1) * 2;
     const faces = sorted(crits.flatMap(a => a.damageFaces ?? []));
-    parts.push(`(${damageDice})×${multiplier}: ${faces.join(',')}`);
+    parts.push(`(${damageDice})x${multiplier}: ${faces.join(',')}`);
   }
   return parts.length > 0 ? `{${parts.join('; ')}}` : '';
 }
 
 /**
  * Verbose roll line for an area spell: the single shared damage roll and its
- * faces, then each troop's save total → damage applied (only for troops that
- * rolled a save). e.g. `21 (1,1,1,2,3,4,4,5) per troop DC 16 → 18→10, 13→21`.
+ * faces, then each troop's save total -> damage applied (only for troops that
+ * rolled a save). e.g. `21 (1,1,1,2,3,4,4,5) per troop DC 16 -> 18->10, 13->21`.
  */
 export function formatSpellRollLine(result: SpellDamageResult, saveDC: number): string {
   const prefix = result.baseFaces.length > 0
@@ -77,46 +77,46 @@ export function formatSpellRollLine(result: SpellDamageResult, saveDC: number): 
     : `${result.baseDamage} per troop`;
   const hasSaves = result.perTroop.some(t => t.roll > 0);
   if (!hasSaves) return prefix;
-  const pairs = result.perTroop.map(t => `${t.saveResult}→${t.damage}`).join(', ');
-  return `${prefix} DC ${saveDC} → ${pairs}`;
+  const pairs = result.perTroop.map(t => `${t.saveResult}->${t.damage}`).join(', ');
+  return `${prefix} DC ${saveDC} -> ${pairs}`;
 }
 
 /**
  * Verbose roll line for a STRUCTURE attack (edge wall or hex gate/tower). There
- * is no to-hit roll — each attack is a damage roll, and the structure's Damage
+ * is no to-hit roll - each attack is a damage roll, and the structure's Damage
  * Threshold gate is applied per hit (a roll BELOW DT is shrugged; at/above lands).
- * Leads with the attack count, mirroring the unit-vs-unit `N attacks {…}` shape.
- * e.g. `4 attacks {1d8 vs DT 5: 3,5,7,6 → 3 over DT, 12 damage}`.
+ * Leads with the attack count, mirroring the unit-vs-unit `N attacks {...}` shape.
+ * e.g. `4 attacks {1d8 vs DT 5: 3,5,7,6 -> 3 over DT, 12 damage}`.
  */
 export function formatStructureAttackRolls(rolls: number[], dt: number, damageDice: string): string {
   const sortedRolls = sorted(rolls);
   const over = rolls.filter(r => r >= dt);
   const total = over.reduce((a, b) => a + b, 0);
   const n = rolls.length;
-  return `${n} attack${n === 1 ? '' : 's'} {${damageDice} vs DT ${dt}: ${sortedRolls.join(',')} → ${over.length} over DT, ${total} damage}`;
+  return `${n} attack${n === 1 ? '' : 's'} {${damageDice} vs DT ${dt}: ${sortedRolls.join(',')} -> ${over.length} over DT, ${total} damage}`;
 }
 
 /**
  * To-hit line for a structure attack (the new AC gate): the d20 faces, the
  * attacker's bonus and the structure AC, and how many beat it (nat 1 misses,
- * nat 20 hits). e.g. `3 attacks (d20 +5 vs AC 12: 18,7,20 → 2 hit)`.
+ * nat 20 hits). e.g. `3 attacks (d20 +5 vs AC 12: 18,7,20 -> 2 hit)`.
  */
 export function formatStructureToHit(toHit: number[], attackBonus: number, ac: number): string {
   if (!toHit.length) return '0 attacks';
   const hits = toHit.filter(r => r === 20 || (r !== 1 && r + attackBonus >= ac)).length;
-  return `${toHit.length} attack${toHit.length === 1 ? '' : 's'} (d20 ${attackBonus >= 0 ? '+' : ''}${attackBonus} vs AC ${ac}: ${sorted(toHit).join(',')} → ${hits} hit)`;
+  return `${toHit.length} attack${toHit.length === 1 ? '' : 's'} (d20 ${attackBonus >= 0 ? '+' : ''}${attackBonus} vs AC ${ac}: ${sorted(toHit).join(',')} -> ${hits} hit)`;
 }
 
 /**
  * To-hit line for a war-machine bombardment (combat-style). The d20 faces, the
- * attacker's bonus and the war-machine AC — which ignores armour & shield — and
+ * attacker's bonus and the war-machine AC - which ignores armour & shield - and
  * how many beat it (nat 1 misses, nat 20 hits).
- * e.g. `4 attacks {D20+5 vs AC 15 (ignores armour & shield): 7,12,18,20} → 2 hit`.
+ * e.g. `4 attacks {D20+5 vs AC 15 (ignores armour & shield): 7,12,18,20} -> 2 hit`.
  */
 export function formatWarMachineToHit(toHit: number[], attackBonus: number, ac: number): string {
   if (!toHit.length) return '0 attacks';
   const hits = toHit.filter(r => r === 20 || (r !== 1 && r + attackBonus >= ac)).length;
-  return `${toHit.length} attack${toHit.length === 1 ? '' : 's'} {D20+${attackBonus} vs AC ${ac} (ignores armour & shield): ${sorted(toHit).join(',')}} → ${hits} hit`;
+  return `${toHit.length} attack${toHit.length === 1 ? '' : 's'} {D20+${attackBonus} vs AC ${ac} (ignores armour & shield): ${sorted(toHit).join(',')}} -> ${hits} hit`;
 }
 
 /**

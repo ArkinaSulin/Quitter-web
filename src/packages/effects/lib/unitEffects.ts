@@ -19,7 +19,7 @@ import { SubStep, UnitChange } from '@/packages/infra';
 import { parseDice, rollDice, modifierAmount, isDiceAmount, modifierSummary, EffectModifier } from '@/packages/effects/lib/effectTemplates';
 import { clampDamage, rollD20 } from '@/packages/primitives';
 
-/** The real unit field a stat kind modifies (dot/hp_borrow have none — they touch HP). */
+/** The real unit field a stat kind modifies (dot/hp_borrow have none - they touch HP). */
 export function statFieldOf(kind: EffectKind): 'currentAc' | 'currentMoraleModifier' | 'movementPoints' | null {
   switch (kind) {
     case 'morale': return 'currentMoraleModifier';
@@ -50,7 +50,7 @@ export function statFieldOf(kind: EffectKind): 'currentAc' | 'currentMoraleModif
 
 export function isStatEffect(kind: EffectKind): boolean {
   // `ac` is a DERIVED aura (read by `unitStats.effectiveAc`), not a materialized
-  // stat — it must stay consistent across melee/ranged/rear, which a single
+  // stat - it must stay consistent across melee/ranged/rear, which a single
   // persisted `currentAc` cannot express.
   return kind === 'morale' || kind === 'movement';
 }
@@ -95,7 +95,7 @@ function modeApplies(mode: 'melee' | 'ranged' | undefined, isRanged: boolean): b
 
 /**
  * COVER AC from zone-sourced `ac` effects (hex structures, painted ground
- * zones): positional cover never stacks — the HIGHEST wins. 360° (applies at
+ * zones): positional cover never stacks - the HIGHEST wins. 360deg (applies at
  * every direction; `unitStats.effectiveAc` maxes it against formation + wall).
  */
 export function coverAcBonus(unit: { effects?: Unit['effects'] } | null | undefined, isRanged: boolean): number {
@@ -187,7 +187,7 @@ export function hasPendingZoneEffect(
  * (`effectRangeBonus`) PLUS any `range` zone underfoot not yet materialized as a
  * membership. Zone memberships are only created on move / END_TURN, so without
  * this a unit standing on a structure with `range` (or one edited in) would show
- * no bonus until its next move. Non-persisting — safe to call for display.
+ * no bonus until its next move. Non-persisting - safe to call for display.
  * A zone already represented by a membership is skipped (no double-count).
  */
 export function rangeBonusAt(unit: Unit | null | undefined, zones: GroundEffect[] | null | undefined): number {
@@ -288,7 +288,7 @@ function statValue(unit: Unit, kind: EffectKind): number {
  */
 export function applyEffectChanges(unit: Unit, spec: Omit<UnitEffect, 'key' | 'base'>, key = newEffectKey()): { changes: UnitChange[]; effect: UnitEffect } {
   const effects = unit.effects ?? [];
-  // No same-kind stacking on one carrier — but `mode`-scoped kinds (ac melee vs
+  // No same-kind stacking on one carrier - but `mode`-scoped kinds (ac melee vs
   // ac ranged) are different stacks.
   if (effects.some(e => sameStackKey(e, spec))) {
     return { changes: [], effect: effects.find(e => sameStackKey(e, spec))! };
@@ -312,7 +312,7 @@ export function applyEffectChanges(unit: Unit, spec: Omit<UnitEffect, 'key' | 'b
 
 /**
  * Expand a unit template's authored modifiers into PERMANENT effects for a
- * spawned unit (innate abilities — never tick/expire). Returns the effects plus
+ * spawned unit (innate abilities - never tick/expire). Returns the effects plus
  * the materialized `movement`/`morale` stat deltas so the caller can set the
  * spawned unit's real fields. Stat effects carry their pre-delta `base` snapshot
  * so an explicit removal still restores correctly.
@@ -406,7 +406,7 @@ function troopFromHp(target: Unit, hp: number): number {
   return Math.min(target.maxTroopCount ?? hp, Math.max(1, Math.ceil(hp / Math.max(1, target.troopHp ?? 1))));
 }
 
-/** Sleep (hp_borrow): remove X HP now — NEVER below 1 HP (cannot kill). */
+/** Sleep (hp_borrow): remove X HP now - NEVER below 1 HP (cannot kill). */
 export function hpBorrowDamageChanges(target: Unit, x: number): UnitChange[] {
   if (x <= 0) return [];
   const newHp = Math.max(1, (target.currentUnitHp ?? 1) - x);
@@ -416,7 +416,7 @@ export function hpBorrowDamageChanges(target: Unit, x: number): UnitChange[] {
   ];
 }
 
-/** Sleep refund: give the borrowed X HP back (capped at max) — only if alive. */
+/** Sleep refund: give the borrowed X HP back (capped at max) - only if alive. */
 export function hpBorrowRefundChanges(target: Unit, x: number): UnitChange[] {
   if (x <= 0 || (target.currentUnitHp ?? 0) <= 0) return [];
   const newHp = Math.min(target.maxUnitHp ?? (target.currentUnitHp ?? 0) + x, (target.currentUnitHp ?? 0) + x);
@@ -497,7 +497,7 @@ export interface EffectDamageEvent {
 /**
  * Damage/heal from an effect modifier, returning both the UnitChanges and a
  * structured detail (rolls, saves, troop counts) for messaging.
- *  - `dice` present: the dice are rolled **once per affected troop** — each troop
+ *  - `dice` present: the dice are rolled **once per affected troop** - each troop
  *    takes its own roll (save-adjusted, CAPPED at its troop HP); `healing` flips
  *    damage to healing (also capped per troop at troopHp). Per-troop saves when
  *    `savingThrow` + `saveDC` are set (pass => half if onSaveHalfOrNeg, else 0).
@@ -531,7 +531,7 @@ export function resolveEffectDamage(
   let applied: number[] | undefined;
 
   // Universal per-troop model: EVERY effect amount (flat or dice) lands on each
-  // affected troop, clamped to [1, troopHp] (`1d6-4` → at least 1). A full
+  // affected troop, clamped to [1, troopHp] (`1d6-4` -> at least 1). A full
   // saving-throw negate is the only 0; a half-save still lands at least 1.
   const currentTroops = Math.max(0, troopsBefore);
   affected = Math.max(0, Math.min(affectedOverride ?? currentTroops, currentTroops));
@@ -552,7 +552,7 @@ export function resolveEffectDamage(
         saveRolls!.push(saveTotal);
         if (saveTotal >= mod.saveDC!) {
           passed++;
-          // Half the RAW roll, then cap (a half-save still lands ≥1); negate = 0.
+          // Half the RAW roll, then cap (a half-save still lands >=1); negate = 0.
           per = halfOnSave ? clampDamage(Math.floor(r / 2), th) : 0;
         }
       }
@@ -613,8 +613,8 @@ export function effectDamageChanges(
 /**
  * One-line chat summary of an effect damage/heal event: who, how many troops
  * were affected, and the damage/heal taken. Verbose mode prints every die roll:
- * per-troop damage rolls, and (when saves apply) each troop's save total → applied
- * damage, e.g. `1d2 per troop DC 16 → 2(18→1), 1(13→1)`.
+ * per-troop damage rolls, and (when saves apply) each troop's save total -> applied
+ * damage, e.g. `1d2 per troop DC 16 -> 2(18->1), 1(13->1)`.
  */
 export function describeEffectDamage(unitName: string, source: string, d: EffectDamageDetail, verbose = false): string {
   const troopWord = d.affected === 1 ? 'troop' : 'troops';
@@ -622,10 +622,10 @@ export function describeEffectDamage(unitName: string, source: string, d: Effect
     if (!d.dice) return 'flat';
     if (!d.rolls || d.rolls.length === 0) return d.dice;
     if (d.saveRolls) {
-      const pairs = d.rolls.map((r, i) => `${r}(${d.saveRolls![i]}→${d.applied?.[i] ?? 0})`).join(', ');
-      return `${d.dice} per troop DC ${d.saveDC ?? '?'} → ${pairs} (Σ ${d.roll})`;
+      const pairs = d.rolls.map((r, i) => `${r}(${d.saveRolls![i]}->${d.applied?.[i] ?? 0})`).join(', ');
+      return `${d.dice} per troop DC ${d.saveDC ?? '?'} -> ${pairs} (sum ${d.roll})`;
     }
-    return `${d.dice} per troop → ${d.rolls.join(', ')}${d.rolls.length > 1 ? ` (Σ ${d.roll})` : ''}`;
+    return `${d.dice} per troop -> ${d.rolls.join(', ')}${d.rolls.length > 1 ? ` (sum ${d.roll})` : ''}`;
   })();
   const saveTxt = d.passed > 0 ? `, ${d.passed} saved` : '';
   if (d.healing) {
@@ -640,7 +640,7 @@ export function describeEffectDamage(unitName: string, source: string, d: Effect
     : `${unitName} took ${d.total} damage from ${source} (${d.affected} ${troopWord} affected${saveTxt}, ${lost} lost)`;
 }
 
-/** Remaining ticks of an effect (its own countdown) — DoT ticks then expires. */
+/** Remaining ticks of an effect (its own countdown) - DoT ticks then expires. */
 function tickDown(effect: UnitEffect): UnitEffect {
   return { ...effect, turnsLeft: Math.max(0, effect.turnsLeft - 1) };
 }
@@ -660,7 +660,7 @@ interface EndTurnEffectsContext {
 export interface EndTurnEffectsResult {
   /** Unit sub-steps to fold into the END_TURN command (before the refresh steps). */
   subSteps: SubStep[];
-  /** Ground zones after ticks/expiry — persist to scenarios.map_data. */
+  /** Ground zones after ticks/expiry - persist to scenario_runtime_map_data. */
   zonesAfter: GroundEffect[];
   /** Damage/heal events this tick, for the message log (who/affected/damage). */
   damageEvents: EffectDamageEvent[];
@@ -693,7 +693,7 @@ export function computeEndTurnEffects(ctx: EndTurnEffectsContext): EndTurnEffect
   const { units, zones, nextGroup, alliances, makeKey = newEffectKey, rng = Math.random } = ctx;
   const activeTeams = teamsOf(alliances, nextGroup);
   // GM/table-placed effects and zones have no caster team ("tempo-free"). They
-  // should tick ONCE per game turn, not on every alliance's end-turn — anchor
+  // should tick ONCE per game turn, not on every alliance's end-turn - anchor
   // them to the FIRST active alliance in the cycle (friendly if none assigned).
   const firstActive: AllianceGroup =
     (['friendly', 'enemy', 'neutral'] as const).find(g => teamsOf(alliances, g).size > 0) ?? 'friendly';
@@ -753,7 +753,7 @@ export function computeEndTurnEffects(ctx: EndTurnEffectsContext): EndTurnEffect
   // --- 3: ground zones tick/expire ---
   const removedZones: string[] = [];
   for (const zone of zonesAfter) {
-    // Permanent zones (authored on a map board) never tick or expire — their
+    // Permanent zones (authored on a map board) never tick or expire - their
     // memberships live as long as the zone itself.
     if (zone.permanent) continue;
     const casterActive = zone.casterTeam ? activeTeams.has(zone.casterTeam) : nextGroup === firstActive;
@@ -786,7 +786,7 @@ export function computeEndTurnEffects(ctx: EndTurnEffectsContext): EndTurnEffect
         d.effects = d.effects.filter(x => x.key !== zoneKey);
       }
     } else {
-      // Survived the tick — keep the decremented zone.
+      // Survived the tick - keep the decremented zone.
       const idx = zonesAfter.findIndex(z => z.key === zoneKey);
       if (idx >= 0) zonesAfter[idx] = surviving;
     }
@@ -853,7 +853,7 @@ export function computeEndTurnEffects(ctx: EndTurnEffectsContext): EndTurnEffect
     const kind = draft.hpChanged || finalChanges.some(c => c.field === 'currentUnitHp') ? 'DoT' : 'effect';
     subSteps.push({
       type: 'EFFECT',
-      description: `${unit.unitName} — ${kind} resolved at the start of the ${nextGroup} turn`,
+      description: `${unit.unitName} - ${kind} resolved at the start of the ${nextGroup} turn`,
       unitId,
       changes: finalChanges,
     });

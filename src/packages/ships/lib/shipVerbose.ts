@@ -3,7 +3,7 @@
 // packages/units/lib/verboseCombat.ts: the plain message stays the same and the
 // full dice breakdown is recorded as the verbose variant.
 
-/** `{D20+6 vs AC 15: 17}` or `{D20+6 vs AC 15 (disadvantage): 17,9 → 9}`. */
+/** `{D20+6 vs AC 15: 17}` or `{D20+6 vs AC 15 (disadvantage): 17,9 -> 9}`. */
 export function formatShipAttackDetail(
   rolls: number[],
   attackBonus: number,
@@ -13,7 +13,7 @@ export function formatShipAttackDetail(
   const bonus = `${attackBonus >= 0 ? '+' : ''}${attackBonus}`;
   const faces = rolls.join(',');
   if (disadvantage && rolls.length > 1) {
-    return `{D20${bonus} vs AC ${ac} (disadvantage): ${faces} → ${Math.min(...rolls)}}`;
+    return `{D20${bonus} vs AC ${ac} (disadvantage): ${faces} -> ${Math.min(...rolls)}}`;
   }
   return `{D20${bonus} vs AC ${ac}: ${faces}}`;
 }
@@ -42,7 +42,7 @@ export function formatShipDamageDetail(
   return `${total} damage {${dice}: ${faces.join(',')}}`;
 }
 
-/** `{1d3: 2} → 2 crew hit`. */
+/** `{1d3: 2} -> 2 crew hit`. */
 export function formatShipMaxTargetDetail(
   maxTargets: number,
   roll: number,
@@ -50,5 +50,5 @@ export function formatShipMaxTargetDetail(
   available: number,
 ): string {
   const tail = available <= 0 ? ' (no crew available)' : '';
-  return `{1d${Math.max(1, Math.floor(maxTargets))}: ${roll}} → ${hits} crew hit${tail}`;
+  return `{1d${Math.max(1, Math.floor(maxTargets))}: ${roll}} -> ${hits} crew hit${tail}`;
 }

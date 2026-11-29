@@ -89,15 +89,15 @@ describe('reactionMovePool', () => {
     ({ isHero, movementPointsAvailable: mp, actionsAvailable: actions });
 
   it('grants one full action pool for a unit (not half movement)', () => {
-    expect(reactionMovePool(unit(0, 2), 5)).toBe(5); // 0 MP + an action → full pool
+    expect(reactionMovePool(unit(0, 2), 5)).toBe(5); // 0 MP + an action -> full pool
     expect(reactionMovePool(unit(2, 1), 5)).toBe(2); // leftover MP on hand
     expect(reactionMovePool(unit(0, 0), 5)).toBe(0); // no MP, no action
   });
 
   it('uses the prorated hero pool for heroes', () => {
-    // maxMP 3 → 0.6 MP/action: 5 actions cover exactly one 3-MP move.
+    // maxMP 3 -> 0.6 MP/action: 5 actions cover exactly one 3-MP move.
     expect(reactionMovePool(unit(0, 5, true), 3)).toBe(3);
-    // maxMP 6 → 1.2 MP/action: 2 actions = 2.4 → floored to 2.
+    // maxMP 6 -> 1.2 MP/action: 2 actions = 2.4 -> floored to 2.
     expect(reactionMovePool(unit(0, 2, true), 6)).toBe(2);
   });
 });
@@ -137,7 +137,7 @@ describe('findEligibleReactionArchers', () => {
   it('excludes archers whose range does not reach the mover (uses range, not maxRange)', () => {
     const short = 'Shortbow,3,1d6,false,1,3,0,false,false,false,false,1,true,Dex,circle'; // range 1, maxRange 3
     const archer = makeUnit({ id: 'a1', team: 'red', hex: h(0, 0), weaponString: short, actionsAvailable: 2 });
-    // distance 2 > range 1 but <= maxRange 3 — NOT eligible
+    // distance 2 > range 1 but <= maxRange 3 - NOT eligible
     expect(findEligibleReactionArchers(mover, [archer], alliances as any)).toHaveLength(0);
   });
 

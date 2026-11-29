@@ -102,7 +102,7 @@ export function useMessageSync(scenarioId: string) {
 
   useEffect(() => {
     const sync = syncRef.current!;
-    // A previous unmount removed this channel — bring it back before sending.
+    // A previous unmount removed this channel - bring it back before sending.
     if (sync.dead) {
       sync.dead = false;
       sync.subscribed = false;

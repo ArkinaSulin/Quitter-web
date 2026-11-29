@@ -9,7 +9,7 @@ import { routRetreatPath, type RoutPath } from '@/packages/morale';
 import { findAttachedHero, heroRideMoveStep, heroDetachStep } from '@/packages/units';
 import { applyMoveCost, applyHeroMoveCost, moveBudgetUnit, isLooseUnit, canAdoptFormation } from '@/packages/movement';
 import { nextLowerFormation } from '@/packages/movement';
-import { parseWeapons, damageDiceCount, withDamageDiceCount, warMachineTurnActionCost, classifyUnitShipAttack, unitShipAttackWeapon, isWarMachineUnit, normalizeWarMachineState, planWarMachineFire, planWarMachineLoad } from '@/packages/units';
+import { parseWeapons, damageDiceCount, withDamageDiceCount, warMachineTurnActionCost, warMachineWeapon, classifyUnitShipAttack, unitShipAttackWeapon, unitAreaCrewTargets, isWarMachineUnit, normalizeWarMachineState, planWarMachineFire, planWarMachineLoad } from '@/packages/units';
 import { canReactWithWeapon, resolveSpellDamage } from '@/packages/combat';
 import { getFormations } from '@/packages/infra';
 import { loadSettings, getSetting } from '@/packages/infra';
@@ -65,6 +65,7 @@ import {
   setCardCommandBonus,
   clearCardCommandBonus,
   shipCaptainHero,
+  shipCaptainBridgeAutoload,
   needsStationReplacement,
   effectiveShipStats,
   shipSailRudderManning,
@@ -116,6 +117,7 @@ import {
   type ShipCardStepState,
   type ShipViewerAccess,
   survivingSailRudder,
+  weaponById,
   componentTonsForDamage,
   cappedComponentTons,
   packCargoBoxes,
@@ -154,7 +156,7 @@ import { PingLayer } from './PingLayer';
 import { TEAM_COLORS, TEAMS, Team, alphaLabel } from '@/packages/units';
 import { TeamChip } from '@/components/TokenRenderer/TeamChip';
 import { isUnitRouted, areHexesAdjacent, setHeroMoraleBoostEnabled as setHeroMoraleBoostAmbient, setZocPursuitEnabled as setZocPursuitAmbient } from '@/packages/morale';
-import { isHostile, allianceOf, sameAlliance, facingToward, HEX_DIRS, rollDamageDetailed } from '@/packages/primitives';
+import { isHostile, allianceOf, sameAlliance, facingToward, inFacingSector, HEX_DIRS, rollDamageDetailed } from '@/packages/primitives';
 import { canRally } from '@/packages/morale';
 import { computeVisibleHexes, computeFog, hexKey, DEFAULT_SIGHT_RADIUS, FOG_UNSEEN_GM_ALPHA, FOG_UNSEEN_PLAYER_ALPHA } from '@/packages/world';
 import { supabase } from '@/packages/infra/supabase';
@@ -202,7 +204,7 @@ import { expandHexEffects, normalizeGroundEffectKinds } from '@/packages/effects
 import { routeUnit, fallSteps, detachOnDeath } from './routeUnit';
 import { ScenarioStatsModal } from './ScenarioStatsModal';
 import { parseDragPayload } from './EffectsPanel';
-import { useCommandLogRows } from '@/hooks/useCommandLogRows';
+import { useCommandLogRows, fetchCommandRowsWithSubSteps } from '@/hooks/useCommandLogRows';
 import { buildFallen } from '@/packages/battle';
 import { useCanvasDraw } from './useCanvasDraw';
 import { useReactionActions } from './useReactionActions';
@@ -290,8 +292,8 @@ function ShipDragGhost({
   );
 }
 
-/** The drag-target filter a held modifier selects. Shift/1 â†’ structure,
- *  Space/2 â†’ ground, 3 â†’ air (first pressed wins). */
+/** The drag-target filter a held modifier selects. Shift/1 -> structure,
+ *  Space/2 -> ground, 3 -> air (first pressed wins). */
 const FILTER_KIND: Record<string, Exclude<TargetFilter, null>> = {
   shift: 'structure',
   d1: 'structure',
@@ -735,7 +737,7 @@ function beginCardUse(
 export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [selectedHex, setSelectedHex] = useState<Hex | null>(null);
-  const { units, loading, error, addUnitFromTemplate, deleteUnit, applyLocalUnit, refreshUnitsByIds, sizeCategories } = useSupabaseSync(scenarioId);
+  const { units, loading, error, addUnitFromTemplate, deleteUnit, applyLocalUnit, refreshUnitsByIds, refreshTurnResources, sizeCategories } = useSupabaseSync(scenarioId);
   const { getMyRole, updateScreenshot, fetchScenarios, currentUser, fetchScenarioMapData, updateScenarioField, updateScenarioMapData } = useScenarios();
   const { addMessage, addError } = useMessageSync(scenarioId);
   const { toast: scenarioToast, showToast, dismissToast } = useScenarioToast(scenarioId);
@@ -755,13 +757,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const [currentTurnAlliance, setCurrentTurnAlliance] = useState<AllianceGroup | null>(null);
   const [turnNumber, setTurnNumber] = useState(0);
   // Tracks which units had a weapon manually selected this turn (turn number per
-  // unit id) â€” auto-return to the primary ranged weapon skips those for the rest
+  // unit id) - auto-return to the primary ranged weapon skips those for the rest
   // of the turn so it never overrides a deliberate choice.
   const weaponSelectedTurnRef = useRef<Record<string, number>>({});
   const [freeMove, setFreeMove] = useState(false);
   // Free Move auto-off: when the GM explicitly turns free move ON mid-session, a
   // countdown starts and the toggle flips itself back OFF after 1 minute (the
-  // Turn-0 default free_move stays permanent â€” only an explicit toggle arms it).
+  // Turn-0 default free_move stays permanent - only an explicit toggle arms it).
   const [freeMoveRemaining, setFreeMoveRemaining] = useState<number | null>(null);
   const freeMoveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const freeMoveTickRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -788,6 +790,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const [aiTeams, setAiTeams] = useState<string[]>([]);
   const [aiExcluded, setAiExcluded] = useState<Record<string, boolean>>({});
   const [aiBusy, setAiBusy] = useState(false);
+  // Last turn/round key whose turn-resource micro-sync has run.
+  const turnResourceKeyRef = useRef<string | null>(null);
   // Overlay (checkmarks + preview routes) pushed by the AI panel to the canvas.
   const [aiOverlay, setAiOverlay] = useState<AiOverlayData | null>(null);
   const [showScenarioSettings, setShowScenarioSettings] = useState(false);
@@ -810,8 +814,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   useEffect(() => {
     if (typeof window !== 'undefined') window.localStorage.setItem('quitter.movePreviewMode', movePreviewMode);
   }, [movePreviewMode]);
+  // Client-only ship-deck rotation (this device, default on): turn the whole deck
+  // and its cards with ship facing, or keep the layout always pointing up.
+  const [shipLayoutRotates, setShipLayoutRotates] = useState<boolean>(() =>
+    typeof window === 'undefined' || window.localStorage.getItem('quitter.shipLayoutRotates') !== '0',
+  );
+  useEffect(() => {
+    if (typeof window !== 'undefined') window.localStorage.setItem('quitter.shipLayoutRotates', shipLayoutRotates ? '1' : '0');
+  }, [shipLayoutRotates]);
 
-  // AI opt-outs reset at each turn change â€” every alliance activation starts fresh.
+  // AI opt-outs reset at each turn change - every alliance activation starts fresh.
   const aiLastTurnKeyRef = useRef('');
   useEffect(() => {
     const key = `${currentTurnAlliance ?? 'fp'}:${turnNumber}:${shipMode === 'wildspace' ? shipStep : 0}`;
@@ -831,18 +843,34 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     });
   }, []);
 
-  // Command-log rows â†’ corpse piles + battle statistics (derived, undo-safe).
+  // Command-log rows -> corpse piles + battle statistics (derived, undo-safe).
   const commandRows = useCommandLogRows(scenarioId);
   const corpseCounts = useMemo(() => buildFallen(commandRows), [commandRows]);
   const [showStats, setShowStats] = useState(false);
+  const [statsRows, setStatsRows] = useState<CommandLogRow[] | null>(null);
+
+  // Statistics need the command payloads; normal corpse piles use the compact
+  // notice summary. Fetch the full log only while the stats modal is open.
+  useEffect(() => {
+    if (!showStats || sharedStats) {
+      setStatsRows(null);
+      return;
+    }
+    let cancelled = false;
+    setStatsRows(null);
+    void fetchCommandRowsWithSubSteps(scenarioId).then(rows => {
+      if (!cancelled) setStatsRows(rows);
+    });
+    return () => { cancelled = true; };
+  }, [showStats, sharedStats, scenarioId]);
   const [zoneMenu, setZoneMenu] = useState<{ hex: Hex; x: number; y: number } | null>(null);
-  // Persistent per-hex effect editor (Shift + double-click) â€” Edit/Clone/Remove
+  // Persistent per-hex effect editor (Shift + double-click) - Edit/Clone/Remove
   // per zone + "Remove all", staying open after each remove.
   const [hexEffectsModal, setHexEffectsModal] = useState<Hex | null>(null);
   const [backgroundConfig, setBackgroundConfig] = useState<MapBackgroundConfig | null>(null);
   // Edge walls authored/snapshotted (map_data.walls).
   const [walls, setWalls] = useState<Walls>({});
-  // Placed structures (map_data.structures) â€” the source of truth; edge structures
+  // Placed structures (map_data.structures) - the source of truth; edge structures
   // are converted to `walls` for the runtime until the scenario is fully migrated.
   const [structures, setStructures] = useState<MapStructures>({});
   // Optimistic per-key apply for STRUCTURE commands (undo/redo/realtime).
@@ -877,7 +905,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     [groundZones, structures, structureTemplates],
   );
 
-  // Per-hex MP cost overrides from 'mp_cost' ("Terrain cost") ground zones â€”
+  // Per-hex MP cost overrides from 'mp_cost' ("Terrain cost") ground zones -
   // a REPLACEMENT of the base 1 MP, highest wins (see `mpCostOverrides`). Uses
   // `effectiveZones` so a hex structure's own terrain-cost modifier counts too.
   // (Hex structure ENTRY MP is applied by `makeCostOfHex` directly.)
@@ -888,10 +916,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   // Shift + double-click opens the instance editor for a placed structure.
   const [structureEditKey, setStructureEditKey] = useState<string | null>(null);
   const [zoneTemplate, setZoneTemplate] = useState<EffectCatalogTemplate | null>(null);
-  // Temporary-effect modal target (context menu â†’ "Effectsâ€¦").
+  // Temporary-effect modal target (context menu -> "Effects...").
   const [effectMenuUnit, setEffectMenuUnit] = useState<Unit | null>(null);
   // Routed retreat: deterministic path (see `routRetreatPath`); the card is
-  // informational â€” the owner only picks whether an attached hero moves along.
+  // informational - the owner only picks whether an attached hero moves along.
   const [retreatPick, setRetreatPick] = useState<{
     unit: Unit;
     attacker: Unit | null;
@@ -907,7 +935,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const routFlowRef = useRef<{ handle: (row: CommandLogRow) => Promise<void> } | null>(null);
   // Persist the docked side per scenario + user, like the open-tab state. Restore
   // only once the user id is known (auth settles after the first render), and only
-  // persist on an explicit toggle â€” otherwise the default 'left' would overwrite a
+  // persist on an explicit toggle - otherwise the default 'left' would overwrite a
   // saved 'right' during the pre-auth render.
   const [panelSide, setPanelSide] = useState<'left' | 'right'>('left');
   const [topBarHeight, setTopBarHeight] = useState(56);
@@ -978,7 +1006,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const [draggingCampaign, setDraggingCampaign] = useState<CampaignShip | null>(null);
   const [campaignDrop, setCampaignDrop] = useState<{ root: CampaignShip; hex: Hex } | null>(null);
   // Scenario ship instances live in `ship_spelljammer` (one row per placed ship).
-  const { ships: shipRuntime, setShipLocal, refresh: refreshShips } = useShips(scenarioId);
+  const { ships: shipRuntime, setShipLocal, refresh: refreshShips, refreshByIds: refreshShipsByIds } = useShips(scenarioId);
   const campaignStore = useCampaignShips(scenarioId, currentUser?.id ?? null);
   const [scenarioName, setScenarioName] = useState('');
 
@@ -1163,7 +1191,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     : 'Player';
 
   // DM-as-player mode: interactive GM privileges drop to a full player (SuperPlayer
-  // caps â€” control + adjust the DM's own alliance), while the real isGM stays for
+  // caps - control + adjust the DM's own alliance), while the real isGM stays for
   // End Turn, the heartbeat, replay and the label toggle.
   const effectiveRole = gmAsPlayer ? ('SuperPlayer' as ScenarioRole) : myRole;
   const headerRoleLabel = gmAsPlayer ? 'Player (DM)' : roleLabel;
@@ -1204,7 +1232,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     return canAdjustUnit(caps, team, unit.team, al);
   }, []);
 
-  // Reactions are opportunity fire â€” the archer's OWNER reacts even during the
+  // Reactions are opportunity fire - the archer's OWNER reacts even during the
   // opponent's turn, so ownership (same team) is enough; the turn gate does not
   // apply (canControlUnit would block the owner outside their own turn).
   const canReactToUnit = useCallback((unit: Unit): boolean => {
@@ -1238,7 +1266,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   // Fog of war: which alliance's sight drives the reveal. A player sees their own
   // alliance; the DM (and replay) sees the current/acting alliance so the boundary
-  // follows whoever acts â€” the DM/reviewer sees THROUGH it (translucent overlay).
+  // follows whoever acts - the DM/reviewer sees THROUGH it (translucent overlay).
   const fogGroup: AllianceGroup | null = (() => {
     if (!fogOfWar) return null;
     if (inReplay) return replayCurrentTurnAlliance;
@@ -1256,7 +1284,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     return fogReveal.has(hexKey(h));
   }, [fogReveal]);
 
-  // A unit may only attack a target its OWN side can currently see â€” even for the
+  // A unit may only attack a target its OWN side can currently see - even for the
   // DM's units. The DM sees through the fog (translucent overlay), but that is
   // viewer convenience, not the unit's sight: sight is the alliance group's reveal
   // of the target's hex, independent of who is watching.
@@ -1289,19 +1317,36 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     });
   }, [scenarioId, updateScenarioMapData, backgroundConfig, structures, groundZones, mapId]);
 
-  // Most-recently-applied `map_data` version (scenario.updated_at); the realtime
-  // handler ignores an older snapshot so a reordered event can't re-add a deleted
-  // structure (which previously left a "ghost" hex structure on screen).
-  const lastMapDataAtRef = useRef<string>('');
+  // Most-recently-applied `scenario_runtime_map_data` version (`scenarios.map_data_version`).
+  // Realtime turn/settings updates are cheap; a newer version triggers one map fetch.
+  const mapDataVersionRef = useRef<number>(0);
 
-  /** Authoritative re-read of `map_data.structures` (called after STRUCTURE commands
-   *  so the client converges to the DB truth, like `refreshUnitsByIds` for units). */
+  const applyMapData = useCallback((data: any) => {
+    const md = data ?? {};
+    setBackgroundConfig({
+      imageUrl: md.backgroundImageUrl ?? '',
+      offsetX: md.bgOffsetX ?? 0,
+      offsetY: md.bgOffsetY ?? 0,
+      scale: md.bgScale ?? 1,
+      gridRadius: md.gridRadius ?? DEFAULT_GRID_RADIUS,
+    });
+    setStructures(parseStructures(md.structures));
+    setGroundZones(normalizeGroundEffectKinds(Array.isArray(md.groundEffects) ? md.groundEffects : []));
+    setMapId(md.mapId ?? null);
+  }, []);
+
+  const applyLoadedMapData = useCallback((loaded: { mapData: any | null; version: number } | null) => {
+    if (!loaded) return;
+    if (loaded.version < mapDataVersionRef.current) return;
+    mapDataVersionRef.current = loaded.version;
+    applyMapData(loaded.mapData);
+  }, [applyMapData]);
+
+  /** Authoritative re-read of `scenario_runtime_map_data` (called after STRUCTURE
+   *  commands so the client converges to the DB truth, like `refreshUnitsByIds`). */
   const refreshMapData = useCallback(async () => {
-    const { data } = await supabase.from('scenarios').select('map_data, updated_at').eq('id', scenarioId).single();
-    if (!data) return;
-    if (data.updated_at) lastMapDataAtRef.current = data.updated_at as string;
-    setStructures(parseStructures((data.map_data as any)?.structures));
-  }, [scenarioId]);
+    applyLoadedMapData(await fetchScenarioMapData(scenarioId));
+  }, [scenarioId, fetchScenarioMapData, applyLoadedMapData]);
 
   // Load the structure template library (palette + walls derivation).
   useEffect(() => {
@@ -1355,7 +1400,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     setGroundZones(authoredZones);
     setMapId(entity.id);
     await persistMapData({ backgroundConfig: bg, structures: entity.structures ?? {}, groundEffects: authoredZones, mapId: entity.id });
-    addMessage(`Loaded map "${entity.name}" â€” snapshot copied to this scenario`);
+    addMessage(`Loaded map "${entity.name}" - snapshot copied to this scenario`);
   }, [persistMapData, addMessage]);
 
   const clearMap = useCallback(async () => {
@@ -1364,7 +1409,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     setGroundZones([]);
     setMapId(null);
     await persistMapData({ backgroundConfig: null, structures: {}, groundEffects: [], mapId: null });
-    addMessage('Map cleared â€” plain board');
+    addMessage('Map cleared - plain board');
   }, [persistMapData, addMessage]);
 
   // Optimistic local update for SCENARIO sub-steps (turn tracking). Paints the
@@ -1429,7 +1474,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     setStructureLocal,
     setShipLocal,
     refreshMapData,
-    refreshShips,
+    refreshShipsByIds,
     requestEntryTroops,
   });
 
@@ -1446,7 +1491,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship || !ship.hex) return;
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
-      addError('Only the helm heroâ€™s player, the captain of a same-alliance helm crew, or the DM can move this ship during its alliance turn.');
+      addError('Only the helm hero\'s player, the captain of a same-alliance helm crew, or the DM can move this ship during its alliance turn.');
       return;
     }
     if (ship.dryDockOpen) { addError('This ship is in dry dock and cannot move.'); return; }
@@ -1456,7 +1501,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (!stats) { addError('This ship has no frozen template snapshot.'); return; }
 
     // Free Move / turn 0 free play: pick up and drop anywhere on the grid.
-    // This is pure repositioning â€” no facing, speed, step or declaration change.
+    // This is pure repositioning - no facing, speed, step or declaration change.
     if (freeMove || currentTurnAlliance === null) {
       if (!isHexOnGrid(targetHex, backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS)) {
         addError('That hex is off the grid.');
@@ -1500,7 +1545,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
 
     if (shipMode === 'wildspace' && ship.declaredRound !== turnNumber) {
-      addError(`Declare ${shipDisplayName(ship)}â€™s speed before moving.`);
+      addError(`Declare ${shipDisplayName(ship)}'s speed before moving.`);
       return;
     }
     const speedSpent = ship.speedSpent ?? 0;
@@ -1554,7 +1599,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     let entry: ShipReachEntry | undefined = reach.get(`${targetHex.q},${targetHex.r}`);
     if (!entry || !entry.endable) {
       addError(shipMode === 'wildspace'
-        ? 'That hex is beyond this stepâ€™s legal movement; turn-potential previews are not moveable until a later step.'
+        ? 'That hex is beyond this step\'s legal movement; turn-potential previews are not moveable until a later step.'
         : 'That hex is not a legal ship destination.');
       return;
     }
@@ -1586,8 +1631,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         : airReach.get(`${targetHex.q},${targetHex.r}`);
       if (!modeEntry || !modeEntry.endable) {
         addError(atmosphereMode === 'mp'
-          ? 'That ground move exceeds this ship’s MP.'
-          : 'That flight exceeds this ship’s FP.');
+          ? 'That ground move exceeds this ship\'s MP.'
+          : 'That flight exceeds this ship\'s FP.');
         return;
       }
       entry = modeEntry;
@@ -1702,7 +1747,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       });
     }
     const moveText = dodgeNotes.length > 0
-      ? `${shipDisplayName(ship)} moved — ${dodgeNotes.join('; ')}${cratesDestroyed > 0 ? ` (${cratesDestroyed} barrel${cratesDestroyed === 1 ? '' : 's'} destroyed)` : ''}`
+      ? `${shipDisplayName(ship)} moved - ${dodgeNotes.join('; ')}${cratesDestroyed > 0 ? ` (${cratesDestroyed} barrel${cratesDestroyed === 1 ? '' : 's'} destroyed)` : ''}`
       : `${shipDisplayName(ship)} moved`;
     await execute('MOVE', moveSubSteps, moveText, { message: moveText });
   }, [shipRuntime, units, structures, shipMode, shipStep, turnNumber, freeMove, execute, addError, currentTurnAlliance, backgroundConfig, isGM, effectiveIsGM, myTeam, alliances, groundZones, scenarioId]);
@@ -1715,7 +1760,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship) return;
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
-      addError('Only the helm heroâ€™s player, the captain of a same-alliance helm crew, or the DM can declare this shipâ€™s speed.');
+      addError('Only the helm hero\'s player, the captain of a same-alliance helm crew, or the DM can declare this ship\'s speed.');
       return;
     }
     const stats = effectiveShipStats(ship, units);
@@ -1726,7 +1771,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       acceleration: stats?.accel ?? 0,
     });
     if (declared !== Math.floor(args.declaredSpeed)) {
-      addError('Declared speed must be previous speed Â± acceleration Â± helmsman adjustment.');
+      addError('Declared speed must be previous speed +/- acceleration +/- helmsman adjustment.');
       return;
     }
     const spent = ship.declaredRound === turnNumber
@@ -1753,14 +1798,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship || !ship.hex) return;
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
-      addError('Only the helm heroâ€™s player, the captain of a same-alliance helm crew, or the DM can turn this ship.');
+      addError('Only the helm hero\'s player, the captain of a same-alliance helm crew, or the DM can turn this ship.');
       return;
     }
     if (ship.dryDockOpen) { addError('This ship is in dry dock and cannot turn.'); return; }
     const delta = direction === 'right' ? 1 : -1;
     const facing = ((ship.facing + delta) % 6 + 6) % 6;
     if (freeMove || currentTurnAlliance === null) {
-      // Free Move/turn-0 rotation changes heading only â€” no movement spend,
+      // Free Move/turn-0 rotation changes heading only - no movement spend,
       // no facing-distance counter reset.
       await execute('MOVE', [{
         type: 'SHIP',
@@ -1773,7 +1818,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const stats = effectiveShipStats(ship, units);
     if (!stats) return;
     if (shipMode === 'wildspace' && ship.declaredRound !== turnNumber) {
-      addError(`Declare ${shipDisplayName(ship)}â€™s speed before turning.`);
+      addError(`Declare ${shipDisplayName(ship)}'s speed before turning.`);
       return;
     }
     const speedForMC = shipMode === 'wildspace'
@@ -1832,7 +1877,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (!effectiveIsGM) { addError('Only the DM can delete a ship.'); return; }
     const heroes = units.filter(u => !u.isDeleted && u.attachedToShipId === ship.id);
     if (heroes.length > 0) {
-      addError(`Cannot delete ${shipDisplayName(ship)} â€” hero${heroes.length === 1 ? '' : 'es'} aboard: ${heroes.map(u => u.unitName).join(', ')}.`);
+      addError(`Cannot delete ${shipDisplayName(ship)} - hero${heroes.length === 1 ? '' : 'es'} aboard: ${heroes.map(u => u.unitName).join(', ')}.`);
       return;
     }
     await execute('SHIP', [{
@@ -2007,8 +2052,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   const handleWarMachineFireClick = useCallback(async (unit: Unit) => {
     if (!unit.deployedWarMachine) return;
-    const weapon = parseWeapons(unit.weaponString || '')[unit.activeWeaponIndex ?? 0];
-    if (!weapon) { addError('No war machine weapon is selected.'); return; }
+    const weapon = warMachineWeapon(parseWeapons(unit.weaponString || ''));
+    if (!weapon) { addError('No war machine weapon is equipped.'); return; }
     const reload = Math.max(0, Math.floor(weapon.reloadSteps ?? 1));
     const state = normalizeWarMachineState(unit.warMachineState, turnNumber);
     if (5 - state.stepsUsed <= 0) { addError('No war machine steps left this turn.'); return; }
@@ -2025,7 +2070,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       if (5 - load.state.stepsUsed <= 0) return;
     }
     setWarMachineFireMode(unit.id);
-    addMessage(`Select a hostile ship in ${unit.unitName}'s 60° fire arc.`);
+    addMessage(`Select a hostile ship in ${unit.unitName}'s 60deg fire arc.`);
   }, [turnNumber, execute, addError, addMessage]);
 
   const resolvePendingShipAttack = useCallback(async (pendingArg?: {
@@ -2041,10 +2086,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (!pendingArg) setPendingShipDrop(null);
     const { unit, ship } = pending;
     if (!ship.hex) return;
-    const weapon = unitShipAttackWeapon(parseWeapons(unit.weaponString), hexDistance(unit.hex, ship.hex));
+    const deployed = !!unit.deployedWarMachine;
+    const weapons = parseWeapons(unit.weaponString);
+    const weapon = deployed
+      ? warMachineWeapon(weapons)
+      : unitShipAttackWeapon(weapons, hexDistance(unit.hex, ship.hex));
     if (!weapon) { addError(`${unit.unitName} has no weapon that can reach ${ship.name}.`); return; }
     const cls = classifyUnitShipAttack(unit, weapon);
-    const deployed = !!unit.deployedWarMachine;
     const reloadSteps = Math.max(0, Math.floor(weapon.reloadSteps ?? 1));
     const wmPlan = deployed
       ? planWarMachineFire(unit.warMachineState, turnNumber, reloadSteps)
@@ -2219,10 +2267,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             }
           }
           if (cls === 'magic-aoe') {
-            const radius = weapon.magicDimension ?? 0;
-            const crewCount = radius >= 20 ? 3 : radius <= 5 ? 1 : 2;
-            hitCrewOnCard(card.key, crewCount, damageRoll.total);
-          } else if (cls === 'warmachine' || cls === 'huge') {
+            const crewCount = unitAreaCrewTargets(weapon.magicDimension);
+            if (crewCount > 0) hitCrewOnCard(card.key, crewCount, damageRoll.total);
+          } else if (cls === 'warmachine') {
+            // Unit war machines use the same derived area ceiling as magic AoE.
+            // 0 ft = no crew damage; Huge+ units keep their fixed one.
+            const crewCount = unitAreaCrewTargets(weapon.magicDimension);
+            if (crewCount > 0) {
+              hitCrewOnCard(card.key, rollMaxTargets(crewCount, Math.random), damageRoll.total);
+            }
+          } else if (cls === 'huge') {
             hitCrewOnCard(card.key, 1, damageRoll.total);
           }
         }
@@ -2230,7 +2284,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const newHp = penetrated ? Math.max(0, ship.shipHp - totalDamage) : ship.shipHp;
     const text = penetrated
-      ? `${unit.unitName} hit ${shipDisplayName(ship)} with ${weapon.name} for ${totalDamage}${detail.length > 0 ? ` — ${detail.join('; ')}` : ''}.`
+      ? `${unit.unitName} hit ${shipDisplayName(ship)} with ${weapon.name} for ${totalDamage}${detail.length > 0 ? ` - ${detail.join('; ')}` : ''}.`
       : hitCount > 0
         ? `${unit.unitName} hit ${shipDisplayName(ship)} with ${weapon.name}, but ${lastDamage} did not beat damage threshold ${dt}.`
         : `${unit.unitName} missed ${shipDisplayName(ship)} with ${weapon.name}.`;
@@ -2701,7 +2755,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       subSteps.push({
         type: 'SHIP',
         unitId: ship.id,
-        description: `${shipDisplayName(ship)}: Sail maxing ${success ? (delta > 0 ? '+1 speed' : '−1 speed') : 'failed'}`,
+        description: `${shipDisplayName(ship)}: Sail maxing ${success ? (delta > 0 ? '+1 speed' : '-1 speed') : 'failed'}`,
         changes,
       });
     }
@@ -2716,9 +2770,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       }
     }
     const summary = success
-      ? `${shipDisplayName(ship)}: Sail maxing ${delta > 0 ? '+1 speed' : '−1 speed'} — ${actor.name} ${total} vs DC ${dc}, step speed ${delta > 0 ? '+1' : '−1'}.${warning}`
-      : `${shipDisplayName(ship)}: Sail maxing failed — ${actor.name} ${total} vs DC ${dc} (1 card step spent).`;
-    const verbose = `${shipDisplayName(ship)}: Sail maxing ${delta > 0 ? '+1 speed' : '−1 speed'} — ${actor.name}: ${formatShipCheckDetail([roll], actor.bonus + (commandBonus ?? 0), dc)}${commandNote} = ${total} ${success ? '(success)' : '(failed)'}`;
+      ? `${shipDisplayName(ship)}: Sail maxing ${delta > 0 ? '+1 speed' : '-1 speed'} - ${actor.name} ${total} vs DC ${dc}, step speed ${delta > 0 ? '+1' : '-1'}.${warning}`
+      : `${shipDisplayName(ship)}: Sail maxing failed - ${actor.name} ${total} vs DC ${dc} (1 card step spent).`;
+    const verbose = `${shipDisplayName(ship)}: Sail maxing ${delta > 0 ? '+1 speed' : '-1 speed'} - ${actor.name}: ${formatShipCheckDetail([roll], actor.bonus + (commandBonus ?? 0), dc)}${commandNote} = ${total} ${success ? '(success)' : '(failed)'}`;
     await execute('SHIP', subSteps, `${shipDisplayName(ship)} sail check`, { message: summary, verboseMessage: verbose });
     if (approvedNegative) await logNegativeActions(`${shipDisplayName(ship)} sail check`, payers);
   }, [shipRuntime, units, myTeam, effectiveIsGM, shipStep, turnNumber, shipMode, execute, addError, addMessage, logNegativeActions, structures, structureTemplates]);
@@ -2778,7 +2832,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       subSteps.push({
         type: 'SHIP',
         unitId: ship.id,
-        description: `${shipDisplayName(ship)}: Sail trimming ${success ? 'succeeded (MC −1)' : 'trim check failed'}`,
+        description: `${shipDisplayName(ship)}: Sail trimming ${success ? 'succeeded (MC -1)' : 'trim check failed'}`,
         changes,
       });
     }
@@ -2793,10 +2847,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       }
     }
     const summary = success
-      ? `${shipDisplayName(ship)}: Sail trimming — ${actor.name} ${total} vs DC ${dc}, MC reduced by 1 this turn.`
-      : `${shipDisplayName(ship)}: Sail trimming failed — ${actor.name} ${total} vs DC ${dc} (1 card step spent).`;
-    const verbose = `${shipDisplayName(ship)}: Sail trimming — ${actor.name}: ${formatShipCheckDetail([roll], actor.bonus + (commandBonus ?? 0), dc)}${commandNote} = ${total} ${success
-      ? '(success — MC reduced by 1 this turn)'
+      ? `${shipDisplayName(ship)}: Sail trimming - ${actor.name} ${total} vs DC ${dc}, MC reduced by 1 this turn.`
+      : `${shipDisplayName(ship)}: Sail trimming failed - ${actor.name} ${total} vs DC ${dc} (1 card step spent).`;
+    const verbose = `${shipDisplayName(ship)}: Sail trimming - ${actor.name}: ${formatShipCheckDetail([roll], actor.bonus + (commandBonus ?? 0), dc)}${commandNote} = ${total} ${success
+      ? '(success - MC reduced by 1 this turn)'
       : '(trim check failed)'}`;
     await execute('SHIP', subSteps, `${shipDisplayName(ship)} sail trim check`, { message: summary, verboseMessage: verbose });
     if (approvedNegative) await logNegativeActions(`${shipDisplayName(ship)} sail trim check`, payers);
@@ -2893,7 +2947,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       boxRestored ? `restored 1 ton of ${restoredName}` : null,
       damageTarget && !componentSuccess ? 'component repair check failed' : null,
     ].filter(Boolean).join(' and ');
-    const summary = `${shipDisplayName(ship)}: Repair — ${detail} (-1 repair kit)`;
+    const summary = `${shipDisplayName(ship)}: Repair - ${detail} (-1 repair kit)`;
     const hpDice = hpRoll.faces.length > 0
       ? `{4d8: ${hpRoll.faces.join(',')}} ${signedBonus(actor.bonus)}`
       : signedBonus(actor.bonus);
@@ -2956,7 +3010,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     if (!effectiveIsGM && (!myTeam || captain.team !== myTeam)) {
-      addError('Only the captain’s player or the DM can award a command bonus.');
+      addError('Only the captain\'s player or the DM can award a command bonus.');
       return;
     }
     if (targetCardKey === captain.shipStationKey) {
@@ -3281,13 +3335,18 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }, [shipRuntime, units, myTeam, effectiveIsGM, execute, addError]);
 
   const [shipFireMode, setShipFireMode] = useState<{ shipId: string; cardKey: string; approvedNegative: boolean } | null>(null);
+  /** Hover a weapon card in the Ship Window to preview its firing area on the map. */
+  const [shipHoverWeapon, setShipHoverWeapon] = useState<{ shipId: string; cardKey: string } | null>(null);
+  useEffect(() => {
+    setShipHoverWeapon(null);
+  }, [shipWindowId]);
   const [shipRamMode, setShipRamMode] = useState<{ shipId: string; cardKey: string } | null>(null);
 
   const beginShipRam = useCallback((shipId: string, cardKey: string) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship?.hex || !ship.snapshot) return;
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
-      addError('Only the shipâ€™s helmsman or controller can ram.');
+      addError('Only the ship\'s helmsman or controller can ram.');
       return;
     }
     if (!bestHelmActorBonus(ship, units)) {
@@ -3315,8 +3374,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const target = shipRuntime.find(s => s.id === targetShipId && !s.isDeleted);
     setShipRamMode(null);
     if (!ship?.hex || !ship.snapshot || !target?.hex) return;
+    const shipBuild = ship.snapshot.build;
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
-      addError('Only the shipâ€™s helmsman or controller can ram.');
+      addError('Only the ship\'s helmsman or controller can ram.');
       return;
     }
     if (!isHostileRamTarget(ship, target, units, alliances)) {
@@ -3353,9 +3413,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const ramDice = ramDamageDice(attackerMass, ship.turnsSinceFacing ?? 0);
     const ramRoll = rollDamageDetailed(ramDice.dice, Math.random);
     const baseRoll = ramRoll.total;
-    const ramComponent = ship.snapshot.build.components.find(c => c.isRam);
-    const hasRam = !!ramComponent;
-    const piercing = !!ramComponent && /piercing/i.test(ramComponent.name);
+    const ramWeapon = (shipBuild.templateWeapons ?? [])
+      .filter(tw => tw.count > 0)
+      .map(tw => weaponById(shipBuild.weaponsCatalog, tw.weaponId))
+      .find(w => !!w && w.ramType !== 'none');
+    const hasRam = !!ramWeapon;
+    const piercing = ramWeapon?.ramType === 'piercing';
     const targetDamage = hasRam ? baseRoll : Math.floor(baseRoll / 2);
     const selfDamage = Math.floor(baseRoll / 2);
 
@@ -3625,7 +3688,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     if (!canActOnShipCard(payers[0]?.team ?? myTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
-      addError('You can only load or fire ship weapons during your allianceâ€™s turn.');
+      addError('You can only load or fire ship weapons during your alliance\'s turn.');
       return;
     }
     setShipRamMode(null);
@@ -3650,7 +3713,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     if (!canActOnShipCard(heroes[0]?.team ?? myTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
-      addError('You can only load or fire ship weapons during your allianceâ€™s turn.');
+      addError('You can only load or fire ship weapons during your alliance\'s turn.');
       return;
     }
     if (shipCardCrewCount(ship, units, cardKey) < Math.ceil(card.weapon.crew)) {
@@ -3703,24 +3766,43 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Only a hero on the weapon card, the captain, a helmsman (when no captain exists), or the DM can order the crew to load.');
       return;
     }
-    if (shipHeroesOnCard(ship, units, cardKey).length > 0) {
+    const captainFreeLoad = shipCaptainBridgeAutoload(ship, units);
+    if (shipHeroesOnCard(ship, units, cardKey).length > 0 && !captainFreeLoad) {
       addError('A hero is on the card; order a manual load instead.');
       return;
     }
     const actorTeam = shipCardFunctionHeroes(ship, units, cardKey)[0]?.team ?? myTeam;
     if (!canActOnShipCard(actorTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
-      addError('You can only load or fire ship weapons during your allianceâ€™s turn.');
+      addError('You can only load or fire ship weapons during your alliance\'s turn.');
       return;
     }
     if (shipMode !== 'atmosphere') {
       addError('In wildspace the crew load automatically at the start of each step.');
       return;
     }
-    if (shipCardCrewCount(ship, units, cardKey) < Math.ceil(card.weapon.crew)) {
+    if (!captainFreeLoad && shipCardCrewCount(ship, units, cardKey) < Math.ceil(card.weapon.crew)) {
       addError('The weapon needs its full crew to load.');
       return;
     }
     const reload = ship.reload?.[cardKey] ?? { progress: 0, armed: false };
+    if (captainFreeLoad) {
+      if (reload.armed || card.weapon.reloadSteps === 0) {
+        addError('That weapon is already loaded.');
+        return;
+      }
+      const text = `${shipDisplayName(ship)} captain loads ${card.weapon.name} (free, armed)`;
+      await execute('SHIP', [{
+        type: 'SHIP',
+        unitId: ship.id,
+        description: text,
+        changes: [{
+          field: 'reload',
+          from: ship.reload ?? {},
+          to: { ...(ship.reload ?? {}), [cardKey]: { progress: 0, armed: true } },
+        }],
+      }], text, { message: text });
+      return;
+    }
     const plan = planShipWeaponAutoLoad(reload, {
       reloadSteps: card.weapon.reloadSteps,
       mode: 'atmosphere',
@@ -3772,7 +3854,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const actorTeam = payers[0]?.team ?? myTeam;
     if (!canActOnShipCard(actorTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
-      addError('You can only load or fire ship weapons during your allianceâ€™s turn.');
+      addError('You can only load or fire ship weapons during your alliance\'s turn.');
       setShipFireMode(null);
       return;
     }
@@ -3931,13 +4013,40 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           disadvantage: mode.mode === 'disadvantage',
         },
       });
-      addMessage(`${shipDisplayName(attacker)} hit ${targetUnit.unitName} with ${card.weapon.name} — place the ${card.weapon.magicDimension}ft blast.`);
+      addMessage(`${shipDisplayName(attacker)} hit ${targetUnit.unitName} with ${card.weapon.name} - place the ${card.weapon.magicDimension}ft blast.`);
       setShipFireMode(null);
       return;
     }
-    const damageRoll = hit ? rollDamageDetailed(dice, Math.random) : null;
-    const damage = damageRoll?.total ?? 0;
     const reloadAfter = fireShipWeapon();
+    const shots = targetUnit && card.weapon.magicDimension > 0
+      ? 1
+      : Math.max(1, Math.floor(card.weapon.numberOfAttacks || 1));
+    const shotResults: { rolls: number[]; hit: boolean; faces: number[]; damage: number; attackBonus: number }[] = [];
+    for (let shotIndex = 0; shotIndex < shots; shotIndex += 1) {
+      const shotBonus = shotIndex === 0 ? attackBonus : bonus;
+      let rolls = attackRolls;
+      let shotHit = hit;
+      if (shotIndex > 0) {
+        const r1 = 1 + Math.floor(Math.random() * 20);
+        const r2 = mode.mode === 'disadvantage' ? 1 + Math.floor(Math.random() * 20) : null;
+        rolls = r2 == null ? [r1] : [r1, r2];
+        const value = r2 == null ? r1 : Math.min(r1, r2);
+        shotHit = value !== 1 && (value === 20 || value + shotBonus >= targetAc);
+      }
+      const damageRoll = shotHit ? rollDamageDetailed(dice, Math.random) : null;
+      shotResults.push({
+        rolls,
+        hit: shotHit,
+        faces: damageRoll?.faces ?? [],
+        damage: damageRoll?.total ?? 0,
+        attackBonus: shotBonus,
+      });
+    }
+    const hitShots = shotResults.filter(s => s.hit).length;
+    const volleyHit = hitShots > 0;
+    const penetratingShots = shotResults.filter(s => s.hit && (!targetShip || s.damage >= targetShipDt));
+    const damage = penetratingShots.reduce((sum, s) => sum + s.damage, 0);
+    const lastDamage = shotResults.filter(s => s.hit).at(-1)?.damage ?? 0;
 
     const subSteps: SubStep[] = [{
       type: 'SHIP',
@@ -3965,17 +4074,21 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       }
     }
 
-    let shipDeflected = false;
+    let shipDeflected = !!targetShip && volleyHit && penetratingShots.length === 0;
     let damageDetails = '';
     const verboseExtra: string[] = [];
-    if (hit && targetShip) {
-      const penetrated = damage >= targetShipDt;
-      shipDeflected = !penetrated;
-      if (penetrated) {
+    if (penetratingShots.length > 0 && targetShip) {
+      shipDeflected = false;
+      {
         const nextBox = { ...targetBoxState };
-        const componentTons = targetHitCard
-          ? cappedComponentTons(targetHitCard.tons, damage)
-          : 0;
+        let componentTons = 0;
+        let remainingTons = targetHitCard?.tons ?? 0;
+        for (const shot of penetratingShots) {
+          if (!targetHitCard) break;
+          const tons = cappedComponentTons(remainingTons, shot.damage);
+          remainingTons = Math.max(0, remainingTons - tons);
+          componentTons += tons;
+        }
         if (targetHitCard && componentTons > 0) {
           nextBox[targetHitCard.key] = Number(nextBox[targetHitCard.key] ?? 0) + componentTons;
         }
@@ -3988,16 +4101,22 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         const crewHitNames: string[] = [];
         const crewKills: string[] = [];
         const crewSteps: SubStep[] = [];
-        let crewTargetRoll: number | null = null;
-        let crewTargetAvailable = 0;
-        if (targetHitCard) {
-          const targets = shipCardCrewTargets(targetShip, units, targetHitCard.key);
-          crewTargetAvailable = targets.length;
-          if (targets.length > 0) {
-            crewTargetRoll = rollMaxTargets(card.weapon.maxTargets, Math.random);
-            const count = Math.min(crewTargetRoll, targets.length);
+        const crewRolls: { roll: number; hits: number; available: number }[] = [];
+        const heroHp: Record<string, number> = {};
+        const crewMaxTargets = Math.max(0, Math.floor(card.weapon.maxTargets || 0));
+        if (crewMaxTargets > 0 && targetHitCard) {
+          for (const shot of penetratingShots) {
+            const crewUnits = Object.keys(heroHp).length === 0
+              ? units
+              : units.map(u => heroHp[u.id] != null ? { ...u, currentUnitHp: heroHp[u.id] } : u);
+            const crewShip = { ...targetShip, crewState: nextCrewState, stations: nextStations };
+            const targets = shipCardCrewTargets(crewShip, crewUnits, targetHitCard.key);
+            if (targets.length === 0) break;
+            const roll = rollMaxTargets(crewMaxTargets, Math.random);
+            const count = Math.min(roll, targets.length);
             const picked = pickDistinct(targets, count, Math.random);
-          if (picked.length > 0) {
+            crewRolls.push({ roll, hits: picked.length, available: targets.length });
+            if (picked.length === 0) continue;
             const station = nextStations[targetHitCard.key];
             if (station) {
               nextStations[targetHitCard.key] = { ...station, crewIds: [...(station.crewIds ?? [])] };
@@ -4005,7 +4124,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             for (const target of picked) {
               crewHitNames.push(target.name);
               if (target.kind === 'crew') {
-                const hp = Math.max(0, target.hp - damage);
+                const hp = Math.max(0, target.hp - shot.damage);
                 nextCrewState[target.id] = {
                   ...(nextCrewState[target.id] ?? { hp: target.hp }),
                   hp,
@@ -4018,20 +4137,21 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                   if (s) s.crewIds = (s.crewIds ?? []).filter(id => id !== target.id);
                 }
               } else {
-                const hero = units.find(u => u.id === target.id);
+                const hero = crewUnits.find(u => u.id === target.id);
                 if (!hero) continue;
-                const hp = Math.max(0, (hero.currentUnitHp ?? 1) - damage);
+                const fromHp = hero.currentUnitHp ?? 1;
+                const hp = Math.max(0, fromHp - shot.damage);
+                heroHp[hero.id] = hp;
                 if (hp <= 0) crewKills.push(target.name);
                 crewSteps.push({
                   type: 'DAMAGE',
                   unitId: hero.id,
                   description: `${hero.unitName} wounded aboard ${shipDisplayName(targetShip)}`,
-                  changes: [{ field: 'currentUnitHp', from: hero.currentUnitHp, to: hp }],
+                  changes: [{ field: 'currentUnitHp', from: fromHp, to: hp }],
                 });
               }
             }
           }
-        }
         }
 
         if (cardDestroyed && targetHitCard) {
@@ -4166,7 +4286,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           details.push(`${componentTons} ${targetHitCard.name} box${componentTons === 1 ? '' : 'es'} destroyed`);
         }
         if (cardDestroyed && targetHitCard) {
-          details.push(`${targetHitCard.name} card destroyed — crew and heroes removed`);
+          details.push(`${targetHitCard.name} card destroyed - crew and heroes removed`);
         }
         if (crewHitNames.length > 0) {
           details.push(`${crewHitNames.length} crew hit${crewKills.length > 0 ? ` (${crewKills.join(', ')} killed)` : ''}`);
@@ -4175,24 +4295,24 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         if (addedBarrels > 0) {
           details.push(`${addedBarrels} floating barrel${addedBarrels === 1 ? '' : 's'}`);
         }
-        damageDetails = details.length > 0 ? ` — ${details.join('; ')}` : '';
+        damageDetails = details.length > 0 ? ` - ${details.join('; ')}` : '';
         if (componentTons > 0 && targetHitCard) {
           verboseExtra.push(`${componentTons} ${targetHitCard.name} box${componentTons === 1 ? '' : 'es'} destroyed;`);
         }
         if (cardDestroyed && targetHitCard) {
           verboseExtra.push(`${targetHitCard.name} card destroyed - crew and heroes removed;`);
         }
-        if (crewTargetRoll != null) {
+        for (const crewRoll of crewRolls) {
           const hitNames = crewHitNames.length > 0 ? ` (${crewHitNames.join(', ')})` : '';
           const killed = crewKills.length > 0 ? ` ${crewKills.length} killed` : '';
-          verboseExtra.push(`${formatShipMaxTargetDetail(card.weapon.maxTargets, crewTargetRoll, crewHitNames.length, crewTargetAvailable)}${hitNames}${killed}`);
+          verboseExtra.push(`${formatShipMaxTargetDetail(card.weapon.maxTargets, crewRoll.roll, crewRoll.hits, crewRoll.available)}${hitNames}${killed}`);
         }
         if (cargoLost) verboseExtra.push(`cargo lost: ${cargoLost}`);
         if (addedBarrels > 0) {
           verboseExtra.push(`floating barrels: ${addedBarrels}`);
         }
       }
-    } else if (hit && targetUnit) {
+    } else if (volleyHit && targetUnit) {
       const newHp = Math.max(0, targetUnit.currentUnitHp - damage);
       const troops = Math.ceil(newHp / Math.max(1, targetUnit.troopHp));
       subSteps.push({
@@ -4210,38 +4330,44 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const targetName = targetShip
       ? shipDisplayName(targetShip)
       : (targetUnit?.unitName ?? 'target');
-    const hitComponent = targetShip && hit
+    const hitComponent = targetShip && volleyHit
       ? ` (${targetHitCard?.name ?? 'no component'})`
       : '';
-    const text = hit
+    const shotWord = hitShots > 1 ? ` ${hitShots} times` : '';
+    const text = volleyHit
       ? targetShip && shipDeflected
-        ? `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name} for ${damage}${hitComponent} deflected, no damage`
-        : `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name} for ${damage}${hitComponent}${damageDetails}`
+        ? `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name}${shotWord} for ${lastDamage}${hitComponent} deflected, no damage`
+        : `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name}${shotWord} for ${damage}${hitComponent}${damageDetails}`
       : `${shipDisplayName(attacker)} missed ${targetName} with ${card.weapon.name}`;
-    const verboseHeader = hit && targetShip
+    const verboseHeader = volleyHit && targetShip
       ? shipDeflected
         ? `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name} hit ${targetHitCard?.name ?? 'no component'} - deflected`
         : `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name} hit ${targetHitCard?.name ?? 'no component'}`
       : text;
-    const verboseLines = [
-      verboseHeader,
-      formatShipAttackDetail(
-        attackRolls,
-        attackBonus,
-        targetAc,
-        mode.mode === 'disadvantage',
-      ),
-    ];
+    const verboseLines = [verboseHeader];
+    shotResults.forEach((shot, index) => {
+      verboseLines.push(
+        `shot ${index + 1}: ${formatShipAttackDetail(
+          shot.rolls,
+          shot.attackBonus,
+          targetAc,
+          mode.mode === 'disadvantage',
+        )}`,
+      );
+      if (!shot.hit) {
+        verboseLines.push(`shot ${index + 1}: miss`);
+      } else if (targetShip && shot.damage < targetShipDt) {
+        verboseLines.push(`shot ${index + 1}: ${shot.damage} deflected by damage threshold ${targetShipDt}`);
+      } else {
+        verboseLines.push(`shot ${index + 1}: ${formatShipDamageDetail(dice, shot.faces, shot.damage)}`);
+      }
+    });
     if (commandBonus != null) {
       verboseLines.push(`command bonus ${commandBonus > 0 ? '+' : ''}${commandBonus}`);
     }
-    if (hit && damageRoll) {
-      verboseLines.push(formatShipDamageDetail(dice, damageRoll.faces, damageRoll.total));
-      if (targetShip && shipDeflected) {
-        verboseLines.push(`deflected by damage threshold ${targetShipDt}`);
-      }
+    if (volleyHit) {
       verboseLines.push(...verboseExtra);
-    } else if (!hit) {
+    } else {
       verboseLines.push('outcome: miss');
     }
     const verbose = verboseLines.join('\n');
@@ -4258,13 +4384,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const target = units.find(u => u.id === cast.targetUnitId && !u.isDeleted);
     const build = attacker?.snapshot?.build;
     if (!attacker || !target || !build) {
-      addError('Ship or target is no longer on the map — area shot cancelled.');
+      addError('Ship or target is no longer on the map - area shot cancelled.');
       magicCast.cancelCast();
       return;
     }
     const card = shipWeaponCards(build).find(c => c.key === shot.cardKey);
     if (!card) {
-      addError('That weapon card is gone — area shot cancelled.');
+      addError('That weapon card is gone - area shot cancelled.');
       magicCast.cancelCast();
       return;
     }
@@ -4343,7 +4469,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       ],
       payload: { killerUnitId: attacker.id, victimLevel: target.level },
     });
-    const desc = `${shipDisplayName(attacker)} hit ${target.unitName} with ${card.weapon.name} — 1 blast, ${affected} troop${affected === 1 ? '' : 's'} caught, ${result.totalDamage} damage (${troopsKilled} killed)`;
+    const desc = `${shipDisplayName(attacker)} hit ${target.unitName} with ${card.weapon.name} - 1 blast, ${affected} troop${affected === 1 ? '' : 's'} caught, ${result.totalDamage} damage (${troopsKilled} killed)`;
     const verbose = [
       desc,
       formatShipAttackDetail(
@@ -4390,7 +4516,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   // ---- Structure brush (GM live edit) ----
   // Structure placement/removal/edit ride the STRUCTURE command (server merges
-  // { key, from, to } into scenarios.map_data.structures), so they are undoable
+  // { key, from, to } into scenario_runtime_map_data.structures), so they are undoable
   // and appear in replay. A null `to` deletes the key; null `from` places it.
   const structureCommand = useCallback(async (key: string, from: StructureInstance | null, to: StructureInstance | null, description: string) => {
     return execute('STRUCTURE', [{
@@ -4486,7 +4612,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     await editStructureCommand(key, next);
   }, [structures, editStructureCommand]);
 
-  // "Other Actionâ€¦" (hero roleplay): spend 1 action; the table resolves it by
+  // "Other Action..." (hero roleplay): spend 1 action; the table resolves it by
   // hand. Zero actions -> the standard soft-enforcement confirm.
   const [otherActionHero, setOtherActionHero] = useState<Unit | null>(null);
   const handleOtherAction = useCallback((hero: Unit) => {
@@ -4498,7 +4624,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     setOtherActionHero(null);
     if (!hero || controlsLocked) return;
     await otherAction(hero);
-    addError(`${hero.unitName} used an Other Action with no actions left â€” over budget`);
+    addError(`${hero.unitName} used an Other Action with no actions left - over budget`);
   }, [otherActionHero, controlsLocked, otherAction, addError]);
 
   // Keep the engine's zone list in sync so landing on an 'entry' zone deals damage.
@@ -4565,9 +4691,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const [hoveredStructureHex, setHoveredStructureHex] = useState<Hex | null>(null);
   /** Ground attacker vs a garrison on a higher structure top: Climb & attack / Attack. */
   const [pendingClimbAttack, setPendingClimbAttack] = useState<{ attackerId: string; targetId: string; garrison: string } | null>(null);
-  // Target-filter modes (first pressed wins, read live): Shift/1 â†’ structure
-  // (only structures targetable, all unit tokens hidden), Space/2 â†’ ground (only
-  // elevation-0 units), 3 â†’ air (only elevation>0 units, aerial offset cancelled).
+  // Target-filter modes (first pressed wins, read live): Shift/1 -> structure
+  // (only structures targetable, all unit tokens hidden), Space/2 -> ground (only
+  // elevation-0 units), 3 -> air (only elevation>0 units, aerial offset cancelled).
   const [heldFilterIds, setHeldFilterIds] = useState<string[]>([]);
   const targetFilter: TargetFilter = heldFilterIds.length ? FILTER_KIND[heldFilterIds[0]] : null;
   // Hex/edge info-hover (structure + effect tooltip), from useHexGrid.
@@ -4575,7 +4701,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   // --- Tooltip lifecycle (design rule) --------------------------------------
   // A tooltip shows ONLY on idle hover. Any key press, pointer-down, drag or
-  // opened modal dismisses it â€” it must never linger over a drag or another
+  // opened modal dismisses it - it must never linger over a drag or another
   // window. EXCEPTION: the target-filter modifiers (Shift/Space/1/2/3) do NOT
   // dismiss, since they gate hovering and their per-mode tooltip must show.
   // `dismissTooltips` is the single clear used by every suppression point
@@ -4591,7 +4717,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }, []);
 
   useEffect(() => {
-    // The target-filter modifiers (Shift/Space/1/2/3) must NOT dismiss â€” they gate
+    // The target-filter modifiers (Shift/Space/1/2/3) must NOT dismiss - they gate
     // hovering/aiming, so their per-mode tooltip has to stay/again show; every
     // other key press (and pointer-down) drops the tooltip.
     const onKeyDown = (e: KeyboardEvent) => { if (!filterKeyId(e)) dismissTooltips(); };
@@ -4604,7 +4730,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     };
   }, [dismissTooltips]);
 
-  // Target-filter modifiers: Shift / 1 â†’ structure, Space / 2 â†’ ground, 3 â†’ air.
+  // Target-filter modifiers: Shift / 1 -> structure, Space / 2 -> ground, 3 -> air.
   // Held keys keep a press-ordered id list (FIRST pressed wins); ignored while
   // typing in a text field; blur clears everything.
   useEffect(() => {
@@ -4684,7 +4810,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   });
 
   // Parting-shot resolver is owned by useCombatActions (declared later); this ref
-  // bridges the hook-order cycle â€” useMoveActions reads it at move time.
+  // bridges the hook-order cycle - useMoveActions reads it at move time.
   const pursuitsRef = useRef<((mover: Unit, originHex: Hex, destHex: Hex) => Promise<void>) | null>(null);
 
   const openFreePlacement = useCallback((request: Omit<FreePlacementRequest, 'onCancel'>) => {
@@ -4793,6 +4919,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     completeMove,
     handleUnitMove,
     handleClimbMove,
+    climbDownInfo,
     handleChangeFormation,
     handleMoveTeam,
     handleAttachHero,
@@ -4874,7 +5001,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (option.kind === 'air') {
       const structureTop = structureSurfaceAt(hex, structures, structureTemplates);
       setFreePlacementAir({
-        title: `Air placement â€” ${template.unitName}`,
+        title: `Air placement - ${template.unitName}`,
         min: structureTop > 0 ? structureTop : 0,
         max: Math.max(200, structureTop + 100),
         defaultValue: Math.max(10, structureTop),
@@ -4896,7 +5023,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
 
   // Number of damage rolls a structure attack lands, mirroring unit combat:
-  // eligible attackers (row capacity Ã— capacity multiplier, capped by troops) Ã—
+  // eligible attackers (row capacity x capacity multiplier, capped by troops) x
   // weapon attacks, plus a front-attached hero's own volley. DT gates each roll.
   const structureAttackCount = useCallback((attacker: Unit, weaponAttacks: number, warMachine = false): number => {
     const capMult = getFormationMultiplier(formationsMap, attacker.currentFormation, 'attack_capacity_multiplier');
@@ -4921,9 +5048,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addMessage(`${attacker.unitName} has no barrier to attack there`);
       return;
     }
-    // Structures stand 10 ft tall â€” a flyer more than 10 ft away vertically can't reach.
+    // Structures stand 10 ft tall - a flyer more than 10 ft away vertically can't reach.
     if (!canReachStructure(attacker.elevation)) {
-      addMessage(`${attacker.unitName} cannot reach that barrier â€” wrong elevation`);
+      addMessage(`${attacker.unitName} cannot reach that barrier - wrong elevation`);
       return;
     }
     const weapon = parseWeapons(attacker.weaponString || '')[attacker.activeWeaponIndex ?? 0];
@@ -4933,19 +5060,19 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     if (weapon.warMachine && attacker.currentFormation === 'Scattered') {
-      addMessage(`${attacker.unitName} (Scattered) cannot fire ${weapon.name} â€” the war machine has lost its facing`);
+      addMessage(`${attacker.unitName} (Scattered) cannot fire ${weapon.name} - the war machine has lost its facing`);
       return;
     }
     const cap = unitAttackCap();
     const overCap = (attacker.attacksUsed ?? 0) >= cap;
     const overBudget = (attacker.actionsAvailable ?? 0) < 1;
     const [ha, hb] = edgeHexes(ref);
-    const label = `(${ha.q}, ${ha.r}) â‡„ (${hb.q}, ${hb.r})`;
+    const label = `(${ha.q}, ${ha.r}) <-> (${hb.q}, ${hb.r})`;
     if ((overCap || overBudget) && !force) {
       setPendingWallAttack({ attacker, ref, label, overCap, overBudget });
       return;
     }
-    if (overBudget) addError(`${attacker.unitName} attacked a barrier with no actions left â€” over budget`);
+    if (overBudget) addError(`${attacker.unitName} attacked a barrier with no actions left - over budget`);
     if (overCap) addError(`${attacker.unitName} attacked past the ${cap}-attack cap (${(attacker.attacksUsed ?? 0) + 1}/${cap})`);
 
     const attacks = structureAttackCount(attacker, weapon.numberOfAttacks ?? 1, weapon.warMachine ?? false);
@@ -4956,9 +5083,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       : { ...inst, hp: result.wall.hp, ...(result.doorHpAfter !== undefined ? { doorHp: result.doorHpAfter } : {}) };
 
     const doorNote = result.doorHpAfter !== undefined && result.doorHpAfter > 0 ? ` (door ${result.doorHpAfter}/${wall.doorMax ?? 0})` : '';
-    // Chronological: [attacked â†’ to-hit â†’ damage past DT] Â· [outcome].
-    const attackPlain = `${attacker.unitName} attacked the barrier at ${label} â†’ ${result.hits}/${attacks} hit â†’ ${result.applied} past DT`;
-    const attackVerbose = `${attacker.unitName} attacked the barrier at ${label} â†’ ${formatStructureToHit(result.toHit, attackBonus, wall.ac ?? 10)} Â· ${formatStructureAttackRolls(result.rolls, wall.dt ?? 0, weapon.damageDice)}`;
+    // Chronological: [attacked -> to-hit -> damage past DT] - [outcome].
+    const attackPlain = `${attacker.unitName} attacked the barrier at ${label} -> ${result.hits}/${attacks} hit -> ${result.applied} past DT`;
+    const attackVerbose = `${attacker.unitName} attacked the barrier at ${label} -> ${formatStructureToHit(result.toHit, attackBonus, wall.ac ?? 10)} - ${formatStructureAttackRolls(result.rolls, wall.dt ?? 0, weapon.damageDice)}`;
     const outcome = result.hits === 0
       ? `all attacks missed (AC ${wall.ac ?? 10})`
       : result.deflected
@@ -4966,8 +5093,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         : result.destroyed
           ? 'destroyed'
           : `${wallHp(result.wall)}/${wall.maxHp} HP left${doorNote}`;
-    const message = [attackPlain, outcome].join(' Â· ');
-    const verbose = [attackVerbose, outcome].join(' Â· ');
+    const message = [attackPlain, outcome].join(' - ');
+    const verbose = [attackVerbose, outcome].join(' - ');
     await execute('ATTACK', [
       {
         type: 'ATTACK',
@@ -5000,7 +5127,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }, [units, walls, canControlUnit, formationsMap]);
 
   // Identity gate for the Shift-drop router: a destructible wall edge EXISTS here
-  // (no reach/range/vertical check â€” the attack command reports "cannot reach").
+  // (no reach/range/vertical check - the attack command reports "cannot reach").
   const canAttemptWallEdge = useCallback((unitId: string, edge: EdgeRef): boolean => {
     const unit = units.find(u => u.id === unitId);
     if (!unit || !canControlUnit(unit)) return false;
@@ -5017,9 +5144,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addMessage(`${attacker.unitName} has no structure to attack there`);
       return;
     }
-    // Structures stand 10 ft tall â€” a flyer more than 10 ft away vertically can't reach.
+    // Structures stand 10 ft tall - a flyer more than 10 ft away vertically can't reach.
     if (!canReachStructure(attacker.elevation)) {
-      addMessage(`${attacker.unitName} cannot reach that structure â€” wrong elevation`);
+      addMessage(`${attacker.unitName} cannot reach that structure - wrong elevation`);
       return;
     }
     const weapon = parseWeapons(attacker.weaponString || '')[attacker.activeWeaponIndex ?? 0];
@@ -5029,7 +5156,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     if (weapon.warMachine && attacker.currentFormation === 'Scattered') {
-      addMessage(`${attacker.unitName} (Scattered) cannot fire ${weapon.name} â€” the war machine has lost its facing`);
+      addMessage(`${attacker.unitName} (Scattered) cannot fire ${weapon.name} - the war machine has lost its facing`);
       return;
     }
     const cap = unitAttackCap();
@@ -5040,7 +5167,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       setPendingWallAttack({ attacker, hex, label, overCap, overBudget });
       return;
     }
-    if (overBudget) addError(`${attacker.unitName} attacked a structure with no actions left â€” over budget`);
+    if (overBudget) addError(`${attacker.unitName} attacked a structure with no actions left - over budget`);
     if (overCap) addError(`${attacker.unitName} attacked past the ${cap}-attack cap (${(attacker.attacksUsed ?? 0) + 1}/${cap})`);
 
     const attacks = structureAttackCount(attacker, weapon.numberOfAttacks ?? 1, weapon.warMachine ?? false);
@@ -5067,7 +5194,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       },
     ];
 
-    // Collapse: units standing on the (now gone) top â€” and their riders â€” fall.
+    // Collapse: units standing on the (now gone) top - and their riders - fall.
     // The falls ride the SAME command (ELEVATE + per-troop DAMAGE per unit).
     const fallNotes: string[] = [];
     const deadHosts: { host: Unit; newHp: number }[] = [];
@@ -5106,10 +5233,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           const f = fallSteps(hero, 0);
           if (f.steps.length > 0) { subSteps.push(...f.steps); fallNotes.push(f.note); }
         }
-        // Host annihilated by the collapse â†’ its riders auto-detach (already fell).
+        // Host annihilated by the collapse -> its riders auto-detach (already fell).
         if (hostNewHp !== null && hostNewHp <= 0) {
           for (const hero of riders) {
-            subSteps.push(heroDetachStep(hero, `${hero.unitName} detaches â€” ${host.unitName} was crushed`));
+            subSteps.push(heroDetachStep(hero, `${hero.unitName} detaches - ${host.unitName} was crushed`));
             fallNotes.push(`${hero.unitName} detached`);
           }
           deadHosts.push({ host, newHp: hostNewHp });
@@ -5118,9 +5245,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
 
     const doorNow = result.doorHpAfter;
-    // Chronological: [attacked â†’ to-hit â†’ damage past DT] Â· [outcome] Â· [falls].
-    const attackPlain = `${attacker.unitName} attacked the structure at ${label} â†’ ${result.hits}/${attacks} hit â†’ ${result.applied} past DT`;
-    const attackVerbose = `${attacker.unitName} attacked the structure at ${label} â†’ ${formatStructureToHit(result.toHit, attackBonus, template.ac ?? 10)} Â· ${formatStructureAttackRolls(result.rolls, template.dt ?? 0, weapon.damageDice)}`;
+    // Chronological: [attacked -> to-hit -> damage past DT] - [outcome] - [falls].
+    const attackPlain = `${attacker.unitName} attacked the structure at ${label} -> ${result.hits}/${attacks} hit -> ${result.applied} past DT`;
+    const attackVerbose = `${attacker.unitName} attacked the structure at ${label} -> ${formatStructureToHit(result.toHit, attackBonus, template.ac ?? 10)} - ${formatStructureAttackRolls(result.rolls, template.dt ?? 0, weapon.damageDice)}`;
     const outcome = result.hits === 0
       ? `all attacks missed (AC ${template.ac ?? 10})`
       : result.deflected
@@ -5130,8 +5257,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           : result.hitDoor
             ? `door ${doorNow}/${structureDoorMax(template)} HP left`
             : `${result.hpAfter}/${template.maxHp} HP left`;
-    const message = [attackPlain, outcome, ...fallNotes].join(' Â· ');
-    const verbose = [attackVerbose, outcome, ...fallNotes].join(' Â· ');
+    const message = [attackPlain, outcome, ...fallNotes].join(' - ');
+    const verbose = [attackVerbose, outcome, ...fallNotes].join(' - ');
     await execute('ATTACK', subSteps, `${attacker.unitName} attacked the structure at ${label}`, { message, verboseMessage: verbose });
 
     // A host annihilated by the fall routes through the standard death flow. Pass an
@@ -5142,7 +5269,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }, [structures, structureTemplates, units, execute, addError, addMessage, scenarioId, structureAttackCount, formationsMap]);
 
   // Identity gate for the Shift-drop router: an attackable structure EXISTS on
-  // this hex (no reach/range/vertical check â€” the attack reports "cannot reach").
+  // this hex (no reach/range/vertical check - the attack reports "cannot reach").
   const canAttemptStructure = useCallback((unitId: string, hex: Hex): boolean => {
     const unit = units.find(u => u.id === unitId);
     if (!unit || !canControlUnit(unit)) return false;
@@ -5177,12 +5304,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   const applyUnitDrop = async (d: { unit: Unit; form: EffectFormValue }) => {
     if (d.form.scope === 'zone') {
-      addMessage(`${d.form.name} is hex-only â€” drop it on the map (hold Shift to place under a unit)`);
+      addMessage(`${d.form.name} is hex-only - drop it on the map (hold Shift to place under a unit)`);
       return;
     }
     for (const m of d.form.modifiers) {
       if (!UNIT_KINDS.includes(m.kind)) {
-        addMessage(`${d.form.name}: '${m.kind}' is not unit-applicable â€” skipped`);
+        addMessage(`${d.form.name}: '${m.kind}' is not unit-applicable - skipped`);
         continue;
       }
       if (m.kind === 'hp_borrow' && modifierAmount(m.dice) <= 0) {
@@ -5212,13 +5339,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   const applyZoneDrop = async (d: { hex: Hex; form: EffectFormValue }) => {
     if (d.form.scope === 'unit') {
-      addMessage(`${d.form.name} is unit-only â€” drop it on a unit`);
+      addMessage(`${d.form.name} is unit-only - drop it on a unit`);
       return;
     }
     const next = [...groundZones];
     for (const m of d.form.modifiers) {
       if (!ZONE_KINDS.includes(m.kind)) {
-        addMessage(`${d.form.name}: '${m.kind}' is not zone-applicable â€” skipped`);
+        addMessage(`${d.form.name}: '${m.kind}' is not zone-applicable - skipped`);
         continue;
       }
       next.push({
@@ -5249,7 +5376,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         casterPlayerId: playerId,
       });
     }
-    // Nothing actually placed (every modifier was skipped) â€” don't log a "Placed".
+    // Nothing actually placed (every modifier was skipped) - don't log a "Placed".
     if (next.length === groundZones.length) return;
     await applyZoneChange(groundZones, next, `Placed ${d.form.name} at (${d.hex.q}, ${d.hex.r}) (${d.form.duration} turns)`);
   };
@@ -5262,7 +5389,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     else await applyZoneDrop({ hex: d.hex, form: d.form });
   };
 
-  // Unit context "Effectsâ€¦" actions (library template â†’ shared apply paths).
+  // Unit context "Effects..." actions (library template -> shared apply paths).
   const handleApplyUnitForm = (form: EffectFormValue) => {
     if (!effectMenuUnit) return;
     void applyUnitDrop({ unit: effectMenuUnit, form });
@@ -5429,14 +5556,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     // Shift is held to see the map beneath); unit-only effects need a unit.
     if (t.scope === 'zone') {
       if (unitAlive && !e.shiftKey) {
-        addMessage(`${t.name} is hex-only â€” hold Shift to place it on the map under ${unit.unitName}`);
+        addMessage(`${t.name} is hex-only - hold Shift to place it on the map under ${unit.unitName}`);
         return;
       }
       setEffectDrop({ unit: null, hex, form });
       return;
     }
     if (t.scope === 'unit' && !unitAlive) {
-      addMessage(`${t.name} is unit-only â€” drop it on a unit`);
+      addMessage(`${t.name} is unit-only - drop it on a unit`);
       return;
     }
     if (unitAlive) {
@@ -5453,12 +5580,19 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   const performEndTurn = useCallback(async () => {
     if (isEndingTurn) return;
+    // Block End Turn while the AI move assist is executing (or its plan preview is
+    // still computing): finishing the turn mid-batch makes the batch's refetches
+    // race the turn refresh and can leave units without actions.
+    if (aiBusy) {
+      addError('Cannot end turn - finish or cancel the AI execute first.');
+      return;
+    }
     // Block End Turn while any non-flying unit/hero is left floating (e.g. a hero
-    // pulled off a flying mount, or a unit orphaned by a removed structure) â€” the DM
+    // pulled off a flying mount, or a unit orphaned by a removed structure) - the DM
     // must ground it (context menu: Drop / Lower to ground).
     const floaters = floatingUnits(units, structures, structureTemplates);
     if (floaters.length > 0) {
-      addError(`Cannot end turn â€” resolve floating unit(s) first: ${floaters.map(u => u.unitName).join(', ')}`);
+      addError(`Cannot end turn - resolve floating unit(s) first: ${floaters.map(u => u.unitName).join(', ')}`);
       return;
     }
     // Wildspace: a piloted ship with movement left (or an undeclared speed)
@@ -5485,7 +5619,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         if (remaining > 0) blockers.push(`${shipDisplayName(ship)} (${remaining} MP left)`);
       }
       if (blockers.length > 0) {
-        addError(`Cannot end step â€” finish ship movement first: ${blockers.join(', ')}`);
+        addError(`Cannot end step - finish ship movement first: ${blockers.join(', ')}`);
         return;
       }
     }
@@ -5504,7 +5638,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         if (nextAlliance === 'enemy') {
           const upcomingPhase = siegePhaseForTurn(halloweenSiege, upcomingTurnNumber);
           if (upcomingPhase.kind === 'wave' && !isHalloweenSiegeConfigValid(halloweenSiege)) {
-            addError('Halloween Siege: the wave configuration is invalid â€” open the minigame and save a valid setup.');
+            addError('Halloween Siege: the wave configuration is invalid - open the minigame and save a valid setup.');
             return;
           }
         }
@@ -5526,7 +5660,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         structures,
         structureTemplates,
       });
-      // Only advance the client's turn state when the server actually committed â€”
+      // Only advance the client's turn state when the server actually committed -
       // otherwise the UI shows a turn that never happened (and units never reset).
       if (!ok) {
         console.warn('[EndTurn] server rejected the END_TURN command', { currentTurnAlliance, next });
@@ -5553,14 +5687,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         if (turnRow.ship_step !== undefined) setShipStep(Math.min(5, Math.max(1, Number(turnRow.ship_step) || 1)));
         if (turnRow.free_move !== undefined) setFreeMove(!!turnRow.free_move);
       }
-      // Reactions are once-per-turn â€” clear all markers at the turn boundary.
+      // Reactions are once-per-turn - clear all markers at the turn boundary.
       setReactionOffers(new Map());
       setReactionMode(null);
       setReactionFormationPicker(null);
     } finally {
       setIsEndingTurn(false);
     }
-  }, [endTurn, currentTurnAlliance, alliances, units, formationsMap, turnNumber, freeMove, isEndingTurn, effectiveZones, persistMapData, scenarioId, structures, structureTemplates, addError, halloweenSiege, siegeEnemyTeams, shipMode, shipStep, shipRuntime]);
+  }, [endTurn, currentTurnAlliance, alliances, units, formationsMap, turnNumber, freeMove, isEndingTurn, effectiveZones, persistMapData, scenarioId, structures, structureTemplates, addError, halloweenSiege, siegeEnemyTeams, shipMode, shipStep, shipRuntime, aiBusy]);
 
   const handleEndTurn = useCallback(async () => {
     if (isEndingTurn) return;
@@ -5600,16 +5734,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const siegeSettingsLabel = useMemo(() => {
     if (!halloweenSiege?.enabled) return 'Off';
     if (!halloweenSiege.waveStartTurns.some(start => start != null)) return 'Configure and save to arm';
-    if (currentTurnAlliance == null) return 'Armed â€” starts on the first Enemy turn';
+    if (currentTurnAlliance == null) return 'Armed - starts on the first Enemy turn';
     const phase = siegePhaseForTurn(halloweenSiege, turnNumber);
-    if (phase.kind === 'before') return 'Armed â€” waiting for the first Enemy turn';
+    if (phase.kind === 'before') return 'Armed - waiting for the first Enemy turn';
     if (phase.kind === 'complete') return 'Siege complete';
     if (phase.kind === 'break') {
       return halloweenSiege.nextWaveStartTurn != null
-        ? `Break â€” Wave ${phase.waveNumber} armed for the next Enemy turn`
-        : `Break â€” Wave ${phase.waveNumber} ready`;
+        ? `Break - Wave ${phase.waveNumber} armed for the next Enemy turn`
+        : `Break - Wave ${phase.waveNumber} ready`;
     }
-    return `Wave ${phase.waveNumber} â€” turn ${phase.turnInWave}/${phase.turnsPerWave}`;
+    return `Wave ${phase.waveNumber} - turn ${phase.turnInWave}/${phase.turnsPerWave}`;
   }, [halloweenSiege, currentTurnAlliance, turnNumber]);
 
   const canToggleNextWave = !!(
@@ -5633,8 +5767,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       if (!ok) return;
       addMessage(
         arming
-          ? `Halloween Siege â€” Wave ${siegeStatus.waveNumber} armed for the next Enemy turn.`
-          : `Halloween Siege â€” Wave ${siegeStatus.waveNumber} start cancelled.`,
+          ? `Halloween Siege - Wave ${siegeStatus.waveNumber} armed for the next Enemy turn.`
+          : `Halloween Siege - Wave ${siegeStatus.waveNumber} start cancelled.`,
       );
     });
   }, [effectiveIsGM, halloweenSiege, siegeStatus, siegeEnemyTeams, currentTurnAlliance, turnNumber, saveHalloweenSiege, addError, addMessage]);
@@ -5647,7 +5781,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (!wave) return;
     const enemyTeams = TEAMS.filter(team => allianceOf(team, alliances) === 'enemy');
     if (enemyTeams.length === 0) {
-      addError('Halloween Siege: no team is assigned to the Enemy alliance â€” assign one in the Alliances tab.');
+      addError('Halloween Siege: no team is assigned to the Enemy alliance - assign one in the Alliances tab.');
       return;
     }
 
@@ -5665,7 +5799,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         occupied: computeOccupiedHexes(units, undefined, 0),
       });
       if (plan.length === 0) {
-        addError(`Halloween Siege â€” Wave ${phase.waveNumber}: no free rim hex or valid monster template.`);
+        addError(`Halloween Siege - Wave ${phase.waveNumber}: no free rim hex or valid monster template.`);
         return;
       }
 
@@ -5682,20 +5816,20 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       }
 
       if (spawned === 0) {
-        addError(`Halloween Siege â€” Wave ${phase.waveNumber}: failed to spawn any monsters.`);
+        addError(`Halloween Siege - Wave ${phase.waveNumber}: failed to spawn any monsters.`);
         return;
       }
 
-      const split = Object.entries(teamCounts).map(([team, count]) => `${team} ${count}`).join(' Â· ');
+      const split = Object.entries(teamCounts).map(([team, count]) => `${team} ${count}`).join(' - ');
       addMessage(
-        `Halloween Siege â€” Wave ${phase.waveNumber}: ${spawned} monster${spawned === 1 ? '' : 's'} spawned${split ? ` (${split})` : ''}.`,
+        `Halloween Siege - Wave ${phase.waveNumber}: ${spawned} monster${spawned === 1 ? '' : 's'} spawned${split ? ` (${split})` : ''}.`,
       );
       if (spawned < wave.count) {
-        addError(`Halloween Siege â€” Wave ${phase.waveNumber}: only ${spawned}/${wave.count} monsters could be placed.`);
+        addError(`Halloween Siege - Wave ${phase.waveNumber}: only ${spawned}/${wave.count} monsters could be placed.`);
       }
     } catch (err) {
       console.error('[HalloweenSiege] spawn failed', err);
-      addError(`Halloween Siege â€” Wave ${phase.waveNumber}: spawn failed.`);
+      addError(`Halloween Siege - Wave ${phase.waveNumber}: spawn failed.`);
     }
   }, [alliances, backgroundConfig, units, addUnitFromTemplate, placeUnit, addMessage, addError]);
 
@@ -5801,7 +5935,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     setFreeMove(next);
     await updateScenarioField(scenarioId, { free_move: next });
-    addMessage(`Free Move ${next ? 'enabled' : 'disabled'} â€” ${next ? 'all moves are free' : 'normal movement restored'}`);
+    addMessage(`Free Move ${next ? 'enabled' : 'disabled'} - ${next ? 'all moves are free' : 'normal movement restored'}`);
   }, [effectiveIsGM, freeMove, scenarioId, updateScenarioField, addMessage, clearFreeMoveTimer]);
 
   const handleSaveBackground = useCallback((config: MapBackgroundConfig) => {
@@ -5874,8 +6008,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     // Authoritative convergence on EVERY client: refetch the units this command
     // wrote so the DB's final state always wins. The per-change server writes emit
     // multiple realtime events per unit with the SAME command_seq, and the client's
-    // stale-guard drops all but the first â€” leaving non-actors (e.g. the DM) on an
-    // intermediate state (stale formation / archerReactionUsed â†’ bow still shown).
+    // stale-guard drops all but the first - leaving non-actors (e.g. the DM) on an
+    // intermediate state (stale formation / archerReactionUsed -> bow still shown).
     // This is the same refetch the executing client does in execute() and undo/redo.
     const touched: string[] = [];
     for (const step of steps) {
@@ -5961,7 +6095,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   // ---- Routed retreat + pursuit orchestration (deterministic path) ----
   const applyRoutedFlow = useCallback(async (routed: Unit, path: RoutPath, attacker?: Unit | null, heroChoice: 'move' | 'stay' = 'move') => {
-    if (routBusy.current) { console.warn('[RoutFlow] busy â€” skipped', routed.unitName); return; }
+    if (routBusy.current) { console.warn('[RoutFlow] busy - skipped', routed.unitName); return; }
     routBusy.current = true;
     setRetreatPick(null);
     setRetreatHoverHex(null);
@@ -6021,7 +6155,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         if (through && stepPath.scatters.includes(throughId)) {
           subSteps.push({
             type: 'FORMATION',
-            description: `${through.unitName} disrupted by the rout â€” Scattered`,
+            description: `${through.unitName} disrupted by the rout - Scattered`,
             unitId: through.id,
             changes: [{ field: 'currentFormation', from: through.currentFormation, to: 'Scattered' }],
           });
@@ -6058,13 +6192,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         addMessage(`${live.unitName} routed to (${dest.q}, ${dest.r})`);
       } else {
         addMessage(`${live.unitName} has nowhere to retreat: ${blockedReason ?? 'no legal hex'}. It stands, routed.`);
-        addMessage(`${live.unitName} cannot move â€” it will face a FREE pursue attack if an enemy is in reach.`);
+        addMessage(`${live.unitName} cannot move - it will face a FREE pursue attack if an enemy is in reach.`);
       }
 
       // Pursuit: leaving the kill zone is resolved by performPursuits. The router
       // is already Routed (no scatter); a rout-through makes the pursuer strike
       // the friendly that let it pass; the roll preference prefers `attacker`.
-      // A router with no legal retreat (`!didMove`) is CORNERED â€” every eligible
+      // A router with no legal retreat (`!didMove`) is CORNERED - every eligible
       // ZoC unit strikes it in place.
       await performPursuits(live, vacated, didMove ? live.hex : vacated, {
         attacker: attacker ?? null,
@@ -6236,11 +6370,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         const unit = units.find(u => u.id === warMachineFireMode && !u.isDeleted);
         const live = shipRuntime.find(s => s.id === ship.id && !s.isDeleted);
         if (!unit || !live?.hex || !unit.hex) { setWarMachineFireMode(null); return; }
-        const weapon = parseWeapons(unit.weaponString || '')[unit.activeWeaponIndex ?? 0];
+        const weapon = warMachineWeapon(parseWeapons(unit.weaponString || ''));
         const dist = hexDistance(unit.hex, live.hex);
-        const inArc = facingToward(unit.hex, live.hex) === ((unit.facing % 6) + 6) % 6;
+        const inArc = inFacingSector(unit.hex, unit.facing, live.hex);
         if (!weapon || !inArc || dist < (weapon.minRange ?? 0) || dist > weapon.maxRange) {
-          addError('That ship is outside the war machine’s 60° arc or range.');
+          addError('That ship is outside the war machine\'s 60deg arc or range.');
           setWarMachineFireMode(null);
           return;
         }
@@ -6284,7 +6418,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
               }
             }
             // A drag one hex into a rear hex is a WITHDRAW (2 actions, no face
-            // change, no scatter/pursue) â€” not a normal move. Confirm the cost.
+            // change, no scatter/pursue) - not a normal move. Confirm the cost.
             // Under free-move there is no cost, so it is just a free move.
             if (!freeMove && canWithdraw(u) && !u.isCharging) {
               const occupied = computeOccupiedHexes(units, unitId);
@@ -6329,11 +6463,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           setWarMachineFireMode(null);
           return;
         }
-        const weapon = parseWeapons(attacker.weaponString || '')[attacker.activeWeaponIndex ?? 0];
+        const weapon = warMachineWeapon(parseWeapons(attacker.weaponString || ''));
         const dist = hexDistance(attacker.hex, unit.hex);
-        const inArc = facingToward(attacker.hex, unit.hex) === ((attacker.facing % 6) + 6) % 6;
+        const inArc = inFacingSector(attacker.hex, attacker.facing, unit.hex);
         if (!weapon || !inArc || dist < (weapon.minRange ?? 0) || dist > weapon.maxRange) {
-          addError('That unit is outside the war machine’s 60° arc or range.');
+          addError('That unit is outside the war machine\'s 60deg arc or range.');
           setWarMachineFireMode(null);
           return;
         }
@@ -6393,7 +6527,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         return;
       }
       // AI assist: a plain click on an AI-eligible token toggles its opt-out
-      // (âœ“ included <-> grey "skipped" badge). Clicks are ignored mid-Execute.
+      // (OK included <-> grey "skipped" badge). Clicks are ignored mid-Execute.
       if (canUseAiAssist && !aiBusy) {
         const aiHostedBy = new Set<string>();
         for (const u of units) if (u.attachedToUnitId && !u.isDeleted) aiHostedBy.add(u.attachedToUnitId);
@@ -6438,7 +6572,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         setContextMenuPos({ x: px, y: py });
         return;
       }
-      // Empty hex with ground-effect zones â†’ "Effects at hex" menu.
+      // Empty hex with ground-effect zones -> "Effects at hex" menu.
       if (hex && groundZones.some(z => z.q === hex.q && z.r === hex.r)) {
         const px = Math.max(8, Math.min(clientX, (typeof window !== 'undefined' ? window.innerWidth : 0) - 240));
         const py = Math.max(8, Math.min(clientY, (typeof window !== 'undefined' ? window.innerHeight : 0) - 260));
@@ -6482,7 +6616,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       }
       // A fly-capable unit dropped on a GROUND-occupied hex opens the unified flyer
       // modal (Move / Swoop attack / Range attack) when the hex is a legal fly
-      // destination. An air-occupied hex is not a destination â†’ plain attack.
+      // destination. An air-occupied hex is not a destination -> plain attack.
       if (attacker && target && canFly(attacker) && (target.elevation ?? 0) <= 0) {
         const hostile = isHostile(attacker.team, target.team, alliances);
         const hostileVisible = hostile && canAttackInFog(attacker, target);
@@ -6569,12 +6703,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const requestRotate = useCallback((unit: Unit, direction: 'left' | 'right', steps: number) => {
     const surface = structureSurfaceAt(unit.hex, structures, structureTemplates);
     const freeRotate = unit.isHero || freeMove || unit.currentFormation === 'Scattered' || isUnitRouted(unit);
-    // A mounted Close-Order about-turn is blocked â€” let rotateUnit report it.
+    // A mounted Close-Order about-turn is blocked - let rotateUnit report it.
     if (steps === 3 && (unit.mountId || unit.mountName) && unit.currentFormation === 'Close Order') {
       void rotateUnit(unit, direction, unitMaxMP(unit), steps, surface);
       return;
     }
-    // War machine in Open Order: each 60Â° step costs 2 actions (no MP).
+    // War machine in Open Order: each 60deg step costs 2 actions (no MP).
     const wmActionCost = warMachineTurnActionCost(unit, steps);
     if (wmActionCost != null) {
       if ((unit.actionsAvailable ?? 0) >= wmActionCost) {
@@ -6615,8 +6749,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (anyModalOpen) dismissTooltips();
   }, [anyModalOpen, dismissTooltips]);
 
-  // The aim facing for a loose (facing-less) charger's single front wedge â€” from
-  // its hex toward the cursor hex. Recomputed only when the aim crosses a 60Â°
+  // The aim facing for a loose (facing-less) charger's single front wedge - from
+  // its hex toward the cursor hex. Recomputed only when the aim crosses a 60deg
   // sector, so the heavier overlay below recomputes only then.
   const chargeAimFacing = useMemo(() => {
     if (!draggingUnitId || !hoveredHex) return null;
@@ -6649,11 +6783,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   // Drag-overlay highlight (reachable hexes, threat zones, range/reaction rings,
   // and the routed-retreat option being hovered in the picker).
   useEffect(() => {
-    if (shipFireMode) {
-      const ship = shipRuntime.find(s => s.id === shipFireMode.shipId);
+    if (shipFireMode || shipHoverWeapon) {
+      const preview = shipFireMode ?? shipHoverWeapon!;
+      const ship = shipRuntime.find(s => s.id === preview.shipId);
       const build = ship?.snapshot?.build;
       const card = build
-        ? shipWeaponCards(build).find(c => c.key === shipFireMode.cardKey)
+        ? shipWeaponCards(build).find(c => c.key === preview.cardKey)
         : undefined;
       if (ship?.hex && card) {
         const radius = backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS;
@@ -6765,7 +6900,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     if (warMachineFireMode) {
       const unit = units.find(u => u.id === warMachineFireMode && !u.isDeleted);
-      const weapon = unit ? parseWeapons(unit.weaponString || '')[unit.activeWeaponIndex ?? 0] : null;
+      const weapon = unit ? warMachineWeapon(parseWeapons(unit.weaponString || '')) : null;
       const fills: Record<string, string> = {};
       if (unit && weapon) {
         const radius = backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS;
@@ -6775,7 +6910,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             if (!isHexOnGrid(hex, radius)) continue;
             const dist = hexDistance(unit.hex, hex);
             if (dist > weapon.maxRange || dist < (weapon.minRange ?? 0)) continue;
-            if (facingToward(unit.hex, hex) !== ((unit.facing % 6) + 6) % 6) continue;
+            if (!inFacingSector(unit.hex, unit.facing, hex)) continue;
             fills[`${q},${r}`] = 'rgba(251, 191, 36, 0.28)';
           }
         }
@@ -6788,7 +6923,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (retreatHoverHex) fills[retreatHoverHex] = 'rgba(255, 220, 90, 0.55)';
     setOverlayMap(fills);
     setOverlayLabels(labels);
-  }, [reactionMode, draggingUnitId, draggingShipId, shipRuntime, shipMode, shipStep, turnNumber, currentTurnAlliance, hoveredUnit, units, alliances, formationsMap, freeMove, backgroundConfig, rangeViolationHex, zoneMpCosts, walls, structures, structureTemplates, effectiveZones, threatShips, shipObstacles, warMachineFireMode, hoveredWallEdge, retreatHoverHex, chargeAimFacing, archerReactionEnabled, showAllMoveMp, movePreviewMode, shipFireMode, shipFiringArcs]);
+  }, [reactionMode, draggingUnitId, draggingShipId, shipRuntime, shipMode, shipStep, turnNumber, currentTurnAlliance, hoveredUnit, units, alliances, formationsMap, freeMove, backgroundConfig, rangeViolationHex, zoneMpCosts, walls, structures, structureTemplates, effectiveZones, threatShips, shipObstacles, warMachineFireMode, hoveredWallEdge, retreatHoverHex, chargeAimFacing, archerReactionEnabled, showAllMoveMp, movePreviewMode, shipFireMode, shipHoverWeapon, shipFiringArcs]);
 
   // Center map on initial load
   useEffect(() => {
@@ -6802,7 +6937,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }, [isInitialLoad, loading, canvasRef, centerMap]);
 
   // Fetch what's undoable/redoable from the server (derived from the command
-  // log alone â€” no client-side stack), and refresh it when the log changes.
+  // log alone - no client-side stack), and refresh it when the log changes.
   useEffect(() => {
     if (loading) return;
     refreshUndoState();
@@ -7110,7 +7245,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }, [isDraggingFromPanel, draggingTemplate, addMessage, getHexFromScreen, buildFreePlacementOptionsFor, placeUnitFromSelector, openFreePlacement]);
 
   // Screenshot is captured in goToLobby (button).
-  // beforeunload is unreliable for async â€” not used.
+  // beforeunload is unreliable for async - not used.
   const goToLobby = async () => {
     if (isGM) {
       await captureAndUploadScreenshot();
@@ -7152,7 +7287,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const hex = getHexFromScreen(e.clientX, e.clientY);
     if (!hex) return;
-    // Point-based hit test â€” the SAME resolver as hover (elevation/attachment
+    // Point-based hit test - the SAME resolver as hover (elevation/attachment
     // offset aware), so a double-click opens the unit under the cursor even when
     // its token is drawn off its logical hex centre.
     const unit = getUnitAtScreen(e.clientX, e.clientY);
@@ -7169,7 +7304,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (effectiveIsGM || canEditUnit(unit)) setEditUnit(unit);
   }, [controlsLocked, reactionMode, shipFireMode, shipRamMode, getHexFromScreen, getUnitAtScreen, getShipAtScreen, getWallEdgeAt, effectiveIsGM, canEditUnit, structures, structureTemplates, units, isGM, canControlUnit, groundZones]);
 
-  // Editor Save â†’ one chained command entry, one sub-step per changed field.
+  // Editor Save -> one chained command entry, one sub-step per changed field.
   const handleEditorSave = useCallback(async (changes: { field: string; from: any; to: any }[], description: string) => {
     if (!editUnit) return;
     const subSteps = changes.map(c => ({
@@ -7181,7 +7316,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     // Surface a failed write instead of silently leaving the editor thinking it saved.
     const row = await execute('EDIT_UNIT', subSteps, description, { chained: true });
     if (!row) {
-      addError(`Unit edit failed â€” ${description}. Nothing was saved.`);
+      addError(`Unit edit failed - ${description}. Nothing was saved.`);
       return;
     }
   }, [editUnit, execute, addError]);
@@ -7203,15 +7338,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
     const check = async () => {
       if (cancelled) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       const { data } = await supabase
-        .from('scenarios')
+        .from('scenario_heartbeat_tracker')
         .select('dm_heartbeat_at')
-        .eq('id', scenarioId)
-        .single();
+        .eq('scenario_id', scenarioId)
+        .maybeSingle();
       if (cancelled) return;
       const beat = data?.dm_heartbeat_at ? new Date(data.dm_heartbeat_at).getTime() : null;
-      // Lock immediately when the heartbeat stops: one missed 5s beat (~7s) is
-      // enough â€” no 20s reconnect grace for things to happen in.
+      // Tolerate one missed 5s beat; lock only after two consecutive misses
+      // (12s = two intervals + delivery grace). No reconnect grace beyond that.
       const stale = beat !== null && Date.now() - beat > DM_HEARTBEAT_STALE_MS;
       setDmGone(stale);
     };
@@ -7222,13 +7358,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       setIsGM(gm);
 
       // Reader (everyone, incl. the GM): poll dm_heartbeat_at and lock when the
-      // beat is stale. A fresh beat automatically unlocks â€” players can sit in
+      // beat is stale. A fresh beat automatically unlocks - players can sit in
       // the scenario and wait for the DM; no refresh needed. Null = no beat yet
       // (treat as online; the join gate already required the DM online).
       check();
       pollRef.current = setInterval(check, DM_HEARTBEAT_POLL_MS);
 
-      // Writer (GM only, NOT gated by controlsLocked â€” otherwise a disconnected
+      // Writer (GM only, NOT gated by controlsLocked - otherwise a disconnected
       // GM could never recover): keep dm_heartbeat_at fresh while in the map.
       if (gm && !replayMode) {
         const beat = () => {
@@ -7263,27 +7399,15 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   // ---- Load map background config + painted overlays ----
   useEffect(() => {
-    fetchScenarioMapData(scenarioId).then(data => {
-      setBackgroundConfig({
-        imageUrl: data?.backgroundImageUrl ?? '',
-        offsetX: data?.bgOffsetX ?? 0,
-        offsetY: data?.bgOffsetY ?? 0,
-        scale: data?.bgScale ?? 1,
-        gridRadius: data?.gridRadius ?? DEFAULT_GRID_RADIUS,
-      });
-      setStructures(parseStructures(data?.structures));
-      setGroundZones(normalizeGroundEffectKinds(Array.isArray(data?.groundEffects) ? data.groundEffects : []));
-  
-      setMapId(data?.mapId ?? null);
-    });
-  }, [scenarioId, fetchScenarioMapData]);
+    fetchScenarioMapData(scenarioId).then(loaded => applyLoadedMapData(loaded));
+  }, [scenarioId, fetchScenarioMapData, applyLoadedMapData]);
 
   // ---- Load & track turn state ----
   useEffect(() => {
     let cancelled = false;
     supabase
       .from('scenarios')
-      .select('current_turn_alliance, turn_number, free_move, archer_reaction_enabled, mounted_charge_enabled, verbose_combat, fog_of_war, sight_radius, ai_assist_enabled, ai_assist_players, hero_morale_boost_enabled, zoc_pursuit_enabled, halloween_siege, ship_mode, ship_firing_arcs, ship_step')
+      .select('current_turn_alliance, turn_number, free_move, archer_reaction_enabled, mounted_charge_enabled, verbose_combat, fog_of_war, sight_radius, ai_assist_enabled, ai_assist_players, hero_morale_boost_enabled, zoc_pursuit_enabled, halloween_siege, ship_mode, ship_firing_arcs, ship_step, map_data_version')
       .eq('id', scenarioId)
       .single()
       .then(({ data, error }) => {
@@ -7313,6 +7437,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         setShipMode(data.ship_mode === 'wildspace' ? 'wildspace' : 'atmosphere');
         setShipFiringArcs(data.ship_firing_arcs ?? true);
         setShipStep(Math.min(5, Math.max(1, Number(data.ship_step) || 1)));
+        mapDataVersionRef.current = Number(data.map_data_version) || 0;
         setHalloweenSiege(parseHalloweenSiegeConfig(data.halloween_siege));
       });
     return () => { cancelled = true; };
@@ -7374,39 +7499,39 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           if (row.halloween_siege !== undefined) {
             setHalloweenSiege(parseHalloweenSiegeConfig(row.halloween_siege));
           }
-          if (row.map_data !== undefined) {
-            // Ignore a reordered/pre-delete snapshot (older than what we last applied)
-            // so a deleted structure can't be re-added as a ghost.
-            const at = row.updated_at as string | undefined;
-            const stale = !!at && !!lastMapDataAtRef.current && at < lastMapDataAtRef.current;
-            if (!stale) {
-              if (at) lastMapDataAtRef.current = at;
-              const md = row.map_data || {};
-              if (md.structures !== undefined) setStructures(parseStructures(md.structures));
-              if (md.groundEffects !== undefined) setGroundZones(normalizeGroundEffectKinds(Array.isArray(md.groundEffects) ? md.groundEffects : []));
-              if (md.mapId !== undefined) setMapId(md.mapId ?? null);
-              if (md.backgroundImageUrl !== undefined) {
-                setBackgroundConfig({
-                  imageUrl: md.backgroundImageUrl ?? '',
-                  offsetX: md.bgOffsetX ?? 0,
-                  offsetY: md.bgOffsetY ?? 0,
-                  scale: md.bgScale ?? 1,
-                  gridRadius: md.gridRadius ?? DEFAULT_GRID_RADIUS,
-                });
-              }
-            }
+          const version = Number(row.map_data_version);
+          if (Number.isFinite(version) && version > mapDataVersionRef.current) {
+            mapDataVersionRef.current = version;
+            void fetchScenarioMapData(scenarioId).then(loaded => applyLoadedMapData(loaded));
           }
         }
       )
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [scenarioId]);
+  }, [scenarioId, fetchScenarioMapData, applyLoadedMapData]);
+
+  // Turn/round boundary micro-sync. Realtime unit updates are lossy under the
+  // burst an END_TURN produces (many field UPDATEs per unit), so a client can
+  // miss a whole team's reset. Refetch ONLY the turn-resource columns for the
+  // new active alliance - a few KB per turn, not a full units download.
+  useEffect(() => {
+    const key = `${currentTurnAlliance ?? 'free'}|${turnNumber}`;
+    if (turnResourceKeyRef.current === key) return;
+    const first = turnResourceKeyRef.current === null;
+    turnResourceKeyRef.current = key;
+    if (first) return; // the initial unit load already fetched the rows
+    if (currentTurnAlliance === null) return; // free play has no turn reset
+    const teams = Object.entries(alliances)
+      .filter(([, group]) => group === currentTurnAlliance)
+      .map(([team]) => team);
+    void refreshTurnResources(teams);
+  }, [currentTurnAlliance, turnNumber, alliances, refreshTurnResources]);
 
   // ---- Keyboard shortcuts ----
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (controlsLocked) return;
-      // Esc ends the locked reaction mode (or closes the formation picker) â€” as
+      // Esc ends the locked reaction mode (or closes the formation picker) - as
       // if nothing happened; the reaction marker stays. Also clears the token
       // selection.
       if (e.key === 'Escape') {
@@ -7434,7 +7559,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         e.preventDefault();
         redo();
       } else if (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E') {
-        // Rotate the selected token (left-click) â€” fall back to the right-clicked
+        // Rotate the selected token (left-click) - fall back to the right-clicked
         // context-menu unit for backward compatibility. Resolve to the live unit.
         const source = selectedUnit ?? contextMenuUnit;
         const live = source ? (units.find(u => u.id === source.id && !u.isDeleted) ?? source) : null;
@@ -7447,7 +7572,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [controlsLocked, undo, redo, contextMenuUnit, selectedUnit, units, requestRotate, canControlUnit, reactionMode, reactionFormationPicker, zoneTemplate, structurePaletteId, shipFireMode, shipRamMode]);
 
-  // ---- WASD map panning (always active â€” not gated by controlsLocked) ----
+  // ---- WASD map panning (always active - not gated by controlsLocked) ----
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -7493,14 +7618,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       const pa = pendingAttachOverBudget!;
       setPendingAttachOverBudget(null);
       if (controlsLocked) return;
-      addError(`${pa.hero.unitName} attached over budget â€” could not afford the ${pa.cost} MP entry cost`);
+      addError(`${pa.hero.unitName} attached over budget - could not afford the ${pa.cost} MP entry cost`);
       await attachHero(pa.hero, pa.target, pa.position, unitMaxMP(pa.hero), pa.cost);
     },
     confirmFormation: async () => {
       const pf = pendingFormation!;
       setPendingFormation(null);
       if (!controlsLocked) {
-        addError(`${pf.unit.unitName} changed formation over budget â€” ${getFormationChangeMpCost(pf.mode === 'fly' ? flyMax(pf.unit) : unitMaxMP(pf.unit))} ${pf.mode === 'fly' ? 'FP' : 'MP'} needed, ${pf.unit.actionsAvailable} action(s) left`);
+        addError(`${pf.unit.unitName} changed formation over budget - ${getFormationChangeMpCost(pf.mode === 'fly' ? flyMax(pf.unit) : unitMaxMP(pf.unit))} ${pf.mode === 'fly' ? 'FP' : 'MP'} needed, ${pf.unit.actionsAvailable} action(s) left`);
         await changeFormation(pf.unit, pf.formation, formationsMap, structureSurfaceAt(pf.unit.hex, structures, structureTemplates));
       }
     },
@@ -7510,8 +7635,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       setPendingRotate(null);
       if (controlsLocked) return;
       addError(pr.kind === 'actions'
-        ? `${pr.unit.unitName} turned its war machine over budget â€” going negative on actions`
-        : `${pr.unit.unitName} rotated with no ${pr.poolLabel}/actions left â€” going negative`);
+        ? `${pr.unit.unitName} turned its war machine over budget - going negative on actions`
+        : `${pr.unit.unitName} rotated with no ${pr.poolLabel}/actions left - going negative`);
       void rotateUnit(pr.unit, pr.direction, unitMaxMP(pr.unit), pr.steps, structureSurfaceAt(pr.unit.hex, structures, structureTemplates));
     },
     confirmChargeAttack: async () => {
@@ -7642,6 +7767,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         alliances={alliances}
         handleEndTurn={handleEndTurn}
         isEndingTurn={isEndingTurn}
+        aiBusy={aiBusy}
         handleToggleFreeMove={handleToggleFreeMove}
         freeMove={freeMove}
         freeMoveRemaining={freeMoveRemaining}
@@ -7668,7 +7794,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         />
       )}
 
-      {/* Floating Left Panel â€” hidden only in replay or when the DM is gone.
+      {/* Floating Left Panel - hidden only in replay or when the DM is gone.
           A dry-dock pause keeps the panel (Messages/participants) usable. */}
       {!(inReplay || dmGone) && (
         <div
@@ -7729,7 +7855,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       onDrop={(e) => void handleEffectDrop(e)}
     />
 
-      {/* In-map overlays/modals â€” dimmed to 0 while the rout card is up so the
+      {/* In-map overlays/modals - dimmed to 0 while the rout card is up so the
           retreat hexes on the canvas stay visible (auto-restores when it clears). */}
       <div style={retreatPick ? { opacity: 0, pointerEvents: 'none' } : undefined}>
       {/* Attention pings (feature #4) */}
@@ -7764,7 +7890,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         <DragGhost x={dragGhostPos.x} y={dragGhostPos.y} zoom={zoom} offsetX={offsetX} offsetY={offsetY} />
       )}
 
-      {/* Tooltip (hidden while dragging a unit â€” the drag overlay needs the
+      {/* Tooltip (hidden while dragging a unit - the drag overlay needs the
           hovered target, but the tooltip would block the drag). */}
       {hoveredUnit && tooltipPos && !draggingUnitId && (() => {
         const companion =
@@ -7945,6 +8071,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           canRally={rallyCheck.ok}
           rallyReason={rallyCheck.reason}
           onRally={() => rallyUnit(contextMenuUnit)}
+          climbDown={climbDownInfo(contextMenuUnit)}
+          onClimbDown={() => {
+            void handleClimbMove(contextMenuUnit, contextMenuUnit.hex, structureSurfaceAt(contextMenuUnit.hex, structures, structureTemplates));
+          }}
           canDropToGround={!contextMenuUnit.attachedToUnitId && !canFly(contextMenuUnit) && (contextMenuUnit.elevation ?? 0) > structureSurfaceAt(contextMenuUnit.hex, structures, structureTemplates)}
           onDropToGround={async () => {
             const f = fallSteps(contextMenuUnit, 0);
@@ -7958,7 +8088,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                 type: 'ELEVATE',
                 description: `${contextMenuUnit.unitName} lowered to the ground`,
                 unitId: contextMenuUnit.id,
-                changes: [{ field: 'elevation', from: contextMenuUnit.elevation ?? 0, to: surface }],
+                changes: [
+                  { field: 'elevation', from: contextMenuUnit.elevation ?? 0, to: surface },
+                  { field: 'climbTo', from: contextMenuUnit.climbTo ?? null, to: null },
+                ],
               }], `${contextMenuUnit.unitName} lowered to the ground`);
             }
           } : undefined}
@@ -7976,7 +8109,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
               },
               ...lost.steps,
             ];
-            await execute('DELETE', subSteps, lost.notes.length ? `Removed ${host.unitName} Â· ${lost.notes.join(' Â· ')}` : `Removed ${host.unitName}`);
+            await execute('DELETE', subSteps, lost.notes.length ? `Removed ${host.unitName} - ${lost.notes.join(' - ')}` : `Removed ${host.unitName}`);
           }}
           onAttachHero={(heroId, targetUnitId) => {
             const hero = units.find(u => u.id === heroId);
@@ -8002,7 +8135,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
               </p>
               {over && (
                 <p className="text-xs text-red-300">
-                  Only {withdrawConfirm.unit.actionsAvailable} action(s) left â€” it will go {WITHDRAW_ACTION_COST - withdrawConfirm.unit.actionsAvailable} over budget.
+                  Only {withdrawConfirm.unit.actionsAvailable} action(s) left - it will go {WITHDRAW_ACTION_COST - withdrawConfirm.unit.actionsAvailable} over budget.
                 </p>
               )}
               <div className="flex gap-2">
@@ -8019,7 +8152,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         );
       })()}
 
-      {/* Add / remove temporary effects (context menu â†’ Effectsâ€¦) */}
+      {/* Add / remove temporary effects (context menu -> Effects...) */}
       {effectMenuUnit && (() => {
         const liveUnit = units.find(u => u.id === effectMenuUnit.id) ?? effectMenuUnit;
         return (
@@ -8041,7 +8174,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       })()}
       </div>
 
-      {/* Routed retreat card â€” informational: the rout destination is chosen by
+      {/* Routed retreat card - informational: the rout destination is chosen by
           the deterministic rout algorithm; the owner only confirms (and picks
           whether an attached hero rides along). Draggable. */}
       {retreatPick && (
@@ -8078,7 +8211,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                   {retreatPick.unit.unitName} has nowhere to retreat: {retreatPick.path.reason ?? 'no legal hex'}. It stands, routed.
                 </p>
                 <p className="text-sm text-yellow-200">
-                  It cannot move â€” it will face a <b>FREE pursue attack</b> from the routing enemy (no MP/action; cannot be declined).
+                  It cannot move - it will face a <b>FREE pursue attack</b> from the routing enemy (no MP/action; cannot be declined).
                 </p>
               </div>
             )}
@@ -8107,7 +8240,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
             <p className="text-xs text-gray-400">
               {retreatPick.path.dest
-                ? 'A hostile that can reach may pursue this rout automatically â€” you cannot decline the pursuit or its attack.'
+                ? 'A hostile that can reach may pursue this rout automatically - you cannot decline the pursuit or its attack.'
                 : 'It will be struck in place by any enemy that can reach it (a free melee attack you cannot decline).'}
             </p>
 
@@ -8115,7 +8248,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
               onClick={() => void applyRoutedFlow(retreatPick.unit, retreatPick.path, retreatPick.attacker, retreatHeroChoice)}
               className="w-full bg-amber-700 hover:bg-amber-600 rounded px-3 py-1.5 text-sm"
             >
-              {retreatPick.path.dest ? `Continue â€” rout to (${retreatPick.path.dest.q}, ${retreatPick.path.dest.r})` : 'Continue (stand â€” FREE pursue attack)'}
+              {retreatPick.path.dest ? `Continue - rout to (${retreatPick.path.dest.q}, ${retreatPick.path.dest.r})` : 'Continue (stand - FREE pursue attack)'}
             </button>
           </div>
         </div>
@@ -8123,7 +8256,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
       {/* Everything below is also dimmed during a rout (modals/menus). */}
       <div style={retreatPick ? { opacity: 0, pointerEvents: 'none' } : undefined}>
-      {/* Replay overlay â€” distinct frame + playback controls */}
+      {/* Replay overlay - distinct frame + playback controls */}
       {inReplay && (
         <ReplayOverlay
           step={replay.cursor}
@@ -8141,14 +8274,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         />
       )}
 
-      {/* DM gone banner â€” controls disabled, map stays viewable. Shows for the GM
+      {/* DM gone banner - controls disabled, map stays viewable. Shows for the GM
           too (a disconnected GM may not realize they dropped; the lock keeps them
           from mutating local state). Suppressed during replay: live controls are
           locked by replay mode anyway. */}
       {dmGone && !inReplay && (
         <div className="absolute top-16 left-1/2 -translate-x-1/2 z-[200] px-4 py-1.5 bg-red-900/90 border border-red-500 rounded shadow-lg">
           <span className="text-red-200 font-semibold text-sm">
-            {isGM ? 'Connection lost â€” reconnectingâ€¦' : 'GM is offline â€” controls disabled until they return'}
+            {isGM ? 'Connection lost - reconnecting...' : 'GM is offline - controls disabled until they return'}
           </span>
         </div>
       )}
@@ -8181,8 +8314,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         const mover = units.find(u => u.id === reactionMode.moverId);
         return (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[200] flex items-center gap-3 rounded-xl border border-amber-700 bg-gray-900/95 px-4 py-2 shadow-2xl">
-            <span className="text-amber-300 text-sm font-semibold">{reactionMode.archer.unitName} â€” reaction</span>
-            <span className="hidden sm:inline text-[11px] text-gray-400">Drag onto the unit that moved to shoot it Â· right-click to change formation</span>
+            <span className="text-amber-300 text-sm font-semibold">{reactionMode.archer.unitName} - reaction</span>
+            <span className="hidden sm:inline text-[11px] text-gray-400">Drag onto the unit that moved to shoot it - right-click to change formation</span>
             {mover && (
               <button
                 className="bg-red-700 hover:bg-red-600 text-white px-3 py-1 rounded-lg text-xs font-semibold"
@@ -8224,7 +8357,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         return (
           <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
             <div className="bg-gray-900 border border-amber-700 rounded-xl shadow-2xl p-6 min-w-[260px]">
-              <p className="text-white text-sm mb-3 text-center font-semibold">Change formation â€” {archer.unitName}</p>
+              <p className="text-white text-sm mb-3 text-center font-semibold">Change formation - {archer.unitName}</p>
               <div className="flex flex-col gap-1.5">
                 {options.map(({ name, disabled }) => (
                   <button
@@ -8268,7 +8401,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
               <span>
                 <span className="font-medium text-amber-300">Show MP on every move hex</span>
                 <span className="block text-gray-400 text-[11px]">
-                  Label every reachable preview hex with the MP you'd have left â€” including turn-required and
+                  Label every reachable preview hex with the MP you'd have left - including turn-required and
                   withdraw hexes. This device only.
                 </span>
               </span>
@@ -8286,6 +8419,21 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                 </label>
               </div>
             </div>
+            <label className="flex items-start gap-2 text-sm text-gray-200 mb-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={shipLayoutRotates}
+                onChange={(e) => setShipLayoutRotates(e.target.checked)}
+                className="h-4 w-4 accent-amber-400 mt-0.5"
+              />
+              <span>
+                <span className="font-medium text-amber-300">Rotate ship layout with the ship</span>
+                <span className="block text-gray-400 text-[11px]">
+                  When on, the deck, cards and text turn with the ship's facing. When off, the layout always points up;
+                  weapon firing-arc dials still follow the ship's facing. This device only.
+                </span>
+              </span>
+            </label>
             </div>
             {effectiveIsGM && (<>
             <div className="text-xs font-semibold text-gray-300 uppercase tracking-wider mt-5 mb-2 border-b-2 border-gray-600 pb-1">Combat &amp; reactions</div>
@@ -8492,7 +8640,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
               <span>
                 <span className="font-medium text-amber-300">Use firing arcs</span>
                 <span className="block text-gray-400 text-[11px]">
-                  When off, every ship weapon except the ram fires 360Â°.
+                  When off, every ship weapon except the ram fires 360deg.
                 </span>
               </span>
             </label>
@@ -8521,13 +8669,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                 onClick={() => setShowHalloweenSiege(true)}
                 className="bg-gray-800 hover:bg-gray-700 text-white px-3 py-1 rounded text-xs"
               >
-                Configure Halloween Siegeâ€¦
+                Configure Halloween Siege...
               </button>
               <span className="text-[11px] text-gray-400">{siegeSettingsLabel}</span>
             </div>
             {halloweenSiege?.enabled && siegeEnemyTeams.length === 0 && (
               <p className="text-amber-300 text-[11px] mt-1">
-                Assign at least one team to the Enemy alliance in Alliances â€” End Turn is blocked until then.
+                Assign at least one team to the Enemy alliance in Alliances - End Turn is blocked until then.
               </p>
             )}
             </div>
@@ -8560,7 +8708,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
           <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[340px] max-w-[92vw]">
             <p className="text-white text-sm mb-1 text-center">
-              {attachModal.hero.unitName} â†’ {attachModal.target.unitName}
+              {attachModal.hero.unitName} {'->'} {attachModal.target.unitName}
             </p>
             <p className="text-gray-400 text-xs mb-4 text-center">Choose how the hero rides this unit.</p>
             <div className="flex flex-col gap-2">
@@ -8590,7 +8738,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                   >
                     <span className="font-semibold">Leader mode (Front)</span>
                     <span className="block text-[11px] font-normal text-blue-100/80 leading-snug">
-                      <b>Can:</b> join every attack the host makes (its own weapon, one action) and steady the troops (host attacks ignore AGR). <b>Cannot:</b> avoid danger â€” it is in the open.
+                      <b>Can:</b> join every attack the host makes (its own weapon, one action) and steady the troops (host attacks ignore AGR). <b>Cannot:</b> avoid danger - it is in the open.
                     </span>
                   </button>
                   <button
@@ -8599,7 +8747,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                   >
                     <span className="font-semibold">Protected mode (rear)</span>
                     <span className="block text-[11px] font-normal text-teal-100/80 leading-snug">
-                      <b>Can:</b> attack and reaction-fire into the host's rear cone. <b>Cannot:</b> join the host's attacks, threaten forward, or escape harm â€” frontal/flank melee misses it, but 10% of ranged fire and 30% of attacks into the rear still reach it.
+                      <b>Can:</b> attack and reaction-fire into the host's rear cone. <b>Cannot:</b> join the host's attacks, threaten forward, or escape harm - frontal/flank melee misses it, but 10% of ranged fire and 30% of attacks into the rear still reach it.
                     </span>
                   </button>
                 </>
@@ -8615,7 +8763,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         </div>
       )}
 
-      {/* Mount target modal â€” pick the main target of a mounted pair */}
+      {/* Mount target modal - pick the main target of a mounted pair */}
       {pendingMountTarget && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
           <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[280px]">
@@ -8646,7 +8794,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         </div>
       )}
 
-      {/* Ground attack picker â€” a hostile drop-attack where >1 weapon can reach (or
+      {/* Ground attack picker - a hostile drop-attack where >1 weapon can reach (or
           the target carries a rider) offers the combined weapon + main-target choice
           before attacking. */}
       {pendingAttackChoice && (() => {
@@ -8687,7 +8835,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         );
       })()}
 
-      {/* Reaction attack picker â€” a reaction drop/â€œFireâ€ where >1 ranged weapon
+      {/* Reaction attack picker - a reaction drop/"Fire"? where >1 ranged weapon
           reaches the mover offers the weapon + upcast-damage choice. The target is
           always the mover; confirm fires the reaction. */}
       {pendingReactionChoice && (() => {
@@ -8718,7 +8866,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         );
       })()}
 
-      {/* Descent drop â€” a grounded unit stepping off an adjacent lower surface
+      {/* Descent drop - a grounded unit stepping off an adjacent lower surface
           chooses Climb down (pay MP; hang midway if short) / Drop (fall damage) /
           Cancel. Mounted units cannot climb down. */}
       {pendingDescent && (
@@ -8728,7 +8876,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             <p className="text-gray-400 text-xs mb-4 text-center">
               {pendingDescent.unit.unitName} is {pendingDescent.feet} ft up ({Math.floor(pendingDescent.feet / 10)}d6 fall).
               {!pendingDescent.canClimb
-                ? ' Mounted â€” cannot climb down; drop to take the fall damage.'
+                ? ' Mounted - cannot climb down; drop to take the fall damage.'
                 : pendingDescent.noDrop
                   ? ' Climb down (free move).'
                   : ` Climb down for ${Math.round(pendingDescent.feet / 10) * pendingDescent.perStep} MP (may hang midway), or drop and take the fall damage.`}
@@ -8752,13 +8900,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         </div>
       )}
 
-      {/* Structure action â€” a drop onto a wall/structure with more than one legal
+      {/* Structure action - a drop onto a wall/structure with more than one legal
           intent: Climb onto the top, or Pass through the (open) door at ground. */}
       {pendingStructureAction && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
           <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px] max-w-[90vw]">
             <p className="text-white text-sm mb-1 text-center font-semibold">
-              {pendingStructureAction.structureName ?? 'Structure'} â€” choose an action
+              {pendingStructureAction.structureName ?? 'Structure'} - choose an action
             </p>
             <p className="text-gray-400 text-xs mb-4 text-center">
               {pendingStructureAction.unit.unitName} at ({pendingStructureAction.targetHex.q}, {pendingStructureAction.targetHex.r}).
@@ -8793,7 +8941,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         </div>
       )}
 
-      {/* Climb-attack â€” a ground attacker vs a garrison on a higher structure top. */}
+      {/* Climb-attack - a ground attacker vs a garrison on a higher structure top. */}
       {pendingClimbAttack && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
           <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px] max-w-[90vw]">
@@ -8825,7 +8973,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
           <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px]">
             <p className="text-white text-sm mb-1 text-center">
-              {pendingElevation.unit.unitName}{pendingElevation.occupant ? ` â†’ ${pendingElevation.occupant.unitName}` : ''} â€” elevation (ft)
+              {pendingElevation.unit.unitName}{pendingElevation.occupant ? ` -> ${pendingElevation.occupant.unitName}` : ''} - elevation (ft)
             </p>
             {pendingElevation.occupant && (
               <p className="text-gray-400 text-xs mb-3 text-center">
@@ -8872,7 +9020,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                 const weapons = parseWeapons(p.unit.weaponString || '');
                 const rangeBonus = rangeBonusAt(p.unit, groundZones);
                 const rider = units.find(u => u.attachedToUnitId === occ.id && !u.isDeleted && u.attachedPosition === 'rider') ?? null;
-                // Melee reach is same-elevation adjacency OR same-hex Â±10 ft; a
+                // Melee reach is same-elevation adjacency OR same-hex +/-10 ft; a
                 // weapon that can't reach from the CURRENT hex greys the Attack button.
                 const canReach = !!weapons[p.weaponIndex] && canWeaponAttack(weapons[p.weaponIndex], p.unit, occ, rangeBonus, structures, structureTemplates);
                 return (
@@ -8912,7 +9060,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         </div>
       )}
 
-      {/* Ship move â€” atmosphere altitude choice (free, 10 ft per hex moved). */}
+      {/* Ship move - atmosphere altitude choice (free, 10 ft per hex moved). */}
       {pendingShipElevation && (() => {
         const p = pendingShipElevation;
         const ship = shipRuntime.find(s => s.id === p.shipId);
@@ -8921,7 +9069,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
             <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px]">
               <p className="text-white text-sm mb-1 text-center">
-                {ship.name} â€” altitude (ft) Â· {p.currentElevation} â†’ {p.elevation}
+                {ship.name} - altitude (ft) - {p.currentElevation} {'->'} {p.elevation}
               </p>
               <input
                 type="range"
@@ -8959,12 +9107,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         );
       })()}
 
-      {/* Fall â€” a non-flying hero detaching from an airborne host drops } */}
+      {/* Fall - a non-flying hero detaching from an airborne host drops } */}
       {pendingHeroFall && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
           <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px]">
             <p className="text-white text-sm mb-1 text-center">
-              {pendingHeroFall.hero.unitName} can't fly â€” dismounting from {pendingHeroFall.elevation} ft.
+              {pendingHeroFall.hero.unitName} can't fly - dismounting from {pendingHeroFall.elevation} ft.
             </p>
             <p className="text-gray-400 text-xs mb-3 text-center">
               Falls {Math.max(0, Math.floor(pendingHeroFall.elevation / 10))}d6 falling damage to the hex below.
@@ -8977,7 +9125,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         </div>
       )}
 
-      {/* Leave hero behind â€” a non-flying attached hero too large to carry */}
+      {/* Leave hero behind - a non-flying attached hero too large to carry */}
       {pendingLeaveHero && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
           <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[300px]">
@@ -9017,14 +9165,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
               ))}
             </div>
             <div className="text-[11px] text-gray-500 text-center mb-4">
-              {TEAMS.map(team => `${team} â†’ ${allianceOf(team, alliances)}`).join(' Â· ')}
+              {TEAMS.map(team => `${team} -> ${allianceOf(team, alliances)}`).join(' - ')}
             </div>
             <div className="flex justify-center">
               <button
                 onClick={() => setShowGmTeamPick(false)}
                 className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm"
               >
-                Cancel â€” stay DM
+                Cancel - stay DM
               </button>
             </div>
           </div>
@@ -9192,7 +9340,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         <div className="fixed inset-0 z-[270] grid place-items-center bg-black/60 p-4" onMouseDown={() => setPendingShipDrop(null)}>
           <div className="w-full max-w-sm rounded-lg border border-gray-600 bg-gray-800 p-3 shadow-xl" onMouseDown={e => e.stopPropagation()}>
             <div className="mb-1 text-sm font-semibold text-amber-200">
-              {pendingShipDrop.unit.unitName} → {shipDisplayName(pendingShipDrop.ship)}
+              {pendingShipDrop.unit.unitName} {'->'} {shipDisplayName(pendingShipDrop.ship)}
             </div>
             <p className="mb-2 text-[11px] text-gray-400">
               {pendingShipDrop.canBoard
@@ -9231,11 +9379,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           turnNumber={turnNumber}
           grounded={shipIsGrounded(shipWindow.elevation, structureSurfaceAt(shipWindow.hex!, structures ?? {}, structureTemplates))}
           weaponActionsAllowed={shipWeaponActionsAllowed}
+          shipLayoutRotates={shipLayoutRotates}
+          onHoverWeaponCard={cardKey => setShipHoverWeapon(cardKey ? { shipId: shipWindow.id, cardKey } : null)}
           canRam={shipCanRam}
           ramTargetAvailable={shipRamTargetAvailable}
           canEditSpeed={shipCanEditSpeed}
           onOpenSpeedPanel={() => openSpeedPanel(shipWindow.id)}
-          onClose={() => setShipWindowId(null)}
+          onClose={() => { setShipHoverWeapon(null); setShipWindowId(null); }}
             boardedHeroes={units
             .filter(u => !u.isDeleted && u.attachedToShipId === shipWindow.id)
             .map(u => {
@@ -9353,7 +9503,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {/* Clone armed: click a hex to place a copy */}
       {cloneZone && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[200] bg-amber-900/90 border border-amber-500 text-amber-100 text-xs px-3 py-1.5 rounded shadow-lg">
-          Click a hex to clone <b>{cloneZone.name}</b> Â· Esc / right-click to cancel
+          Click a hex to clone <b>{cloneZone.name}</b> - Esc / right-click to cancel
         </div>
       )}
 
@@ -9445,7 +9595,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-5 w-[420px] text-white space-y-2" onMouseDown={e => e.stopPropagation()}>
               <div className="flex items-center justify-between">
                 <p className="font-semibold text-yellow-300">Effects at ({hexEffectsModal.q}, {hexEffectsModal.r})</p>
-                <button className="text-gray-400 hover:text-white" onClick={() => setHexEffectsModal(null)}>âœ•</button>
+                <button className="text-gray-400 hover:text-white" onClick={() => setHexEffectsModal(null)}>X</button>
               </div>
               {zones.map(z => (
                 <div key={z.key} className="flex items-center gap-2 bg-gray-800 rounded px-2 py-1.5">
@@ -9487,7 +9637,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {/* Scenario Statistics (DM in live play; anyone in replay) */}
       {(showStats || sharedStats) && (
         <ScenarioStatsModal
-          rows={commandRows}
+          rows={statsRows ?? commandRows}
           units={units}
           ships={shipRuntime}
           alliances={alliances}
@@ -9507,7 +9657,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {otherActionHero && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40" onMouseDown={() => setOtherActionHero(null)}>
           <div className="bg-gray-900 border border-amber-700 rounded-xl p-5 max-w-sm" onMouseDown={e => e.stopPropagation()}>
-            <p className="text-white font-semibold mb-2">Other Action â€” no actions left</p>
+            <p className="text-white font-semibold mb-2">Other Action - no actions left</p>
             <p className="text-sm text-gray-300 mb-4">
               {otherActionHero.unitName} has no actions left. Spend the action anyway (goes over budget)?
             </p>
@@ -9523,11 +9673,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         </div>
       )}
 
-      {/* Kicked â€” boot to Lobby */}
+      {/* Kicked - boot to Lobby */}
       {kicked && (
         <div className="absolute inset-0 z-[400] flex flex-col items-center justify-center bg-black/80">
           <div className="text-white text-xl font-semibold mb-2">You were removed from this scenario</div>
-          <div className="text-gray-400 text-sm mb-4">Returning to the Lobbyâ€¦</div>
+          <div className="text-gray-400 text-sm mb-4">Returning to the Lobby...</div>
           <button
             onClick={goToLobby}
             className="px-4 py-2 rounded bg-gray-700 hover:bg-gray-600 text-white text-sm"
@@ -9539,13 +9689,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
       {/* Debug Panel */}
       <div className="absolute bottom-4 right-4 bg-black/60 text-white px-4 py-2 rounded-lg text-sm font-mono space-y-1 pointer-events-none">
-        <div>Hover: {hoveredHex ? `${hoveredHex.q}, ${hoveredHex.r}` : 'â€”'}</div>
-        <div>Selected: {selectedHex ? `${selectedHex.q}, ${selectedHex.r}` : 'â€”'}</div>
-        <div>Dragging: {draggingUnitId || (isDraggingFromPanel ? 'from panel' : 'â€”')}</div>
+        <div>Hover: {hoveredHex ? `${hoveredHex.q}, ${hoveredHex.r}` : '-'}</div>
+        <div>Selected: {selectedHex ? `${selectedHex.q}, ${selectedHex.r}` : '-'}</div>
+        <div>Dragging: {draggingUnitId || (isDraggingFromPanel ? 'from panel' : '-')}</div>
         <div className="text-green-400 text-xs">Realtime active</div>
         <div className="text-gray-400 text-xs">Units: {units.length}</div>
-        <div className="text-gray-500 text-xs">Scenario: {scenarioId.slice(0, 8)}â€¦</div>
-        {isGM && <div className="text-yellow-400 text-xs">{gmAsPlayer ? 'DM â†’ Player mode' : 'DM'}</div>}
+        <div className="text-gray-500 text-xs">Scenario: {scenarioId.slice(0, 8)}...</div>
+        {isGM && <div className="text-yellow-400 text-xs">{gmAsPlayer ? 'DM -> Player mode' : 'DM'}</div>}
       </div>
 
       {structureEditKey && structures[structureEditKey] && structureTemplates[structures[structureEditKey].templateId] && (() => {

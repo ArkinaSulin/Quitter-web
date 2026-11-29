@@ -150,7 +150,7 @@ export function CargoManifest({
           <div className="mt-0.5 flex items-center justify-between text-[9px] text-gray-500">
             <span>Food &amp; water</span>
             <span className={foodWaterDays === 0 ? 'text-red-300' : foodWaterDays != null && foodWaterDays <= 7 ? 'text-amber-300' : 'text-gray-300'}>
-              {foodWaterDays == null ? '—' : `${foodWaterDays} days`}
+              {foodWaterDays == null ? '-' : `${foodWaterDays} days`}
             </span>
           </div>
         )}
@@ -166,7 +166,7 @@ export function CargoManifest({
           <div key={`cargo-${index}`} className={`${rowClass} ${grid}`}>
             <span
               className="truncate text-gray-200"
-              title={`${item.name} · ${CARGO_CATEGORY_LABELS[item.category]}`}
+              title={`${item.name} - ${CARGO_CATEGORY_LABELS[item.category]}`}
             >
               {item.name}
             </span>

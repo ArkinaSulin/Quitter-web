@@ -13,12 +13,15 @@ import { allianceOf } from '@/packages/primitives';
 import { parseWeapons, warMachineTurnActionCost } from '@/packages/units';
 import { isUnitRouted } from '@/packages/morale';
 import { useMessageSync } from '@/hooks/useMessageSync';
+import { subscribeCommandLog } from '@/hooks/useCommandLogRows';
 import { ActionType, SubStep, CommandLogRow, UndoState, parseSubSteps } from '@/packages/infra';
 import { getActiveGroups, advanceTurn, advanceShipStep } from '@/packages/world';
 import {
   cardStepsRemaining,
   clearCommandBonuses,
   planShipWeaponAutoLoad,
+  shipCaptainBridgeAutoload,
+  shipCaptainHero,
   shipCardCrewCount,
   shipCardLeaderTeam,
   shipHeroesOnCard,
@@ -59,11 +62,11 @@ interface UseGameEngineProps {
    *  removes the row, a `row` change replaces the whole snapshot). */
   setShipLocal?: (shipId: string, patch: Record<string, unknown>) => void;
   /** Authoritative re-read of `map_data` (structures/zones) after a structure edit
-   *  — mirrors `refreshUnitsByIds` so the client can't stay stale. */
+   *  - mirrors `refreshUnitsByIds` so the client can't stay stale. */
   refreshMapData?: () => Promise<void>;
-  /** Authoritative re-read of `ship_spelljammer` after a SHIP command (keeps the
-   *  frozen snapshot intact when a realtime payload omits it). */
-  refreshShips?: () => Promise<void>;
+  /** Authoritative re-read of `ship_spelljammer` rows touched by a SHIP command
+   *  (keeps the frozen snapshot intact when a realtime payload omits it). */
+  refreshShipsByIds?: (ids: string[]) => Promise<void>;
   /** Ask the table how many troops are caught by an 'entry' zone (default: all). */
   requestEntryTroops?: (actor: Unit, zone: GroundEffect) => Promise<number>;
 }
@@ -83,7 +86,7 @@ export function useGameEngine({
   setStructureLocal,
   setShipLocal,
   refreshMapData,
-  refreshShips,
+  refreshShipsByIds,
   requestEntryTroops,
 }: UseGameEngineProps) {
   const { addMessage, addError, addLocalMessage, addLocalError } = useMessageSync(scenarioId);
@@ -110,8 +113,12 @@ export function useGameEngine({
   // useTeamAlliances). Keeps the Undo/Redo buttons from going stale mid-session.
   useEffect(() => {
     refreshUndoState();
-    const t = setInterval(() => { refreshUndoState(); }, 5000);
-    const onFocus = () => { refreshUndoState(); };
+    const t = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') refreshUndoState();
+    }, 10000);
+    const onFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') refreshUndoState();
+    };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
     return () => {
@@ -128,11 +135,11 @@ export function useGameEngine({
    */
   const applyDeltas = useCallback(
     async (steps: SubStep[], field: 'from' | 'to', reverse: boolean, commandSeq?: number): Promise<void> => {
-      // Optimistic LOCAL apply only — the server RPCs (execute_command /
+      // Optimistic LOCAL apply only - the server RPCs (execute_command /
       // undo_commands / redo_commands) are the ONLY writers to the DB. Painting
       // local state here keeps the UI snappy; realtime confirms the authoritative
       // apply. (Writing directly to the DB from the client raced realtime and
-      // broke undo — each command was written twice with conflicting command_seq.)
+      // broke undo - each command was written twice with conflicting command_seq.)
       //
       // `commandSeq` is the executing/undone command's authoritative stamp. We set
       // it on the local unit so the realtime handler's stale-event guard can drop
@@ -212,6 +219,33 @@ export function useGameEngine({
     [],
   );
 
+  // All shot/ship ids touched by a batch of sub-steps.
+  const touchedShipIds = useCallback(
+    (rows: CommandLogRow[]): string[] => {
+      const ids = new Set<string>();
+      for (const row of rows) {
+        for (const step of parseSubSteps(row.sub_steps)) {
+          if (step.type === 'SHIP' && step.unitId) ids.add(step.unitId);
+        }
+      }
+      return Array.from(ids);
+    },
+    [],
+  );
+
+  // Command headers no longer carry sub_steps; hydrate undo/redo rows before
+  // applying their deltas locally.
+  const hydrateCommandRows = useCallback(async (rows: CommandLogRow[]): Promise<CommandLogRow[]> => {
+    if (rows.length === 0) return rows;
+    const ids = rows.map(row => row.id);
+    const { data } = await supabase
+      .from('scenario_command_substeps')
+      .select('command_id, sub_steps')
+      .in('command_id', ids);
+    const byId = new Map((data ?? []).map(row => [row.command_id, row.sub_steps]));
+    return rows.map(row => ({ ...row, sub_steps: byId.get(row.id) ?? [] }));
+  }, []);
+
   const execute = useCallback(
     async (
       actionType: ActionType,
@@ -242,17 +276,18 @@ export function useGameEngine({
           actionType, description,
         }, null, 2));
         if (error) {
-          addError(`Action failed — ${description}: ${errMsg}${errDetails ? ` (${errDetails})` : ''}`);
+          addError(`Action failed - ${description}: ${errMsg}${errDetails ? ` (${errDetails})` : ''}`);
         } else {
           // The RPC returned an EMPTY set with no error: a SECURITY DEFINER gate
           // rejected the command (e.g. END_TURN outside the current alliance in a
           // non-GM role). Surface that it was blocked, not silently swallowed.
-          addError(`Action blocked by the server (insufficient permissions) — ${description}`);
+          addError(`Action blocked by the server (insufficient permissions) - ${description}`);
         }
         return null;
       }
 
       const row = (data as any[])[0] as CommandLogRow;
+      const localRow = { ...row, sub_steps: subSteps } as CommandLogRow;
 
       // Optimistic local apply for snappiness; realtime confirms.
       // Stamp the local unit with this command's authoritative seq so a late
@@ -262,11 +297,11 @@ export function useGameEngine({
       // Authoritative convergence: refetch the touched units from the DB. The
       // per-change server writes emit multiple realtime events per unit with the
       // SAME command_seq, and the stale-guard applies the first and drops the
-      // rest — leaving non-optimistic clients (e.g. the DM) on an intermediate
+      // rest - leaving non-optimistic clients (e.g. the DM) on an intermediate
       // state. Refetching the DB's final row makes every client match the truth,
       // immune to event ordering (same pattern undo/redo already use).
       if (refreshUnitsByIds) {
-        const touched = touchedUnitIds([row]);
+        const touched = touchedUnitIds([localRow]);
         if (touched.length > 0) await refreshUnitsByIds(touched);
       }
 
@@ -277,10 +312,11 @@ export function useGameEngine({
         await refreshMapData();
       }
 
-      // Ship rows: re-read after SHIP commands so the frozen snapshot is the
-      // authoritative one even if a realtime UPDATE omitted the TOASTed column.
-      if (refreshShips && subSteps.some(s => s.type === 'SHIP')) {
-        await refreshShips();
+      // Ship rows: re-read only the ships touched by this command so the frozen
+      // snapshot is authoritative without reloading every ship.
+      const shipIds = touchedShipIds([localRow]);
+      if (refreshShipsByIds && shipIds.length > 0) {
+        await refreshShipsByIds(shipIds);
       }
 
       // Unit edits (incl. by players editing their own unit) are flagged to everyone.
@@ -305,30 +341,15 @@ export function useGameEngine({
       refreshUndoState();
       return row;
     },
-    [scenarioId, playerId, playerName, isGM, applyDeltas, refreshUnitsByIds, refreshMapData, refreshShips, touchedUnitIds, addMessage, addError, addLocalMessage, addLocalError, refreshUndoState],
+    [scenarioId, playerId, playerName, isGM, applyDeltas, refreshUnitsByIds, refreshMapData, refreshShipsByIds, touchedUnitIds, touchedShipIds, addMessage, addError, addLocalMessage, addLocalError, refreshUndoState],
   );
 
   const subscribeToCommandLog = useCallback((): (() => void) => {
-    const channel = supabase
-      .channel(`command-log-${scenarioId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'scenario_command_log', filter: `scenario_id=eq.${scenarioId}` },
-        () => { refreshUndoState(); },
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'scenario_command_log', filter: `scenario_id=eq.${scenarioId}` },
-        () => { refreshUndoState(); },
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return subscribeCommandLog(scenarioId, () => { void refreshUndoState(); });
   }, [scenarioId, refreshUndoState]);
 
   const undo = useCallback(async (): Promise<CommandLogRow[] | null> => {
-    // Always fetch a fresh undo_state first — the cached state can lag realtime
+    // Always fetch a fresh undo_state first - the cached state can lag realtime
     // events, and a stale/null cache is what made undo/redo intermittently do
     // nothing. The RPC still re-validates, so this stays race-safe.
     const fresh = await refreshUndoState();
@@ -343,11 +364,11 @@ export function useGameEngine({
       p_target_ids: ids,
     });
     if (error || !data || (data as any[]).length === 0) {
-      addMessage('Cannot undo — another player has moved since, or the action was already undone');
+      addMessage('Cannot undo - another player has moved since, or the action was already undone');
       await refreshUndoState();
       return null;
     }
-    const rows = data as CommandLogRow[];
+    const rows = await hydrateCommandRows(data as CommandLogRow[]);
 
     // Optimistic revert (newest-first, mirroring the server); realtime confirms.
     // Stamp each reverted unit with its command's authoritative seq so the realtime
@@ -358,19 +379,20 @@ export function useGameEngine({
 
     // Authoritative: refetch every touched unit from the DB. Realtime can miss or
     // reorder events, leaving local state divergent (e.g. a hero still marked
-    // attached after an undo) — and the NEXT command computed from that stale
+    // attached after an undo) - and the NEXT command computed from that stale
     // local state would corrupt the DB. The DB is the only truth after an undo.
     if (refreshUnitsByIds) {
       await refreshUnitsByIds(touchedUnitIds(rows));
     }
-    if (refreshShips && rows.some(row => parseSubSteps(row.sub_steps).some(step => step.type === 'SHIP'))) {
-      await refreshShips();
+    if (refreshShipsByIds) {
+      const ids = touchedShipIds(rows);
+      if (ids.length > 0) await refreshShipsByIds(ids);
     }
 
-    addMessage(rows.length > 1 ? `Undid: ${rows[0].description} — ${rows.length} items` : `Undid: ${rows[0].description}`);
+    addMessage(rows.length > 1 ? `Undid: ${rows[0].description} - ${rows.length} items` : `Undid: ${rows[0].description}`);
     refreshUndoState();
     return rows;
-  }, [scenarioId, addMessage, refreshUndoState, applyDeltas, touchedUnitIds, refreshUnitsByIds, refreshShips]);
+  }, [scenarioId, addMessage, refreshUndoState, applyDeltas, touchedUnitIds, refreshUnitsByIds, refreshShipsByIds, touchedShipIds, hydrateCommandRows]);
 
   const redo = useCallback(async (): Promise<CommandLogRow[] | null> => {
     const fresh = await refreshUndoState();
@@ -385,30 +407,31 @@ export function useGameEngine({
       p_target_ids: ids,
     });
     if (error || !data || (data as any[]).length === 0) {
-      addMessage('Cannot redo — a new action has been made since, or the redo target is gone');
+      addMessage('Cannot redo - a new action has been made since, or the redo target is gone');
       await refreshUndoState();
       return null;
     }
-    const rows = data as CommandLogRow[];
+    const rows = await hydrateCommandRows(data as CommandLogRow[]);
 
     // Optimistic re-apply (chronological); realtime confirms.
     for (const entry of rows) {
       await applyDeltas(parseSubSteps(entry.sub_steps), 'to', false, entry.seq);
     }
 
-    // Authoritative refetch — same rationale as undo (local/DB divergence would
+    // Authoritative refetch - same rationale as undo (local/DB divergence would
     // corrupt the next command computed from stale local state).
     if (refreshUnitsByIds) {
       await refreshUnitsByIds(touchedUnitIds(rows));
     }
-    if (refreshShips && rows.some(row => parseSubSteps(row.sub_steps).some(step => step.type === 'SHIP'))) {
-      await refreshShips();
+    if (refreshShipsByIds) {
+      const ids = touchedShipIds(rows);
+      if (ids.length > 0) await refreshShipsByIds(ids);
     }
 
-    addMessage(rows.length > 1 ? `Redid: ${rows[0].description} — ${rows.length} items` : `Redid: ${rows[0].description}`);
+    addMessage(rows.length > 1 ? `Redid: ${rows[0].description} - ${rows.length} items` : `Redid: ${rows[0].description}`);
     refreshUndoState();
     return rows;
-  }, [scenarioId, addMessage, refreshUndoState, applyDeltas, touchedUnitIds, refreshUnitsByIds, refreshShips]);
+  }, [scenarioId, addMessage, refreshUndoState, applyDeltas, touchedUnitIds, refreshUnitsByIds, refreshShipsByIds, touchedShipIds, hydrateCommandRows]);
 
   const canUndo = useCallback((): boolean => {
     return !!undoStateRef.current?.undo?.canUndo;
@@ -472,7 +495,7 @@ export function useGameEngine({
     if (changes.length === 0) return [];
     return [{
       type: 'EFFECT',
-      description: `${unit.unitName} — ground effect membership updated`,
+      description: `${unit.unitName} - ground effect membership updated`,
       unitId: unit.id,
       changes,
     }];
@@ -483,7 +506,7 @@ export function useGameEngine({
       // The pool is chosen by origin/end elevation RELATIVE TO THE SURFACE (dynamic
       // ground): an airborne start or end is a FLY move; otherwise ground. Heroes
       // convert actions at the prorated rate (5 actions = 1 full move); units keep
-      // the "1 action = 1 full MP pool" economy — both per pool.
+      // the "1 action = 1 full MP pool" economy - both per pool.
       const mode = movePoolMode(unit, options?.elevation, options?.surface ?? 0);
       const poolMax = mode === 'fly' ? flyMax(unit) : maxMP;
       const budget = moveBudgetUnit(unit, mode);
@@ -550,7 +573,7 @@ export function useGameEngine({
         });
       }
 
-      // A `max_org_level_allowed` gate broke the formation mid-move — fold the
+      // A `max_org_level_allowed` gate broke the formation mid-move - fold the
       // break into this command so undo reverts move + break atomically.
       if (options?.breakToFormation && options.breakToFormation !== unit.currentFormation) {
         subSteps.push({
@@ -613,8 +636,8 @@ export function useGameEngine({
       const entryMessages = [...unitEntry.messages];
       const entryVerbose = [...unitEntry.verboseMessages];
       if (stop) {
-        entryMessages.push(`${unit.unitName} is halted by ${stop.name} — all actions & MP spent`);
-        entryVerbose.push(`${unit.unitName} is halted by ${stop.name} — all actions & MP spent`);
+        entryMessages.push(`${unit.unitName} is halted by ${stop.name} - all actions & MP spent`);
+        entryVerbose.push(`${unit.unitName} is halted by ${stop.name} - all actions & MP spent`);
       }
       if (attachedHero) {
         const heroEntry = await entryDamageSteps(attachedHero, targetHex, zones);
@@ -625,8 +648,8 @@ export function useGameEngine({
       // Enter/leave stat zones immediately (zone-membership reconcile).
       subSteps.push(...zoneMembershipSteps(unit, targetHex, zones));
       if (attachedHero) subSteps.push(...zoneMembershipSteps(attachedHero, targetHex, zones));
-      const message = [options?.message, ...entryMessages].filter(Boolean).join('  ·  ');
-      const verboseMessage = [options?.verboseMessage, options?.message, ...entryVerbose].filter(Boolean).join('  ·  ');
+      const message = [options?.message, ...entryMessages].filter(Boolean).join('  -  ');
+      const verboseMessage = [options?.verboseMessage, options?.message, ...entryVerbose].filter(Boolean).join('  -  ');
       await execute('MOVE', subSteps, subSteps[0].description, { ...options, message: message || undefined, verboseMessage: verboseMessage || undefined });
     },
     [execute, entryDamageSteps, requestEntryTroops],
@@ -701,8 +724,8 @@ export function useGameEngine({
       // Enter/leave stat zones immediately (zone-membership reconcile).
       subSteps.push(...zoneMembershipSteps(unit, targetHex, zones));
       if (attachedHero) subSteps.push(...zoneMembershipSteps(attachedHero, targetHex, zones));
-      const text = [subSteps[0].description, ...entryMessages].join('  ·  ');
-      const verboseText = [subSteps[0].description, ...entryVerbose].join('  ·  ');
+      const text = [subSteps[0].description, ...entryMessages].join('  -  ');
+      const verboseText = [subSteps[0].description, ...entryVerbose].join('  -  ');
       await execute('MOVE', subSteps, subSteps[0].description, { message: text, verboseMessage: verboseText });
     },
     [execute, entryDamageSteps, requestEntryTroops],
@@ -715,17 +738,17 @@ export function useGameEngine({
       const changes: { field: string; from: any; to: any }[] = [
         { field: 'facing', from: unit.facing, to: newFacing },
       ];
-      // Movement only pays distance; turning pays its own directional cost —
-      // 1 MP per 60° rotate, free for Heroes, Scattered, Routed, and free-move.
+      // Movement only pays distance; turning pays its own directional cost -
+      // 1 MP per 60deg rotate, free for Heroes, Scattered, Routed, and free-move.
       const freeRotate = unit.isHero || freeMove || unit.currentFormation === 'Scattered' || isUnitRouted(unit);
       const isAboutTurn = steps === 3;
-      // A war machine in Open Order turns the MACHINE itself: 2 actions per 60°
+      // A war machine in Open Order turns the MACHINE itself: 2 actions per 60deg
       // step, no MP. This replaces the normal MP rotation accounting.
       const wmActionCost = warMachineTurnActionCost(unit, steps);
 
-      // Mounted units in Close Order are unable to turn around (180° about-turn).
+      // Mounted units in Close Order are unable to turn around (180deg about-turn).
       if (isAboutTurn && (unit.mountId || unit.mountName) && unit.currentFormation === 'Close Order') {
-        addMessage(`${unit.unitName} (mounted, Close Order) cannot about-turn — unable to turn around in close formation`);
+        addMessage(`${unit.unitName} (mounted, Close Order) cannot about-turn - unable to turn around in close formation`);
         return;
       }
 
@@ -736,8 +759,8 @@ export function useGameEngine({
           to: unit.actionsAvailable - wmActionCost,
         });
       } else if (!freeRotate) {
-        // A 180° about-turn is a single maneuver with its own setting cost
-        // (mounted units pay more); ordinary rotations cost 1 MP per 60°.
+        // A 180deg about-turn is a single maneuver with its own setting cost
+        // (mounted units pay more); ordinary rotations cost 1 MP per 60deg.
         const cost = isAboutTurn
           ? (unit.mountId || unit.mountName
               ? getSetting('about_turn_cost_mounted', 2)
@@ -758,8 +781,8 @@ export function useGameEngine({
           changes.push({ field: 'actionsAvailable', from: unit.actionsAvailable, to: actionsAvailable });
         }
       }
-      let desc = `${unit.unitName} rotated ${direction}${steps > 1 ? ` ${steps * 60}°` : ''}`;
-      // A 180° about-face also costs organization levels (special maneuver).
+      let desc = `${unit.unitName} rotated ${direction}${steps > 1 ? ` ${steps * 60}deg` : ''}`;
+      // A 180deg about-face also costs organization levels (special maneuver).
       if (wmActionCost != null) {
         desc = `${unit.unitName} turned its war machine ${direction}${steps > 1 ? ` ${steps * 60} deg` : ''} (${wmActionCost} actions)`;
       }
@@ -773,7 +796,7 @@ export function useGameEngine({
         }
         if (current !== unit.currentFormation) {
           changes.push({ field: 'currentFormation', from: unit.currentFormation, to: current });
-          desc = `${unit.unitName} about-faced (${unit.mountId || unit.mountName ? getSetting('about_turn_cost_mounted', 2) : getSetting('about_turn_cost_foot', 1)} MP, −${penalty} org)`;
+          desc = `${unit.unitName} about-faced (${unit.mountId || unit.mountName ? getSetting('about_turn_cost_mounted', 2) : getSetting('about_turn_cost_foot', 1)} MP, -${penalty} org)`;
         } else {
           desc = `${unit.unitName} about-faced`;
         }
@@ -793,7 +816,7 @@ export function useGameEngine({
 
   const changeFormation = useCallback(
     async (unit: Unit, formation: string, formationsMap: Record<string, Formation>, surface = 0): Promise<void> => {
-      // Shield Wall requires a shield in hand — a two-handed weapon blocks it too.
+      // Shield Wall requires a shield in hand - a two-handed weapon blocks it too.
       if (formation === 'Shield Wall') {
         if (!unit.isShielded) {
           addMessage(`${unit.unitName} cannot form Shield Wall without a shield`);
@@ -810,7 +833,7 @@ export function useGameEngine({
       const oldMult = oldForm?.movement_multiplier ?? 1;
       const newMult = newForm?.movement_multiplier ?? 1;
       // Airborne FLYERS pay formation changes from the fly pool (raw flySpeed);
-      // grounded units — and elevated non-flyers (a climber) — from ground MP.
+      // grounded units - and elevated non-flyers (a climber) - from ground MP.
       const fly = usesFlyPool(unit, surface);
       const oldEffectiveMax = fly ? flyMax(unit) : computeEffectiveMovement(unit, oldMult);
       const newEffectiveMax = fly ? flyMax(unit) : computeEffectiveMovement(unit, newMult);
@@ -839,7 +862,7 @@ export function useGameEngine({
       if (isUnitRouted(unit) && formation !== 'Routed') {
         const effectiveMorale = unit.baseMorale + unit.currentMoraleModifier + (newForm?.morale_modifier ?? 0);
         if (effectiveMorale <= 0) {
-          addMessage(`${unit.unitName} cannot rally — effective morale ${effectiveMorale}`);
+          addMessage(`${unit.unitName} cannot rally - effective morale ${effectiveMorale}`);
           return;
         }
         changes.push({ field: 'isRouting', from: true, to: false });
@@ -859,7 +882,7 @@ export function useGameEngine({
   );
 
   // Rally (context menu): a routed unit recovers to Scattered (heroes to Hero)
-  // and spends the rest of its turn — all actions and MP cleared. One command, so
+  // and spends the rest of its turn - all actions and MP cleared. One command, so
   // it undoes as a single step.
   const rallyUnit = useCallback(
     async (unit: Unit): Promise<void> => {
@@ -875,7 +898,7 @@ export function useGameEngine({
         description: `${unit.unitName} rallies to ${target}`,
         unitId: unit.id,
         changes,
-      }], `${unit.unitName} rallies to ${target} — no actions left`);
+      }], `${unit.unitName} rallies to ${target} - no actions left`);
     },
     [execute],
   );
@@ -903,7 +926,7 @@ export function useGameEngine({
 
       // A two-handed weapon cannot be used while in Shield Wall.
       if (nextWeapon.isTwoHanded && unit.currentFormation === 'Shield Wall') {
-        addMessage(`${unit.unitName} cannot wield ${nextWeapon.name} in Shield Wall — drop the formation first`);
+        addMessage(`${unit.unitName} cannot wield ${nextWeapon.name} in Shield Wall - drop the formation first`);
         return;
       }
 
@@ -1035,7 +1058,7 @@ export function useGameEngine({
     async (hero: Unit): Promise<void> => {
       if (!hero.attachedToUnitId) return;
       const newPosition = hero.attachedPosition === 'back' ? 'front' : 'back';
-      // A front/back swap is a reposition WITHIN the same hex — free.
+      // A front/back swap is a reposition WITHIN the same hex - free.
       const changes: { field: string; from: any; to: any }[] = [
         { field: 'attachedPosition', from: hero.attachedPosition, to: newPosition },
       ];
@@ -1136,7 +1159,7 @@ export function useGameEngine({
       /** Ship instances to reset/advance for the new step/turn. */
       ships?: ShipRuntime[];
       zones?: GroundEffect[];
-      /** Placed structures + templates — to resolve units left floating by removal. */
+      /** Placed structures + templates - to resolve units left floating by removal. */
       structures?: MapStructures;
       structureTemplates?: Record<string, StructureTemplate>;
     }): Promise<{ next: AllianceGroup; wrapped: boolean; turnNumber: number; shipStep: number; freeMoveEnded: boolean; ok: boolean; zonesAfter: GroundEffect[] }> => {
@@ -1178,7 +1201,7 @@ export function useGameEngine({
       const subSteps: SubStep[] = [
         {
           type: 'SCENARIO',
-          description: `Turn advances — ${next} turn begins`,
+          description: `Turn advances - ${next} turn begins`,
           unitId: scenarioId,
           changes,
         },
@@ -1271,9 +1294,24 @@ export function useGameEngine({
         const nextReload = { ...(ship.reload ?? {}) };
         let nextCardState = { ...(ship.cardState ?? {}) };
         const mode = wildspace ? 'wildspace' as const : 'atmosphere' as const;
+        // A captain on a functional, crewed bridge loads every weapon for free
+        // on the captain's side turn (no card steps, no hero/crew gate).
+        const captain = shipCaptainBridgeAutoload(ship, args.units)
+          ? shipCaptainHero(ship, args.units)
+          : null;
+        const captainGroup = captain ? allianceOf(captain.team, args.alliances) : null;
+        const captainLoads = captainGroup !== null && captainGroup === next;
         let reloadChanged = false;
         let cardStateChanged = false;
         for (const card of cards) {
+          if (captainLoads) {
+            const prev = nextReload[card.key] ?? { progress: 0, armed: false };
+            if (!prev.armed) {
+              nextReload[card.key] = { progress: 0, armed: true };
+              reloadChanged = true;
+            }
+            continue;
+          }
           // Weapon control is per card: its leader's side clocks the crew
           // auto-load, independently of the helmsman. Hero on the card still
           // suppresses auto-load (manual load spends a hero action).
@@ -1338,7 +1376,7 @@ export function useGameEngine({
         }
         subSteps.push({
           type: 'CHARGE_END',
-          description: `${unit.unitName} forfeited its charge — ${lower ? `dropped to ${lower}` : 'charge ended'}`,
+          description: `${unit.unitName} forfeited its charge - ${lower ? `dropped to ${lower}` : 'charge ended'}`,
           unitId: unit.id,
           changes,
         });
@@ -1413,9 +1451,9 @@ export function useGameEngine({
         });
       }
 
-      const turnLine = `End Turn — ${next} turn begins`;
-      const endMessage = [turnLine, ...effectMessages].join('  ·  ');
-      const endVerbose = [turnLine, ...effectVerbose].join('  ·  ');
+      const turnLine = `End Turn - ${next} turn begins`;
+      const endMessage = [turnLine, ...effectMessages].join('  -  ');
+      const endVerbose = [turnLine, ...effectVerbose].join('  -  ');
       const row = await execute('END_TURN', subSteps, turnLine, { message: endMessage, verboseMessage: endVerbose });
       return { next, wrapped, turnNumber: newTurnNumber, shipStep: newStep, freeMoveEnded: leavingFreePlay, ok: !!row, zonesAfter };
     },
@@ -1442,7 +1480,7 @@ export function useGameEngine({
       description: `${spec.name} applied to ${unit.unitName}`,
       unitId: unit.id,
       changes,
-    }], `${unit.unitName} gains ${spec.name}${spec.kind === 'dot' ? ` (${spec.dice ?? ''}/tick, ${duration} turns)` : ` ${spec.dice ?? ''}, ${duration} turns`}${freeMove ? '' : ' — all actions & MP spent'}`);
+    }], `${unit.unitName} gains ${spec.name}${spec.kind === 'dot' ? ` (${spec.dice ?? ''}/tick, ${duration} turns)` : ` ${spec.dice ?? ''}, ${duration} turns`}${freeMove ? '' : ' - all actions & MP spent'}`);
     return { ok: true as const };
   }, [execute, addError, freeMove]);
 
@@ -1478,7 +1516,7 @@ export function useGameEngine({
   /**
    * Persist a ground-effects array change through the command log so it is
    * undoable and appears in replay. `prev` is the current array, `next` the
-   * desired one; the server merges `next` into scenarios.map_data.groundEffects.
+   * desired one; the server merges `next` into scenario_runtime_map_data.groundEffects.
    */
   const applyZoneChange = useCallback(async (
     prev: GroundEffect[],
@@ -1495,7 +1533,7 @@ export function useGameEngine({
   }, [execute, scenarioId]);
 
   /**
-   * "Other Action…" (hero roleplay): spend 1 action on a described non-standard
+   * "Other Action..." (hero roleplay): spend 1 action on a described non-standard
    * deed. The table resolves the fiction by hand. Free move costs nothing.
    */
   const otherAction = useCallback(async (unit: Unit) => {

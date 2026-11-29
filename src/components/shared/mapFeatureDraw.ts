@@ -17,7 +17,7 @@ import {
   type Pt,
 } from '@/packages/movement';
 
-/** The grey used for the MP-cost number and the destroyed "✕" badge. */
+/** The grey used for the MP-cost number and the destroyed "X" badge. */
 export const MP_COST_GREY = '#9ca3af';
 
 /** The monospace label font used by every board label, in SCREEN pixels. */
@@ -54,7 +54,7 @@ export function mapTextStyles(zoom: number): Record<'hp' | 'door' | 'elevation' 
  *  canvas and the Map Editor place labels identically. */
 export const CLIMB_LABEL_OFFSET = 0.15;
 
-/** The alpha of a per-edge climb label — faint so it annotates without clutter. */
+/** The alpha of a per-edge climb label - faint so it annotates without clutter. */
 export const CLIMB_LABEL_ALPHA = 0.4;
 
 /**
@@ -69,7 +69,7 @@ export function climbLabelText(foot: number, mounted: number): string | null {
 }
 
 /** One labelled climb edge of a HEX structure: `HEX_DIRS` index + the TOTAL MP
- *  (10-ft steps × rate) to climb onto the structure across that edge. */
+ *  (10-ft steps x rate) to climb onto the structure across that edge. */
 export interface HexClimbLabel {
   dir: number;
   foot: number;
@@ -80,9 +80,9 @@ export interface HexClimbLabel {
  * The per-edge climb labels for a HEX structure: each of its 6 edges whose
  * neighbour top is LOWER (a real climb onto this structure). Edges covered by an
  * EDGE structure are skipped (that edge draws its own labels), and level edges
- * (equal top surface) are hidden — there is no extra crossing cost. The HIGHER
+ * (equal top surface) are hidden - there is no extra crossing cost. The HIGHER
  * structure owns a non-level shared edge and contributes its up-rate. Returns []
- * when the hex has no structure. Values are TOTALS: steps × mp per 10 ft.
+ * when the hex has no structure. Values are TOTALS: steps x mp per 10 ft.
  */
 export function hexClimbLabels(
   hex: { q: number; r: number },
@@ -230,7 +230,7 @@ export function structureBadges(t: StructureTemplate | null | undefined, inst: S
 
 export type EdgeDecorationKind = 'battlement' | 'barricade' | 'sinWave' | 'none';
 
-/** One edge structure's decoration geometry — the SINGLE source shared by the
+/** One edge structure's decoration geometry - the SINGLE source shared by the
  *  scenario canvas (`useCanvasDraw`) and the Map Editor (`MapCanvas`), so the two
  *  cannot diverge. Coordinates are whatever space the caller draws in (screen-space
  *  for the scenario, world-space for the editor; both are internally consistent). */
@@ -247,7 +247,7 @@ export interface EdgeStructureVisuals {
 /**
  * The decoration geometry for one placed edge structure. `hexA`/`hexB` are the
  * two adjacent hex centres (edge face A and B) and `surfaceA`/`surfaceB` their
- * (effective) surfaces — used to pick the ladder's lean (higher side, or the
+ * (effective) surfaces - used to pick the ladder's lean (higher side, or the
  * instance's `ladderSide` override). A ladder edge draws ONLY the ladder (no base
  * wall line / battlement), matching the scenario's long-standing behaviour.
  */
@@ -292,7 +292,7 @@ export function edgeStructureVisuals(args: {
   return { baseLine, decorationKind: kind, decorationPath, ladder: null };
 }
 
-/** A hex structure's outline / artwork / HP / door / (optional) elevation draw —
+/** A hex structure's outline / artwork / HP / door / (optional) elevation draw -
  *  shared by the scenario canvas and the Map Editor so the two render identically.
  *  Coordinates are in the CALLER's units (`unit` = screen px per caller unit: 1 for
  *  the screen-space scenario, `zoom` for the world-space editor); sizes are converted

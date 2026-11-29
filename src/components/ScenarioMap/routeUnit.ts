@@ -35,7 +35,7 @@ export function fallSteps(unit: Unit, to = 0): { steps: SubStep[]; note: string;
   let note = `${unit.unitName} fell ${feet} ft`;
   const n = Math.max(0, Math.floor(feet / 10));
   if (unitHasFeatherFall(unit)) {
-    note += ' (Feather Fall — no damage)';
+    note += ' (Feather Fall - no damage)';
   } else {
     const roll = rollFallDamage(feet);
     const perTroop = roll.total;
@@ -45,17 +45,17 @@ export function fallSteps(unit: Unit, to = 0): { steps: SubStep[]; note: string;
       newHp = Math.max(0, newHp - total);
       newTroops = Math.max(0, Math.ceil(newHp / Math.max(1, unit.troopHp)));
       const troopsLost = Math.max(0, unit.currentTroopCount - newTroops);
-      const breakdown = `${dice} per troop × ${unit.currentTroopCount} = ${total} HP (${troopsLost} troop${troopsLost === 1 ? '' : 's'} lost)`.trim();
+      const breakdown = `${dice} per troop x ${unit.currentTroopCount} = ${total} HP (${troopsLost} troop${troopsLost === 1 ? '' : 's'} lost)`.trim();
       steps.push({
         type: 'DAMAGE',
-        description: `${unit.unitName} fell ${feet} ft — ${breakdown}`,
+        description: `${unit.unitName} fell ${feet} ft - ${breakdown}`,
         unitId: unit.id,
         changes: [
           { field: 'currentUnitHp', from: unit.currentUnitHp, to: newHp },
           { field: 'currentTroopCount', from: unit.currentTroopCount, to: newTroops },
         ],
       });
-      note += ` — ${breakdown}`;
+      note += ` - ${breakdown}`;
     }
   }
   return { steps, note, newHp, newTroops };
@@ -73,7 +73,7 @@ export function hostLostHeroSteps(host: Unit, units: Unit[], fallTo = 0): { step
   for (const hero of heroes) {
     steps.push({
       type: 'DETACH_HERO',
-      description: `${hero.unitName} detaches — ${host.unitName} is gone`,
+      description: `${hero.unitName} detaches - ${host.unitName} is gone`,
       unitId: hero.id,
       changes: [
         { field: 'attachedToUnitId', from: hero.attachedToUnitId, to: null },
@@ -93,7 +93,7 @@ export function hostLostHeroSteps(host: Unit, units: Unit[], fallTo = 0): { step
 }
 
 /**
- * Every detach owed when a unit is lost (killed or removed) — the SINGLE check for
+ * Every detach owed when a unit is lost (killed or removed) - the SINGLE check for
  * both ends of a link: the unit itself leaves its mount if it was a rider, and its
  * own riders leave it (falling if airborne and unable to fly). `hostLostHeroSteps`
  * does the rider half; this adds the self half. One description per step.
@@ -123,13 +123,13 @@ export function detachOnDeath(unit: Unit, units: Unit[], fallTo = 0): { steps: S
  * Chained ROUT command for a killed/routed unit. `causeId` (the unit that caused
  * the rout, when known) is carried in the sub-step `payload` so the retreat
  * orchestrator can prefer the attacker as pursuer. The server never applies
- * payloads — they are metadata only.
+ * payloads - they are metadata only.
  *
  * A unit that routes WHILE CLIMBING free-falls off the wall first (d6 per 10 ft,
- * down to `climbFallTo`, default 0 = ground) — clearing its climb state — before
+ * down to `climbFallTo`, default 0 = ground) - clearing its climb state - before
  * the normal rout / retreat picker runs.
  *
- * When `killed` (not merely routed), any hero riding this unit is auto-detached —
+ * When `killed` (not merely routed), any hero riding this unit is auto-detached -
  * and falls if airborne and unable to fly (see `hostLostHeroSteps`). `units` is the
  * live roster used to find the rider.
  */
@@ -187,7 +187,7 @@ export async function routeUnit(
     }
   }
 
-  // Fearless units never enter the Routed formation — a downed fearless hero
+  // Fearless units never enter the Routed formation - a downed fearless hero
   // stays in its own formation (0 HP already renders it as down).
   subSteps.push({
     type: 'ROUT',
@@ -218,7 +218,7 @@ export async function routeUnit(
     }
   }
 
-  const message = notes.length > 0 ? `${name} ${verb}! · ${notes.join(' · ')}` : `${name} ${verb}!`;
+  const message = notes.length > 0 ? `${name} ${verb}! - ${notes.join(' - ')}` : `${name} ${verb}!`;
   await execute('ROUT', subSteps, message, { chained: true });
   // Local fallback: tell THIS window a rout happened so the retreat modal opens
   // even if the realtime scenario_command_log event is delayed/missed. The orchestrator

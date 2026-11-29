@@ -70,7 +70,7 @@ interface LeftPanelProps {
   /** Optional AI-assist tab content. ScenarioMap only passes this when the
    *  viewer may use AI assist (GM, or an assigned player the GM allowed). */
   aiPanelContent?: React.ReactNode;
-  /** Scenario "verbose combat" setting — MessagesPanel picks the verbose variant. */
+  /** Scenario "verbose combat" setting - MessagesPanel picks the verbose variant. */
   verboseCombat?: boolean;
   side: 'left' | 'right';
   onToggleSide: () => void;
@@ -80,7 +80,7 @@ export function LeftPanel({ scenarioId, playerId, onUnitDragStart, onShipDragSta
   // Persist which tabs are open per scenario + user, so a rejoined session
   // restores the same panel layout.
   // Persist which tabs are open per scenario + user. The saved layout is restored
-  // once the player id is known (auth settles after first render) — restoring at
+  // once the player id is known (auth settles after first render) - restoring at
   // mount with an empty id would read nothing and then overwrite the saved layout
   // under the real key. Persistence happens only on an explicit tab toggle.
   const [openPanels, setOpenPanels] = useState<Record<string, boolean>>({});
@@ -273,7 +273,7 @@ export function LeftPanel({ scenarioId, playerId, onUnitDragStart, onShipDragSta
 
   // Restore the saved layout once the player id is known, re-merging whenever the
   // role resolves (isGM unlocks the GM tabs). The saved state is only ADDED to the
-  // current open set — it never closes a tab the user opened.
+  // current open set - it never closes a tab the user opened.
   useEffect(() => {
     if (userTouched.current) return;
     if (!playerId) return;

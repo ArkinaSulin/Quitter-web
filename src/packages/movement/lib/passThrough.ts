@@ -1,7 +1,7 @@
 // src/packages/movement/lib/passThrough.ts
 // Friendly-unit pass-through: a PASS-ELIGIBLE mover (Open Order / Scattered /
 // Routed, or a hero <= Large) may move THROUGH a pass-eligible friendly unit's
-// hex — traversal only, never a destination (no stacking). The mover and the
+// hex - traversal only, never a destination (no stacking). The mover and the
 // unit passed must BOTH be pass-eligible, be friendly, and share a layer.
 import { Unit, Formation, AllianceGroup } from '@/types/gameProtocol';
 import { sameAlliance } from '@/packages/primitives';

@@ -93,7 +93,7 @@ export interface HexStructureAttackResult {
 /**
  * Resolve `attacks` attacks against a hex structure. Each attack first rolls
  * to-hit (`d20 + attackBonus >= template.ac`, default AC 10; nat 1 misses, nat 20
- * hits) — a miss deals nothing. Each HIT rolls weapon damage, gated by DT, then
+ * hits) - a miss deals nothing. Each HIT rolls weapon damage, gated by DT, then
  * applies simultaneous door/HP damage.
  */
 export function resolveHexStructureAttack(

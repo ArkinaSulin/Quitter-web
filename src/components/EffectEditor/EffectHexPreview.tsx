@@ -2,9 +2,9 @@
 // src/components/EffectEditor/EffectHexPreview.tsx
 // A 7-hex preview (centre + 6 neighbours) with the effect artwork drawn over the
 // centre hex at the same relative size the map uses: image height = 1.2 hex-radii
-// × imageScale%. Lets the author size the image against real hexes.
+// x imageScale%. Lets the author size the image against real hexes.
 import React from 'react';
-// The one canonical HEX_DIRS (dependency-free home — no map/combat modules).
+// The one canonical HEX_DIRS (dependency-free home - no map/combat modules).
 import { HEX_DIRS } from '@/packages/primitives';
 
 const hexToPixel = (q: number, r: number, size: number) => ({
@@ -72,7 +72,7 @@ export function EffectHexPreview({ imageUrl, imageScale, color, layer, transpare
         <span className="absolute inset-0 grid place-items-center text-[10px] text-gray-500">no image</span>
       )}
       <span className="absolute bottom-0.5 right-1 text-[9px] text-gray-500">
-        {imageScale}% · {layer === 'above' ? 'above' : 'below'}
+        {imageScale}% - {layer === 'above' ? 'above' : 'below'}
       </span>
     </div>
   );

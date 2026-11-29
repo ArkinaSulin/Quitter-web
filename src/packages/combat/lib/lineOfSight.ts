@@ -3,14 +3,14 @@
 // the line (friendly or hostile), or any non-decorative structure the line
 // crosses, blocks the shot, turning it into an "indirect shot" resolved at
 // disadvantage. Concealed (hidden), destroyed and dead units exert no presence
-// and never block — a hidden unit must not reveal itself by imposing a penalty.
+// and never block - a hidden unit must not reveal itself by imposing a penalty.
 import { Hex, Unit } from '@/types/gameProtocol';
 import { hexLine } from '@/packages/primitives';
 import { MapStructures, structureElevation } from '@/packages/movement';
 import { StructureTemplate } from '@/types/structure';
 import { edgeRef, directionBetween } from '@/packages/movement';
 
-/** The only unit fields LoS cares about — callers may pass partial units. */
+/** The only unit fields LoS cares about - callers may pass partial units. */
 export type LosUnit = Pick<Unit, 'id' | 'hex' | 'isDeleted' | 'hidden' | 'currentUnitHp'>;
 
 const hexKey = (h: { q: number; r: number }): string => `${h.q},${h.r}`;
@@ -54,7 +54,7 @@ export function hasLineOfSight(
 }
 
 /**
- * True when an intervening structure blocks the shot — i.e. the shot's side-view
+ * True when an intervening structure blocks the shot - i.e. the shot's side-view
  * LINE (from `fromElevation` to `toElevation`) passes **below the structure's
  * top** at the structure's horizontal position.
  *
@@ -63,7 +63,7 @@ export function hasLineOfSight(
  * - an **edge structure** on an edge between two strictly-between hexes.
  * A structure on A's or B's own hex, and the edges immediately in front of A or B,
  * are handled by other mechanics (cover) and never block LoS. Decorative
- * structures (top ≤ 0) never block. At exactly the top height the line CLEARS.
+ * structures (top <= 0) never block. At exactly the top height the line CLEARS.
  */
 export function structuresBlockingLine(
   from: Hex,

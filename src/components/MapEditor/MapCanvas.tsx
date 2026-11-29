@@ -82,7 +82,7 @@ export function MapCanvas({
     onPaintStructureEdge, onPaintStructureHex, onClearStructure, onPaintEffect, onClearEffect, onEditStructureKey,
   };
 
-  // Runtime walls (for the wall-aware Shift hit test) — rebuilt only when the
+  // Runtime walls (for the wall-aware Shift hit test) - rebuilt only when the
   // structures/templates change, not per pointer move.
   const walls = useMemo(() => structuresToWalls(structures ?? {}, templates ?? {}), [structures, templates]);
 
@@ -177,7 +177,7 @@ export function MapCanvas({
         }
       }
     }
-    // Hex structures — drawn via the SAME shared renderer as the scenario map
+    // Hex structures - drawn via the SAME shared renderer as the scenario map
     // (mapFeatureDraw.drawHexStructure) so the two can never drift.
     if (p.structures) {
       for (const [key, inst] of Object.entries(p.structures)) {
@@ -197,13 +197,13 @@ export function MapCanvas({
       }
     }
     // MP-cost numbers (foot/mounted) from hex structures + authored mp_cost
-    // effects — the "higher of the two" board label (matches the scenario map).
+    // effects - the "higher of the two" board label (matches the scenario map).
     const mpZones = [...expandHexEffects(p.hexEffects, p.effectTemplates ?? {}), ...structureZones(p.structures, p.templates ?? {})];
     const mpHexKeys = new Set<string>();
     if (p.structures) for (const key of Object.keys(p.structures)) if (isHexStructureKey(key)) mpHexKeys.add(key);
     for (const z of mpZones) if (z.kind === 'mp_cost') mpHexKeys.add(`${z.q},${z.r}`);
     if (mpHexKeys.size > 0) {
-      // Capped at 1/3 of the hex's rendered height (pointy-top height = 2 × size).
+      // Capped at 1/3 of the hex's rendered height (pointy-top height = 2 x size).
       const mpFont = MONO(ts.mp.fontPx / zoom);
       for (const key of Array.from(mpHexKeys)) {
         const [q, r] = key.split(',').map(Number);
@@ -375,7 +375,7 @@ export function MapCanvas({
     ctx.restore();
   }, []);
 
-  // Fit only on mount / grid-radius / size change — NEVER on paint edits.
+  // Fit only on mount / grid-radius / size change - NEVER on paint edits.
   useEffect(() => {
     fitView();
     requestAnimationFrame(draw);
@@ -421,7 +421,7 @@ export function MapCanvas({
   };
 
   // Wall-aware edge under the pointer (nearest EXISTING edge structure within the
-  // shared `EDGE_HIT_RATIO`) — the Shift + double-click edit target / hover highlight.
+  // shared `EDGE_HIT_RATIO`) - the Shift + double-click edit target / hover highlight.
   const wallEdgeAtClient = (sx: number, sy: number): EdgeRef | null => {
     const canvas = canvasRef.current;
     if (!canvas) return null;

@@ -19,7 +19,7 @@ const capture = () => {
   return { execute, calls };
 };
 
-describe('routeUnit — fearless guard', () => {
+describe('routeUnit - fearless guard', () => {
   it('does NOT set the Routed formation on a fearless unit', async () => {
     const { execute, calls } = capture();
     await routeUnit(execute as any, unit({ ignoreMoraleChecks: true, currentFormation: 'Hero' }), 'killed', true);
@@ -37,7 +37,7 @@ describe('routeUnit — fearless guard', () => {
   });
 });
 
-describe('fallSteps — fall message troop loss', () => {
+describe('fallSteps - fall message troop loss', () => {
   it('adds the number of troops lost to the fall note', () => {
     const spy = vi.spyOn(Math, 'random').mockReturnValue(0); // each d6 = 1
     const fallen = unit({
@@ -50,7 +50,7 @@ describe('fallSteps — fall message troop loss', () => {
   });
 });
 
-describe('hostLostHeroSteps — rider auto-detach on host loss', () => {
+describe('hostLostHeroSteps - rider auto-detach on host loss', () => {
   it('detaches an airborne non-flying rider and makes it fall (per-troop damage)', () => {
     const host = unit({ id: 'host' });
     const hero = unit({
@@ -73,7 +73,7 @@ describe('hostLostHeroSteps — rider auto-detach on host loss', () => {
   });
 });
 
-describe('routeUnit — killed in the air', () => {
+describe('routeUnit - killed in the air', () => {
   it('drops an airborne killed unit to elevation 0 in its own hex', async () => {
     const { execute, calls } = capture();
     await routeUnit(execute as any, unit({ elevation: 20, flySpeed: 6 }), 'slain', true);
@@ -94,7 +94,7 @@ describe('routeUnit — killed in the air', () => {
   });
 });
 
-describe('detachOnDeath — the single check for both ends of a link', () => {
+describe('detachOnDeath - the single check for both ends of a link', () => {
   it('detaches the dying unit itself AND its own riders', () => {
     const mount = unit({ id: 'mount' });
     const rider = unit({

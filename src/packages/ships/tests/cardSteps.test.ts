@@ -57,7 +57,7 @@ describe('card command bonus', () => {
     expect(cardCommandBonus(state, 'weapon:1:0', 4)).toBeUndefined();
   });
 
-  it('keeps negative bonuses (Int + PB − 5 may be below zero)', () => {
+  it('keeps negative bonuses (Int + PB - 5 may be below zero)', () => {
     const state = setCardCommandBonus({}, 'sail', 1, 1, -2);
     expect(cardCommandBonus(state, 'sail', 1)).toBe(-2);
   });

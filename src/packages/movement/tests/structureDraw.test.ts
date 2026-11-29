@@ -7,7 +7,7 @@ describe('ladderPaths', () => {
 
   it('returns 3 rungs and 2 rails', () => {
     const { rungs, rails } = ladderPaths(a, b, { x: 50, y: -100 });
-    // 3 rungs → 3 move/line pairs; 2 rails → 2 pairs.
+    // 3 rungs -> 3 move/line pairs; 2 rails -> 2 pairs.
     expect((rungs.match(/M /g) ?? []).length).toBe(3);
     expect((rails.match(/M /g) ?? []).length).toBe(2);
   });

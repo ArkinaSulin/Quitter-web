@@ -5,9 +5,9 @@
 //   - addition labour: 100 gp per ton added
 //   - patch removal: 50 gp per patched HP
 //   - repair: 100 gp per damaged HP
-//   - equipment: each added part's cost per ton × tons added
+//   - equipment: each added part's cost per ton x tons added
 //   - crew: one week of the added person's weekly cost
-//   - cargo: added quantity × the ship_cargo catalog price
+//   - cargo: added quantity x the ship_cargo catalog price
 // Removed parts and people are never refunded.
 //
 // Equipment uses one rule for every part: cost per ton. Components and weapons
@@ -221,7 +221,7 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
       quantity: Math.round(tons * 10) / 10,
       unit: 'ton',
       subtotal,
-      detail: count > 0 ? `${count} × ${part.mass} ton` : tone(tons),
+      detail: count > 0 ? `${count} x ${part.mass} ton` : tone(tons),
     });
   };
 
@@ -231,12 +231,12 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
   if ((before.armorId || '') !== (after.armorId || '')) {
     const removedArmorTons = armorTons(before.totalMass, beforeArmor);
     const addedArmorTons = armorTons(after.totalMass, afterArmor);
-    addLabour(removedArmorTons, false, 'Labour — armor removal');
-    addLabour(addedArmorTons, true, 'Labour — armor addition');
+    addLabour(removedArmorTons, false, 'Labour - armor removal');
+    addLabour(addedArmorTons, true, 'Labour - armor addition');
     if (addedArmorTons > 0 && afterArmor) {
       addEquipment(
         'equipment_armor',
-        `Armor — ${afterArmor.name}`,
+        `Armor - ${afterArmor.name}`,
         addedArmorTons,
         { mass: addedArmorTons, cost: 0, costPerTon: afterArmor.costPerTon ?? 0 },
         0,
@@ -288,11 +288,11 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
     const delta = row.after - row.before;
     if (delta === 0) continue;
     const tons = Math.abs(delta) * row.tonsOf(component);
-    addLabour(tons, delta > 0, `Labour — ${row.name} ${delta > 0 ? 'addition' : 'removal'}`);
+    addLabour(tons, delta > 0, `Labour - ${row.name} ${delta > 0 ? 'addition' : 'removal'}`);
     if (delta > 0) {
       addEquipment(
         'equipment_component',
-        `${row.name} ×${delta}`,
+        `${row.name} x${delta}`,
         tons,
         component,
         delta,
@@ -303,7 +303,7 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
   // Cargo hold and weapon capacity are authored tonnages, not counts.
   const cargoTonsDelta = Math.max(0, after.cargoArea) - Math.max(0, before.cargoArea);
   if (cargoTonsDelta !== 0) {
-    addLabour(Math.abs(cargoTonsDelta), cargoTonsDelta > 0, `Labour — cargo hold ${cargoTonsDelta > 0 ? 'addition' : 'removal'}`);
+    addLabour(Math.abs(cargoTonsDelta), cargoTonsDelta > 0, `Labour - cargo hold ${cargoTonsDelta > 0 ? 'addition' : 'removal'}`);
     if (cargoTonsDelta > 0) {
       addEquipment(
         'equipment_component',
@@ -318,7 +318,7 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
     addLabour(
       Math.abs(capacityTonsDelta),
       capacityTonsDelta > 0,
-      `Labour — weapon capacity ${capacityTonsDelta > 0 ? 'addition' : 'removal'}`,
+      `Labour - weapon capacity ${capacityTonsDelta > 0 ? 'addition' : 'removal'}`,
     );
     if (capacityTonsDelta > 0) {
       addEquipment(
@@ -338,11 +338,11 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
     const count = Math.abs(delta);
     const tons = count * Math.max(0, weapon?.mass ?? 0);
     if (!weapon) warnings.push(`Weapon ${weaponId} is missing from the catalog.`);
-    addLabour(tons, delta > 0, `Labour — weapon ${delta > 0 ? 'addition' : 'removal'}`);
+    addLabour(tons, delta > 0, `Labour - weapon ${delta > 0 ? 'addition' : 'removal'}`);
     if (delta > 0) {
       addEquipment(
         'equipment_weapon',
-        `${weapon?.name ?? 'Weapon'} ×${count}`,
+        `${weapon?.name ?? 'Weapon'} x${count}`,
         tons,
         weapon ? { mass: weapon.mass, cost: weapon.cost } : null,
         count,
@@ -358,11 +358,11 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
     const count = Math.abs(delta);
     const tons = count * Math.max(0, component.mass);
     if (!component.id) warnings.push(`Component ${componentId} is missing from the catalog.`);
-    addLabour(tons, delta > 0, `Labour — ${component.name || 'component'} ${delta > 0 ? 'addition' : 'removal'}`);
+    addLabour(tons, delta > 0, `Labour - ${component.name || 'component'} ${delta > 0 ? 'addition' : 'removal'}`);
     if (delta > 0) {
       addEquipment(
         'equipment_component',
-        `${component.name || 'Component'} ×${count}`,
+        `${component.name || 'Component'} x${count}`,
         tons,
         component.id ? component : null,
         count,
@@ -391,7 +391,7 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
     if (group.cost <= 0) continue;
     lines.push({
       kind: 'crew',
-      label: `Crew — ${group.label}`,
+      label: `Crew - ${group.label}`,
       rate: group.cost,
       quantity: group.count,
       unit: 'person',
@@ -419,21 +419,21 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
     const catalogItem = findShipCargoItem(input.cargoCatalog, item.name);
     const unit = catalogItem?.unit || cargoUnitLabel(item.category);
     if (!catalogItem) {
-      warnings.push(`No ship_cargo price for “${item.name}”; the cargo line is 0 gp.`);
+      warnings.push(`No ship_cargo price for "${item.name}"; the cargo line is 0 gp.`);
       lines.push({
         kind: 'cargo',
-        label: `Cargo — ${item.name}`,
+        label: `Cargo - ${item.name}`,
         rate: 0,
         quantity: addedQuantity,
         unit,
         subtotal: 0,
-        detail: 'unpriced — add it to ship_cargo',
+        detail: 'unpriced - add it to ship_cargo',
       });
       continue;
     }
     lines.push({
       kind: 'cargo',
-      label: `Cargo — ${catalogItem.name}`,
+      label: `Cargo - ${catalogItem.name}`,
       rate: catalogItem.unitCost,
       quantity: addedQuantity,
       unit,
@@ -449,23 +449,23 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
   if (patchedHp > 0) {
     lines.push({
       kind: 'labour_remove_patch',
-      label: 'Labour — remove field patch',
+      label: 'Labour - remove field patch',
       rate: rates.patchPerHp,
       quantity: patchedHp,
       unit: 'HP',
       subtotal: roundGp(rates.patchPerHp * patchedHp),
-      detail: `${currentHp} current − ${minHp} worst`,
+      detail: `${currentHp} current - ${minHp} worst`,
     });
   }
   if (damageHp > 0) {
     lines.push({
       kind: 'repair',
-      label: 'Repair — structural damage',
+      label: 'Repair - structural damage',
       rate: rates.repairPerHp,
       quantity: damageHp,
       unit: 'HP',
       subtotal: roundGp(rates.repairPerHp * damageHp),
-      detail: `${maxHp} max − ${minHp} worst`,
+      detail: `${maxHp} max - ${minHp} worst`,
     });
   }
 
@@ -474,7 +474,7 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
   if (removedTons > 0) {
     summary.push({
       kind: 'labour_removal',
-      label: 'Labour — removal',
+      label: 'Labour - removal',
       rate: rates.labourPerTon,
       quantity: Math.round(removedTons * 10) / 10,
       unit: 'ton',
@@ -484,7 +484,7 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
   if (addedTons > 0) {
     summary.push({
       kind: 'labour_addition',
-      label: 'Labour — addition',
+      label: 'Labour - addition',
       rate: rates.labourPerTon,
       quantity: Math.round(addedTons * 10) / 10,
       unit: 'ton',

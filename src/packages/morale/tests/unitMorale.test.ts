@@ -120,7 +120,7 @@ describe('computeThreatRating', () => {
     expect(computeThreatRating(makeUnit({ ...threat9 }))).toBe(9);
   });
 
-  it('charging no longer multiplies threat (×2 removed)', () => {
+  it('charging no longer multiplies threat (x2 removed)', () => {
     expect(computeThreatRating(makeUnit({ ...threat3, isCharging: true }))).toBe(3);
     expect(computeThreatRating(makeUnit({ ...threat9, isCharging: true }))).toBe(9);
   });
@@ -231,7 +231,7 @@ describe('calcEnemyThreats', () => {
     expect(calcEnemyThreats(me, [friendly, deleted], alliances)).toMatchObject({ total: 0 });
   });
 
-  it('ignores routing enemies — a routing unit exerts no threat', () => {
+  it('ignores routing enemies - a routing unit exerts no threat', () => {
     const me = makeUnit({ ...threat1 });
     const routed = enemyAt(DIR_HEXES[2], { ...threat9, currentFormation: 'Routed' });
     expect(calcEnemyThreats(me, [routed], alliances)).toMatchObject({ total: 0 });
@@ -257,7 +257,7 @@ describe('calcEnemyThreats', () => {
 
   it('a Scattered enemy imposes HALF threat; a Routed enemy none', () => {
     const me = makeUnit({ ...threat1 }); // myThreat 1
-    const scattered = enemyAt(DIR_HEXES[1], { ...threat4, currentFormation: 'Scattered' }); // rating 4 → half 2
+    const scattered = enemyAt(DIR_HEXES[1], { ...threat4, currentFormation: 'Scattered' }); // rating 4 -> half 2
     const routed = enemyAt(DIR_HEXES[2], { ...threat1, currentFormation: 'Routed' });
     expect(calcEnemyThreats(me, [scattered, routed], alliances)).toMatchObject({ totalSum: 2, total: 2 });
   });
@@ -278,7 +278,7 @@ describe('calcEnemyThreats', () => {
     expect(calcEnemyThreats(me, oneStrong, alliances)).toMatchObject({ total: 3 });
   });
 
-  it('a lone hero threatens 360° at half rating', () => {
+  it('a lone hero threatens 360deg at half rating', () => {
     const me = makeUnit({ ...threat1 }); // myThreat 1
     const heroEnemy = enemyAt(DIR_HEXES[3], { isHero: true, level: 5, sizeCategory: 100, currentTroopCount: 1, maxTroopCount: 1 });
     expect(calcEnemyThreats(me, [heroEnemy], alliances)).toMatchObject({ total: 2, totalSum: 2 });
@@ -309,9 +309,9 @@ describe('calcEnemyThreats', () => {
     const formed = { threat_arcs: ['front', 'flank'], double_threat_arcs: ['rear'] } as unknown as Formation;
     const me = makeUnit({ ...threat1, facing: 0 }); // myThreat 1
     // Rear arc: enemy behind me must face me to pressure (facing 0 covers it).
-    const rear = enemyAt(DIR_HEXES[1], { ...threat3, facing: 0 }); // rating 3 → ×2 = 6
-    // Front arc: enemy in front facing me (facing 2 → its front dirs [0,1] include my bearing).
-    const front = enemyAt(DIR_HEXES[4], { ...threat3, facing: 2 }); // rating 3 → ×1 = 3
+    const rear = enemyAt(DIR_HEXES[1], { ...threat3, facing: 0 }); // rating 3 -> x2 = 6
+    // Front arc: enemy in front facing me (facing 2 -> its front dirs [0,1] include my bearing).
+    const front = enemyAt(DIR_HEXES[4], { ...threat3, facing: 2 }); // rating 3 -> x1 = 3
     expect(calcEnemyThreats(me, [rear], alliances, formed)).toMatchObject({ totalSum: 6, total: 6 });
     expect(calcEnemyThreats(me, [front], alliances, formed)).toMatchObject({ totalSum: 3, total: 3 });
   });
@@ -319,7 +319,7 @@ describe('calcEnemyThreats', () => {
   it('doubles a hero\'s threat from the subject\'s rear', () => {
     const formed = { threat_arcs: ['front', 'flank'], double_threat_arcs: ['rear'] } as unknown as Formation;
     const me = makeUnit({ ...threat1, facing: 0 }); // myThreat 1
-    const heroRear = enemyAt(DIR_HEXES[1], { isHero: true, level: 5, sizeCategory: 100, currentTroopCount: 1, maxTroopCount: 1 }); // half 4 = 2 → ×2 = 4
+    const heroRear = enemyAt(DIR_HEXES[1], { isHero: true, level: 5, sizeCategory: 100, currentTroopCount: 1, maxTroopCount: 1 }); // half 4 = 2 -> x2 = 4
     expect(calcEnemyThreats(me, [heroRear], alliances, formed)).toMatchObject({ totalSum: 4, total: 4 });
   });
 });
@@ -351,7 +351,7 @@ describe('heroThreatAgainst', () => {
     ...over,
   });
 
-  it('a lone hero threatens any adjacent hex at half rating (360°)', () => {
+  it('a lone hero threatens any adjacent hex at half rating (360deg)', () => {
     for (const d of DIR_HEXES) {
       const h = hero({ id: `h-${d.q}-${d.r}`, hex: d });
       expect(heroThreatAgainst(h, me(), [h])).toBe(2);
@@ -395,13 +395,13 @@ describe('heroThreatAgainst', () => {
   it('a front-attached hero threatens only through its host kill zone', () => {
     const host = makeUnit({ id: 'host', team: 'red', hex: { q: 0, r: 0, s: 0 }, facing: 0 });
     const h = hero({ attachedToUnitId: 'host', attachedPosition: 'front' });
-    const front = makeUnit({ id: 'v', team: 'blue', hex: DIR_HEXES[4] }); // host facing 0 → front
-    const rear = makeUnit({ id: 'v2', team: 'blue', hex: DIR_HEXES[1] }); // host facing 0 → rear
+    const front = makeUnit({ id: 'v', team: 'blue', hex: DIR_HEXES[4] }); // host facing 0 -> front
+    const rear = makeUnit({ id: 'v2', team: 'blue', hex: DIR_HEXES[1] }); // host facing 0 -> rear
     expect(heroThreatAgainst(h, front, [host, h, front])).toBe(2);
     expect(heroThreatAgainst(h, rear, [host, h, rear])).toBe(0);
   });
 
-  it('a rider on a hero mount uses the mount\'s 360° footprint', () => {
+  it('a rider on a hero mount uses the mount\'s 360deg footprint', () => {
     const mount = makeUnit({ id: 'mount', team: 'red', isHero: true, level: 5, sizeCategory: 300, currentTroopCount: 1, maxTroopCount: 1, hex: { q: 0, r: 0, s: 0 }, facing: 0 });
     const rider = hero({ id: 'rider', attachedToUnitId: 'mount', attachedPosition: 'rider' });
     // Mount hero's footprint covers every adjacent hex (not just the mount's front).
@@ -457,7 +457,7 @@ describe('computeEffectiveMoraleModifier', () => {
   it('sums wounds, isolation, and kill-zone threat penalties', () => {
     const me = makeUnit({ ...threat1, currentUnitHp: 100, maxUnitHp: 200 }); // wounds -5
     // Only the two enemies whose kill zone covers me (DIR_HEXES[1], [2]) impose
-    // threat (each rating 1 → total 2); the other four don't.
+    // threat (each rating 1 -> total 2); the other four don't.
     const ring = DIR_HEXES.map(h => enemyAt(h, { ...threat1 }));
     expect(computeEffectiveMoraleModifier(me, ring, alliances)).toBe(-5 - 1 - 2);
   });
@@ -469,7 +469,7 @@ describe('computeEffectiveMoraleModifier', () => {
 
   it('a Scattered enemy contributes half threat; a Routed one none', () => {
     const me = makeUnit({ ...threat1, currentUnitHp: 100, maxUnitHp: 200 });
-    const scattered = enemyAt(DIR_HEXES[1], { ...threat4, currentFormation: 'Scattered' }); // rating 4 → half 2
+    const scattered = enemyAt(DIR_HEXES[1], { ...threat4, currentFormation: 'Scattered' }); // rating 4 -> half 2
     const routed = enemyAt(DIR_HEXES[2], { ...threat1, currentFormation: 'Routed' });
     expect(computeEffectiveMoraleModifier(me, [scattered, routed], alliances)).toBe(-5 - 1 - 2);
   });
@@ -511,12 +511,12 @@ describe('calcMoraleBoost (hero aura)', () => {
     expect(calcMoraleBoost(hero, [hero, ally, far], alliances)).toBe(0);
   });
 
-  it('the aura does not reach a 10-ft-higher adjacent hex, but does reach the same hex ±10 ft', () => {
+  it('the aura does not reach a 10-ft-higher adjacent hex, but does reach the same hex +/-10 ft', () => {
     const hero = makeUnit({ id: 'h', team: 'blue', isHero: true, moraleBoost: 1, hex: { q: 0, r: 0, s: 0 }, elevation: 0 });
     const higher = makeUnit({ id: 'a', team: 'blue', hex: DIR_HEXES[0], elevation: 10 });
     const above = makeUnit({ id: 'b', team: 'blue', hex: { q: 0, r: 0, s: 0 }, elevation: 10 });
     expect(calcMoraleBoost(higher, [hero, higher], alliances)).toBe(0); // adjacent, cross-elevation
-    expect(calcMoraleBoost(above, [hero, above], alliances)).toBe(1); // same hex, ≤10 ft
+    expect(calcMoraleBoost(above, [hero, above], alliances)).toBe(1); // same hex, <=10 ft
   });
 
   it('Heroic Inspiration upgrades the aura by +1', () => {

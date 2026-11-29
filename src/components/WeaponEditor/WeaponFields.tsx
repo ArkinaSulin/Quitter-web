@@ -1,9 +1,9 @@
 'use client';
 // src/components/WeaponEditor/WeaponFields.tsx
-// The shared weapon form body — used by the Weapon Editor page (mid panel) and
+// The shared weapon form body - used by the Weapon Editor page (mid panel) and
 // the Add/Edit Weapon modal, so both always look and behave identically.
 import React from 'react';
-import { Weapon, SaveStat, SAVE_STATS, AreaShape, AREA_SHAPES } from '@/packages/units';
+import { Weapon, SaveStat, SAVE_STATS, AreaShape, AREA_SHAPES, unitAreaCrewTargets } from '@/packages/units';
 
 export const WEAPON_INPUT =
   'w-full bg-gray-700 text-white text-sm rounded px-3 py-1.5 border border-gray-600 focus:border-yellow-400 outline-none disabled:opacity-50';
@@ -66,6 +66,15 @@ export function ToggleRow({ checked, onChange, label, description }: { checked: 
   );
 }
 
+function Section({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-2 border-t border-gray-700 pt-2">
+      <span className="text-[11px] uppercase tracking-widest text-gray-500">{label}</span>
+      <span className="h-px flex-1 bg-gray-700" />
+    </div>
+  );
+}
+
 export interface WeaponMeta {
   notes: string;
   costGp: number;
@@ -82,7 +91,10 @@ interface WeaponFieldsProps {
 
 export function WeaponFields({ value, onChange, meta, onMetaChange, error }: WeaponFieldsProps) {
   const patch = (p: Partial<Weapon>) => onChange({ ...value, ...p });
-  const isWarMachineWeapon = value.attackClass === 'warmachine' || (!value.attackClass && !!value.warMachine);
+  const attackClass = value.attackClass ?? (value.warMachine ? 'warmachine' : 'personal');
+  const isWarMachineWeapon = attackClass === 'warmachine';
+  const isPersonal = attackClass === 'personal';
+  const maxCrewTargets = unitAreaCrewTargets(value.magicDimension);
 
   const handleRangeChange = (raw: number) => {
     const next = Math.max(1, raw || 1);
@@ -95,59 +107,24 @@ export function WeaponFields({ value, onChange, meta, onMetaChange, error }: Wea
 
   return (
     <div className="space-y-4">
-      <Cell label="Weapon Name" widthClass="w-full">
-        <input
-          type="text"
-          value={value.name}
-          onChange={e => patch({ name: e.target.value })}
-          className={WEAPON_INPUT}
-          placeholder="e.g., Longsword"
-        />
-      </Cell>
-
       <div className="flex items-end gap-3">
-        <Cell label="Damage Dice">
+        <Cell label="Weapon name" widthClass="flex-[2]">
           <input
             type="text"
-            value={value.damageDice}
-            onChange={e => patch({ damageDice: e.target.value })}
+            value={value.name}
+            onChange={e => patch({ name: e.target.value })}
             className={WEAPON_INPUT}
-            placeholder="e.g., 1d8, 2d6+2"
+            placeholder="e.g., Longsword"
           />
         </Cell>
-        <div className="pb-1.5"><Toggle checked={value.isHealing} onChange={v => patch({ isHealing: v })} label="Healing" /></div>
-      </div>
-
-      <div className="flex items-end gap-3">
-        <Cell label="# Attacks"><NumInput value={value.numberOfAttacks} min={1} onChange={v => patch({ numberOfAttacks: Math.max(1, v || 1) })} /></Cell>
-        {isWarMachineWeapon && (
-          <Cell label="Reload steps"><NumInput value={value.reloadSteps ?? 1} min={0} onChange={v => patch({ reloadSteps: Math.max(0, v) })} /></Cell>
-        )}
-        <Cell label="Atk bonus"><NumInput value={value.attackBonus} onChange={v => patch({ attackBonus: v })} /></Cell>
-      </div>
-
-      <div className="flex items-end gap-3">
-        <Cell label="Range"><NumInput value={value.range} min={1} onChange={handleRangeChange} /></Cell>
-        <Cell label="Max range"><NumInput value={value.maxRange} min={0} onChange={v => patch({ maxRange: Math.max(0, v) })} /></Cell>
-      </div>
-
-      <div className="flex items-end gap-3">
-        <Cell label="Min range"><NumInput value={value.minRange ?? 0} min={0} onChange={v => patch({ minRange: Math.max(0, v) })} /></Cell>
-        <Cell label="Min crew"><NumInput value={value.minCrew ?? 0} min={0} onChange={v => patch({ minCrew: Math.max(0, v) })} /></Cell>
-      </div>
-      <p className="text-xs text-gray-500 -mt-2">Min range: a target closer than this is out of range (default 0 = none). Min crew: crew needed to operate it (stored for later use; no rule yet).</p>
-
-      <div className="border-t border-gray-700" />
-
-      <div className="flex items-end gap-3">
         <Cell label="Attack class">
           <SelectInput
-            value={value.attackClass ?? (value.warMachine ? 'warmachine' : 'personal')}
+            value={attackClass}
             onChange={v => {
-              const attackClass = v as NonNullable<Weapon['attackClass']>;
-              const warmachine = attackClass === 'warmachine';
+              const next = v as NonNullable<Weapon['attackClass']>;
+              const warmachine = next === 'warmachine';
               patch({
-                attackClass,
+                attackClass: next,
                 warMachine: warmachine,
                 // Magic and personal weapons need no loading; war machines keep
                 // their authored reload count (default 1).
@@ -162,12 +139,75 @@ export function WeaponFields({ value, onChange, meta, onMetaChange, error }: Wea
             ]}
           />
         </Cell>
-        <Cell label="Magic Dimension (ft)"><NumInput value={value.magicDimension} min={0} onChange={v => patch({ magicDimension: Math.max(0, v) })} /></Cell>
-        <Cell label="Shape"><SelectInput value={value.shape} onChange={v => patch({ shape: v as AreaShape })} options={AREA_SHAPES.map(s => ({ value: s, label: s }))} /></Cell>
       </div>
-      <p className="text-xs text-gray-500 -mt-2" title={ATTACK_CLASS_HELP}>Attack class controls ship damage and war-machine service (hover for details).</p>
 
-      <p className="text-xs text-gray-500 -mt-2">Shape: circle = dimension is radius · cube = side · cone = 60° wedge · line = 5 ft-wide line. Dimension &gt; 0 makes this an area-effect weapon.</p>
+      {meta && onMetaChange && (
+        <div className="flex items-end gap-3">
+          <Cell label="Cost (gp)" widthClass="w-32">
+            <NumInput value={meta.costGp} min={0} onChange={v => onMetaChange({ ...meta, costGp: Math.max(0, v) })} />
+          </Cell>
+          <Cell label="Note" widthClass="flex-[3]">
+            <input type="text" value={meta.notes} onChange={e => onMetaChange({ ...meta, notes: e.target.value })} className={WEAPON_INPUT} placeholder="optional" />
+          </Cell>
+        </div>
+      )}
+
+      <div className="flex items-end gap-3">
+        <Cell label="# Attacks"><NumInput value={value.numberOfAttacks} min={1} onChange={v => patch({ numberOfAttacks: Math.max(1, v || 1) })} /></Cell>
+        <Cell label="Attack bonus"><NumInput value={value.attackBonus} onChange={v => patch({ attackBonus: v })} /></Cell>
+        <Cell label="Damage die" widthClass="flex-[2]">
+          <input
+            type="text"
+            value={value.damageDice}
+            onChange={e => patch({ damageDice: e.target.value })}
+            className={WEAPON_INPUT}
+            placeholder="e.g., 1d8, 2d6+2"
+          />
+        </Cell>
+        <div className="pb-1.5"><Toggle checked={value.isHealing} onChange={v => patch({ isHealing: v })} label="Healing" /></div>
+      </div>
+
+      <div className="flex items-end gap-3">
+        <Cell label="Min range"><NumInput value={value.minRange ?? 0} min={0} onChange={v => patch({ minRange: Math.max(0, v) })} /></Cell>
+        <Cell label="Range"><NumInput value={value.range} min={1} onChange={handleRangeChange} /></Cell>
+        <Cell label="Max range"><NumInput value={value.maxRange} min={0} onChange={v => patch({ maxRange: Math.max(0, v) })} /></Cell>
+      </div>
+
+      <Section label="Special" />
+
+      {isWarMachineWeapon && (
+        <div className="flex items-end gap-3">
+          <Cell label="Min crew"><NumInput value={value.minCrew ?? 0} min={0} onChange={v => patch({ minCrew: Math.max(0, v) })} /></Cell>
+          <Cell label="Reload steps"><NumInput value={value.reloadSteps ?? 1} min={0} onChange={v => patch({ reloadSteps: Math.max(0, v) })} /></Cell>
+        </div>
+      )}
+
+      {isPersonal && (
+        <div className="grid grid-cols-2 gap-3">
+          <ToggleRow checked={value.reach} onChange={v => patch({ reach: v })} label="Reach" description="Strikes first against shorter weapons and cancels the opponent's retaliation." />
+          <ToggleRow checked={value.isTwoHanded} onChange={v => patch({ isTwoHanded: v })} label="Two-Handed" description="Requires both hands - shield defense is dropped while this is the active weapon." />
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <ToggleRow checked={value.freeAction} onChange={v => patch({ freeAction: v })} label="Free Action" description="Does not cost an action to use." />
+        <ToggleRow checked={value.noRetaliation} onChange={v => patch({ noRetaliation: v })} label="No Retaliation" description="Provokes no retaliation and beats reach - fully safe attack." />
+      </div>
+
+      <Section label="AoE" />
+
+      <div className="flex items-end gap-3">
+        <Cell label="AoE dimension (ft, 0 = single)"><NumInput value={value.magicDimension} min={0} onChange={v => patch({ magicDimension: Math.max(0, v) })} /></Cell>
+        <Cell label="Shape"><SelectInput value={value.shape} onChange={v => patch({ shape: v as AreaShape })} options={AREA_SHAPES.map(s => ({ value: s, label: s }))} /></Cell>
+        <Cell label="Max crew targets">
+          <div
+            className="w-full bg-gray-800 text-gray-300 text-sm rounded px-3 py-1.5 border border-gray-600"
+            title="Derived from AoE dimension: 0 ft = 0, up to 5 ft = 1, under 20 ft = 2, 20 ft or more = 3."
+          >
+            {maxCrewTargets}
+          </div>
+        </Cell>
+      </div>
 
       <div className="flex items-end gap-3">
         <Cell label="Saving throw">
@@ -184,25 +224,10 @@ export function WeaponFields({ value, onChange, meta, onMetaChange, error }: Wea
           </>
         )}
       </div>
-      {value.savingThrow === 'none' && <p className="text-xs text-gray-500 -mt-2">No save — every covered troop takes full damage (DC and Neg/½ are ignored).</p>}
+      {value.savingThrow === 'none' && <p className="text-xs text-gray-500 -mt-2">No save - every covered troop takes full damage (DC and Neg/1/2 are ignored).</p>}
 
-      <div className="space-y-3 border-t border-gray-700 pt-3">
-        <ToggleRow checked={value.reach} onChange={v => patch({ reach: v })} label="Reach" description="Strikes first against shorter weapons and cancels the opponent's retaliation." />
-        <ToggleRow checked={value.isTwoHanded} onChange={v => patch({ isTwoHanded: v })} label="Two-Handed" description="Requires both hands — shield defense is dropped while this is the active weapon." />
-        <ToggleRow checked={value.freeAction} onChange={v => patch({ freeAction: v })} label="Free Action" description="Does not cost an action to use." />
-        <ToggleRow checked={value.noRetaliation} onChange={v => patch({ noRetaliation: v })} label="No Retaliation" description="Provokes no retaliation and beats reach — fully safe attack." />
-      </div>
-
-      {meta && onMetaChange && (
-        <div className="space-y-3 border-t border-gray-700 pt-3">
-          <div className="flex items-end gap-3">
-            <Cell label="Cost (gp)"><NumInput value={meta.costGp} min={0} onChange={v => onMetaChange({ ...meta, costGp: Math.max(0, v) })} /></Cell>
-            <Cell label="Notes" widthClass="flex-[2]">
-              <input type="text" value={meta.notes} onChange={e => onMetaChange({ ...meta, notes: e.target.value })} className={WEAPON_INPUT} placeholder="optional" />
-            </Cell>
-          </div>
-        </div>
-      )}
+      <p className="text-xs text-gray-500">Shape: circle = dimension is radius - cube = side - cone = 60deg wedge - line = 5 ft-wide line. AoE dimension &gt; 0 makes this an area-effect weapon. Max crew targets applies only when this unit attacks a ship.</p>
+      <p className="text-xs text-gray-500" title={ATTACK_CLASS_HELP}>Attack class controls ship damage and war-machine service (hover for details).</p>
 
       {error && <p className="text-red-400 text-xs">{error}</p>}
     </div>

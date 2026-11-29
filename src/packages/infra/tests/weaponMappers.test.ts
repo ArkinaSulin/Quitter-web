@@ -74,7 +74,7 @@ describe('weaponMappers', () => {
     expect(mapWeaponToRow({ ...blankWeapon(), id: '', notes: '', costGp: 0, warMachine: true }).attack_class).toBe('warmachine');
   });
 
-  it('reads snake_case only — re-mapping an already-mapped object wipes fields', () => {
+  it('reads snake_case only - re-mapping an already-mapped object wipes fields', () => {
     const mapped = mapWeaponRow({
       id: 'w1', name: 'Long bow', damage_dice: '1d8', attack_bonus: 4,
       range: 3, max_range: 12, shape: 'circle', saving_throw: 'Dex', cost_gp: 10,

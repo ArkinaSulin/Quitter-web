@@ -13,12 +13,12 @@ export interface FloatingPositionOpts {
 /**
  * Position a floating panel (tooltip / menu) at an anchor, clamped inside the
  * BROWSER viewport (measured against `window.inner*`). The panel's real size is
- * measured after render — never a hard-coded estimate — so it can't be cropped
+ * measured after render - never a hard-coded estimate - so it can't be cropped
  * at the right/bottom edge.
  *
  * The SINGLE positioning rule (shared by every tooltip and menu): open at
  * `anchor + offset`, and slide up/left ONLY as far as needed so the panel's
- * bottom/right edge stays inside the viewport (`innerHeight/Width − size − 8`).
+ * bottom/right edge stays inside the viewport (`innerHeight/Width - size - 8`).
  * It never flips above the anchor.
  *
  * NOTE: `position: fixed` is only viewport-relative when no ancestor has

@@ -1,7 +1,7 @@
 // src/components/ScenarioMap/MapInfoTooltip.tsx
 'use client';
 // Hover tooltip for authored board features: a hex's effects + hex structure
-// (gate/tower), or an edge structure (wall/spike). Never shows units — those use
+// (gate/tower), or an edge structure (wall/spike). Never shows units - those use
 // UnitTooltip. With Shift held, the hex tooltip shows the effect and structure
 // side by side (like the hero+host UnitTooltip).
 import React from 'react';
@@ -48,7 +48,7 @@ function EffectInfo({ zone }: { zone: GroundEffect }) {
       <div className="text-gray-300">{modifierSummary(zone as any)}</div>
       <div className="text-gray-500">
         {zone.permanent ? 'permanent' : `${zone.turnsLeft} turn${zone.turnsLeft === 1 ? '' : 's'} left`}
-        {zone.casterTeam ? ` · ${zone.casterTeam}` : ''}
+        {zone.casterTeam ? ` - ${zone.casterTeam}` : ''}
       </div>
     </div>
   );
@@ -85,11 +85,11 @@ function HexStructureInfo({ template, inst, hp, maxHp }: { template: StructureTe
   return (
     <div>
       <div className="font-semibold text-amber-300">{template.name}</div>
-      <div className="text-gray-300">HP {hp}/{maxHp} · DT {template.dt}</div>
+      <div className="text-gray-300">HP {hp}/{maxHp} - DT {template.dt}</div>
       {!st.noDoor && <div className="text-gray-300">Door {doorText}</div>}
       <div className="text-gray-400">Climb {mpPairText(template.mpClimbUp, template.mpMountedUp)} MP per 10 ft</div>
       {template.modifiers.length > 0 && <div className="text-gray-400">Effects: {modLine(template.modifiers)}</div>}
-      <div className="text-gray-500 mt-1">Shift + double-click to edit · Shift + drop a unit to attack</div>
+      <div className="text-gray-500 mt-1">Shift + double-click to edit - Shift + drop a unit to attack</div>
     </div>
   );
 }
@@ -101,13 +101,13 @@ function EdgeStructureInfo({ template, inst, hp, maxHp, outside }: { template: S
   return (
     <div>
       <div className="font-semibold text-amber-300">{template.name}</div>
-      <div className="text-gray-300">HP {hp}/{maxHp} · DT {template.dt}</div>
+      <div className="text-gray-300">HP {hp}/{maxHp} - DT {template.dt}</div>
       {!st.noDoor && <div className="text-gray-300">Door {st.open ? 'open' : st.doorNow <= 0 ? 'broken' : `${st.doorNow}/${st.hpNow}`}</div>}
       <div className="text-gray-400">Climb up: {mpPairText(template.mpClimbUp, template.mpMountedUp)} MP per 10 ft</div>
       <div className="text-gray-400">Climb down: {mpPairText(template.mpClimbDown, template.mpMountedDown)} MP per 10 ft</div>
-      {(ac.melee || ac.ranged) ? <div className="text-gray-400">Cover AC melee {ac.melee} · ranged {ac.ranged}</div> : null}
-      <div className="text-gray-500">Outside side: {outside === 'a' ? 'A' : 'B'}{template.battlement ? ' · battlement' : template.barricade ? ' · barricade' : template.sinWave ? ' · sin wave' : ''}{template.ladder ? ' · ladder' : ''}</div>
-      <div className="text-gray-500 mt-1">Shift + double-click to edit · Shift + drop a unit to attack</div>
+      {(ac.melee || ac.ranged) ? <div className="text-gray-400">Cover AC melee {ac.melee} - ranged {ac.ranged}</div> : null}
+      <div className="text-gray-500">Outside side: {outside === 'a' ? 'A' : 'B'}{template.battlement ? ' - battlement' : template.barricade ? ' - barricade' : template.sinWave ? ' - sin wave' : ''}{template.ladder ? ' - ladder' : ''}</div>
+      <div className="text-gray-500 mt-1">Shift + double-click to edit - Shift + drop a unit to attack</div>
     </div>
   );
 }
@@ -150,7 +150,7 @@ export function MapInfoTooltip({ kind, hex, edge, x, y, structures, templates, z
         </div>
       );
     } else {
-      // Priority: effect → structure.
+      // Priority: effect -> structure.
       body = effectsEl ?? structEl;
     }
   }

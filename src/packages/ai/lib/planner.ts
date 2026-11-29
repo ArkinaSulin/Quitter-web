@@ -18,7 +18,7 @@ import { unitAttackCap, isMeleeWeapon, buildSwoopDropPlan, chargeStanceFor, isMe
 import { isUnitRouted, computeThreatRating } from '@/packages/morale';
 import { getSetting } from '@/packages/infra';
 import { isHexOnGrid } from '@/packages/world';
-import { arcsContain, computeChargeReachable, applyFormationChange, computeMoveCapacity, isClimbingUnit, applyMoveCost, moveBudgetUnit, climbPlan, canFly, flyMax, structureClimbProfile } from '@/packages/movement';
+import { arcsContain, computeChargeReachable, applyFormationChange, computeMoveCapacity, isClimbingUnit, applyMoveCost, moveBudgetUnit, climbPlan, canFly, flyMax, structureClimbProfile, crossedEdgeClimbPerStep10 } from '@/packages/movement';
 import { HEX_DIRS, arcOfTarget, facingToward, rotateLeft, rotateRight } from '@/packages/primitives';
 import {
   AiArchetype, AiClimbObjective, AiMark, AiPlanContext, AiPlanResult, AiUnitPlan,
@@ -481,6 +481,8 @@ interface WallCrossing {
   height: number;
   steps: number;
   perStep: number;
+  /** Cost of descending the far side, direction-relative (edge overrides). */
+  descentPerStep: number;
   nearCost: number;
   cost: number;
   score: number;
@@ -514,6 +516,9 @@ function wallCrossingToHex(unit: Unit, goalHex: Hex, rt: Runtime): WallCrossing 
       if (nearCost === undefined) continue;
       const climb = structureClimbProfile(nearHex, farHex, rt.ctx.structures, rt.ctx.structureTemplates, { isMounted: false });
       if (!climb || climb.blocked || climb.steps <= 0) continue;
+      // Crossing costs the up leg AND the far-side descent; the ladder/wall edge
+      // is direction-relative, so cost the descent from the far side back.
+      const descentPerStep = crossedEdgeClimbPerStep10(farHex, nearHex, rt.ctx.structures, rt.ctx.structureTemplates, { isMounted: false }) ?? climb.perStep;
       const farUnit = { ...unit, hex: farHex, elevation: surface };
       const complex = structureComplexFor({ hex: farHex }, rt.ctx);
       const movement = movementContextFor(farUnit, rt.working, rt.ctx, 'ground', complex);
@@ -521,7 +526,7 @@ function wallCrossingToHex(unit: Unit, goalHex: Hex, rt: Runtime): WallCrossing 
       const farCost = farMap.get(goalKey);
       if (farCost === undefined) continue;
       const atBase = hexKeyOf(unit.hex) === nearKey ? -10_000 : 0;
-      const cost = nearCost + climb.cost + farCost;
+      const cost = nearCost + climb.cost + climb.totalSteps * descentPerStep + farCost;
       const score = atBase + cost;
       if (!best || score < best.score) {
         best = {
@@ -530,6 +535,7 @@ function wallCrossingToHex(unit: Unit, goalHex: Hex, rt: Runtime): WallCrossing 
           height: climb.height,
           steps: climb.totalSteps,
           perStep: climb.perStep,
+          descentPerStep,
           nearCost,
           cost,
           score,
@@ -898,7 +904,9 @@ function canAffordWallCrossing(unit: Unit, crossing: WallCrossing, rt: Runtime):
   if ((unit.actionsAvailable ?? 0) < 1) return false;
   if (rt.working.some(f => f.attachedToUnitId === unit.id && !f.isDeleted)) return false;
   const capacity = computeMoveCapacity(unit, effectiveMax(unit, rt.ctx.formations));
-  return capacity >= crossing.perStep;
+  // One up step and one down step must both be affordable (the executor climbs
+  // the near face then descends the far face in the same crossing).
+  return capacity >= crossing.perStep + crossing.descentPerStep;
 }
 
 function clearClimbObjective(rt: Runtime, unitId: string): void {
@@ -910,14 +918,16 @@ function routeCrossing(route: AiClimbObjective, rt: Runtime): WallCrossing | nul
   if (!route.nearHex || !route.farHex) return null;
   const climb = structureClimbProfile(route.nearHex, route.farHex, rt.ctx.structures, rt.ctx.structureTemplates, { isMounted: false });
   if (!climb || climb.blocked || climb.steps <= 0) return null;
+  const descentPerStep = crossedEdgeClimbPerStep10(route.farHex, route.nearHex, rt.ctx.structures, rt.ctx.structureTemplates, { isMounted: false }) ?? climb.perStep;
   return {
     nearHex: route.nearHex,
     farHex: route.farHex,
     height: climb.height,
     steps: climb.totalSteps,
     perStep: climb.perStep,
+    descentPerStep,
     nearCost: 0,
-    cost: climb.cost,
+    cost: climb.cost + climb.totalSteps * descentPerStep,
     score: 0,
   };
 }

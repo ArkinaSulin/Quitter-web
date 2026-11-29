@@ -47,7 +47,7 @@ function SignedIntField({
         disabled={disabled || value <= min}
         onClick={() => onChange(clamp(value - 1))}
         className="h-6 w-6 rounded border border-gray-600 bg-gray-800 text-sm text-gray-200 disabled:opacity-30"
-      >−</button>
+      >-</button>
       <input
         type="text"
         inputMode="numeric"
@@ -97,19 +97,19 @@ export function SpeedDeclarationPanel({
 
   return (
     <DraggablePanel
-      title={`${ship.name} — speed declaration`}
-      subtitle={`Round speed · previous ${previousSpeed} · accel ±${maxAccel}`}
+      title={`${ship.name} - speed declaration`}
+      subtitle={`Round speed - previous ${previousSpeed} - accel +/-${maxAccel}`}
       onClose={onClose}
       className="w-[380px] max-w-[94vw]"
     >
       <div className="space-y-3 p-3 text-xs">
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-gray-400">Acceleration (±{maxAccel})</span>
+            <span className="text-gray-400">Acceleration (+/-{maxAccel})</span>
             <SignedIntField value={accelDelta} onChange={setAccelDelta} min={-maxAccel} max={maxAccel} />
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-gray-400">Spell-bought hexes (±)</span>
+            <span className="text-gray-400">Spell-bought hexes (+/-)</span>
             <SignedIntField value={extraHexes} onChange={setExtraHexes} min={-12} max={12} />
           </div>
           <div className="flex items-center justify-between gap-2">
@@ -119,7 +119,7 @@ export function SpeedDeclarationPanel({
           {spentThisTurn > 0 && (
             <div className="flex items-center justify-between gap-2 text-[10px] text-amber-200">
               <span>Minimum</span>
-              <span>{minDeclaredSpeed} · {spentThisTurn} hexes already moved</span>
+              <span>{minDeclaredSpeed} - {spentThisTurn} hexes already moved</span>
             </div>
           )}
           <div className="flex items-center justify-between gap-2 border-t border-gray-700 pt-2">
@@ -129,7 +129,7 @@ export function SpeedDeclarationPanel({
           <div className="flex items-center justify-between gap-2">
             <span className="text-gray-400">Base MC</span>
             <span className="font-mono text-amber-300">
-              {baseMc}{effectiveMc !== baseMc ? ` (−${baseMc - effectiveMc} trim → ${effectiveMc})` : ''}
+              {baseMc}{effectiveMc !== baseMc ? ` (-${baseMc - effectiveMc} trim -> ${effectiveMc})` : ''}
             </span>
           </div>
         </div>
@@ -141,7 +141,7 @@ export function SpeedDeclarationPanel({
           {declaredSpeed < minDeclaredSpeed ? `Minimum ${minDeclaredSpeed} hex` : `Declare ${declaredSpeed} hex`}
         </button>
         <p className="text-[10px] text-gray-500">
-          Free acceleration is capped by the derived acceleration. Declared speed is an integer (0–12).
+          Free acceleration is capped by the derived acceleration. Declared speed is an integer (0-12).
         </p>
       </div>
     </DraggablePanel>

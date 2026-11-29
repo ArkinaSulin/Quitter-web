@@ -126,8 +126,8 @@ describe('isMeleeReachable', () => {
   const at = (hex: Hex, elevation = 0) => ({ hex, elevation });
   it('adjacent only at the SAME elevation; vertical reach only in the same hex', () => {
     expect(isMeleeReachable(at(h(0, 0)), at(h(1, 0)))).toBe(true); // adjacent, same elev
-    expect(isMeleeReachable(at(h(0, 0)), at(h(1, 0), 10))).toBe(false); // adjacent + 10 ft gap → OUT of reach
-    expect(isMeleeReachable(at(h(0, 0)), at(h(1, 0), -10))).toBe(false); // adjacent + 10 ft down → out of reach
+    expect(isMeleeReachable(at(h(0, 0)), at(h(1, 0), 10))).toBe(false); // adjacent + 10 ft gap -> OUT of reach
+    expect(isMeleeReachable(at(h(0, 0)), at(h(1, 0), -10))).toBe(false); // adjacent + 10 ft down -> out of reach
     expect(isMeleeReachable(at(h(0, 0)), at(h(0, 0), 10))).toBe(true); // same hex, 10 ft up
     expect(isMeleeReachable(at(h(0, 0)), at(h(0, 0), -10))).toBe(true); // same hex, 10 ft down
     expect(isMeleeReachable(at(h(0, 0)), at(h(0, 0), 20))).toBe(false); // same hex, >10 ft
@@ -221,9 +221,9 @@ describe('canWeaponAttack', () => {
   const melee = { range: 1, maxRange: 1, magicDimension: 0, isHealing: false };
   const bow = { range: 6, maxRange: 8, magicDimension: 0, isHealing: false };
   const heal = { range: 1, maxRange: 1, magicDimension: 0, isHealing: true };
-  // Facing 0 → edge 0 is the front; the two kill-zone hexes behind the target's
+  // Facing 0 -> edge 0 is the front; the two kill-zone hexes behind the target's
   // facing are (1,0)-ish. Use an explicit "attacker in front" geometry:
-  // target at (0,0) facing 0 → its kill zone contains (1,0)? Just assert via the
+  // target at (0,0) facing 0 -> its kill zone contains (1,0)? Just assert via the
   // helper's own adjacency/reach behaviour instead of hard-coding the arc.
 
   it('melee reaches only at horizontal adjacency within 10 ft', () => {
@@ -239,13 +239,13 @@ describe('canWeaponAttack', () => {
   it('ranged reaches within maxRange; climbing adds reach, shooting down does not', () => {
     const attacker = makeUnit({ hex: h(0, 0), elevation: 0 });
     const target = makeUnit({ hex: h(3, 0), elevation: 0 });
-    expect(canWeaponAttack(bow, attacker, target)).toBe(true); // dist 3 ≤ 8
+    expect(canWeaponAttack(bow, attacker, target)).toBe(true); // dist 3 <= 8
     const far = makeUnit({ hex: h(9, 0), elevation: 0 });
     expect(canWeaponAttack(bow, attacker, far)).toBe(false); // dist 9 > 8
-    // Target 20 ft ABOVE at dist 9 → reach 9 + 2 = 11 > 8 → no.
+    // Target 20 ft ABOVE at dist 9 -> reach 9 + 2 = 11 > 8 -> no.
     const high = makeUnit({ hex: h(9, 0), elevation: 20 });
     expect(canWeaponAttack(bow, attacker, high)).toBe(false);
-    // Attacker 20 ft above a dist-3 target → shooting down adds nothing → 3 ≤ 8.
+    // Attacker 20 ft above a dist-3 target -> shooting down adds nothing -> 3 <= 8.
     const above = makeUnit({ hex: h(0, 0), elevation: 20 });
     expect(canWeaponAttack(bow, above, target)).toBe(true);
   });

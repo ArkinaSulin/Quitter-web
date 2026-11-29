@@ -48,7 +48,7 @@ export interface Weapon {
 }
 
 /**
- * Ability scores (the actual 3–18-ish stat values). Distinct from saving-throw
+ * Ability scores (the actual 3-18-ish stat values). Distinct from saving-throw
  * bonuses below. Ship skill checks and (future) stat checks read these.
  */
 export interface AbilityScores {
@@ -116,7 +116,7 @@ export interface UnitTemplate extends AbilityScores, SavingThrows {
   unitTypeIconUrl?: string | null;
   canCharge: boolean;                 // new: override for race/mount can_charge
   ignoreMoraleChecks: boolean;        // unit never routs
-  /** Racial darkvision (hex) — authored here (inherited from race at creation),
+  /** Racial darkvision (hex) - authored here (inherited from race at creation),
    *  copied to each spawned unit. */
   darkvision?: number;
   /** Design-time effect modifiers, expanded into permanent effects on every
@@ -176,14 +176,14 @@ export interface Unit extends AbilityScores, SavingThrows {
   unitTypeIconUrl?: string;
   customImageUrl?: string;
   canCharge: boolean;                 // new: calculated from race.canCharge || mount.canCharge
-  /** Racial darkvision (hex) — copied from template at spawn; effective sight =
+  /** Racial darkvision (hex) - copied from template at spawn; effective sight =
    *  max(scenario sight_radius, darkvision), own hex not counted. */
   darkvision?: number;
   hex: Hex;
   facing: number;
   team: string;
   hidden: boolean;
-  isDeleted: boolean;                  // soft delete — reversed by undo
+  isDeleted: boolean;                  // soft delete - reversed by undo
   ignoreMoraleChecks: boolean;         // unit never routs (undead, heroes, etc.)
   isCharging: boolean;                 // mid-charge: rotate/formation locked, corridor move
   chargeDistance: number;              // hexes moved during the current charge (0 = not charged)
@@ -240,7 +240,7 @@ export type EffectKind =
 
 /**
  * A temporary effect instance. Duration counts ACTIVATIONS OF THE CASTER (not the
- * carrier): it ticks when the caster's alliance gets the turn and expires at 0 —
+ * carrier): it ticks when the caster's alliance gets the turn and expires at 0 -
  * "1 turn" ends at the start of the caster's next activation. If the caster unit
  * is destroyed the effect expires immediately. No same-kind stacking per carrier.
  */
@@ -295,7 +295,7 @@ export interface UnitEffect {
 }
 
 /**
- * A ground effect painted on a hex (stored in scenarios.map_data.groundEffects).
+ * A ground effect painted on a hex (stored in scenario_runtime_map_data.groundEffects).
  * Its stat delta applies to any unit standing on the hex (materialized as zone
  * membership UnitEffects); its dot deals damage to every unit standing there on
  * the caster's activation. Duration counts caster activations like UnitEffect.
@@ -365,10 +365,8 @@ export interface Scenario {
   deleteRequestedByName: string | null;
   /** When the deletion request was made (90-day auto-delete grace starts here). */
   deleteRequestedAt: string | null;
-  /** Creator locked this scenario — admins cannot flag it for deletion. */
+  /** Creator locked this scenario - admins cannot flag it for deletion. */
   deletionLocked: boolean;
-  /** GM's last heartbeat (lobby "DM online" badge + join gate). Null = never beat. */
-  dmHeartbeatAt: string | null;
   /** ZoC danger layer: leaving a hostile kill zone scatters the mover + provokes
    *  an aggression-gated pursue. When false, no scatter/pursue/OA. Default true. */
   zocPursuitEnabled: boolean;
@@ -377,7 +375,7 @@ export interface Scenario {
   /** DM-only Spelljammer mode: `atmosphere` = normal turns + atmospheric speed;
    *  `wildspace` = speed declaration split over 5 steps. */
   shipMode: 'atmosphere' | 'wildspace';
-  /** DM-only: enforce per-weapon firing arcs (false = 360° except ram). */
+  /** DM-only: enforce per-weapon firing arcs (false = 360deg except ram). */
   shipFiringArcs: boolean;
   /** Wildspace step counter 1..5 (atmosphere/legacy = 1). */
   shipStep: number;
@@ -391,7 +389,7 @@ export interface Participant {
   scenarioId: string;
   userId: string;
   role: ScenarioRole;
-  /** Team this player controls (null = unassigned → read-only). */
+  /** Team this player controls (null = unassigned -> read-only). */
   team: string | null;
   joinedAt: string;
 }

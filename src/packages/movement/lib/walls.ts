@@ -1,7 +1,7 @@
 // src/packages/movement/lib/walls.ts
 // Edge walls/barriers (pure domain logic). A wall sits on the shared edge between
-// a hex and one of its 6 neighbours. Each edge has two FACES — one belongs to each
-// of the two hexes — and a face can:
+// a hex and one of its 6 neighbours. Each edge has two FACES - one belongs to each
+// of the two hexes - and a face can:
 //   - replace the destination hex's terrain MP cost when crossing INTO that side
 //     (`moveCost`; `block` = impassable from that side),
 //   - grant melee / ranged AC to the unit standing on that side when attacked
@@ -103,7 +103,7 @@ export function directionBetween(from: HexPoint, to: HexPoint): number {
 export interface EdgeRef {
   /** Canonical key "q,r,dir". */
   key: string;
-  /** Canonical hex (owns face `a`) — smaller (q,r) tuple. */
+  /** Canonical hex (owns face `a`) - smaller (q,r) tuple. */
   aq: number;
   ar: number;
   /** Direction from the canonical hex to the other hex (0..5). */
@@ -156,7 +156,7 @@ export function wallBetween(walls: Walls | null | undefined, from: HexPoint, to:
  * True when the edge between `from` and `to` blocks movement from `from`'s side
  * for a mover of the given locomotion. Mirrors the hex rule: the ONLY movement
  * gate is a negative face cost (a hard block); a `block` face (magic walls) also
- * blocks. Doors never gate movement on either surface — a standing door is just a
+ * blocks. Doors never gate movement on either surface - a standing door is just a
  * damageable pool. "If a unit can pay the structure's MP and the hex is not
  * occupied, it may enter."
  */
@@ -227,7 +227,7 @@ export interface WallDamageResult {
   wall: Wall;
   /** Damage actually deducted (0 when the hit was under the DT). */
   applied: number;
-  /** True when hp reached 0 — remove the wall entry. */
+  /** True when hp reached 0 - remove the wall entry. */
   destroyed: boolean;
   /** True when the damage was ignored by the damage threshold. */
   deflected: boolean;
@@ -380,7 +380,7 @@ export function parseWalls(raw: any): Walls {
     if (typeof (v as any).casterPlayerId === 'string') wall.casterPlayerId = (v as any).casterPlayerId;
     if (isNum((v as any).duration)) wall.duration = Math.max(0, Math.round((v as any).duration));
     if (isNum((v as any).turnsLeft)) wall.turnsLeft = Math.max(0, Math.round((v as any).turnsLeft));
-    // Drop fully-empty faces? Keep — an edge with both faces empty is a no-op but harmless.
+    // Drop fully-empty faces? Keep - an edge with both faces empty is a no-op but harmless.
     out[key] = wall;
   }
   return out;

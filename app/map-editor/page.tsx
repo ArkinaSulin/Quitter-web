@@ -1,6 +1,6 @@
 'use client';
 
-// Map Editor — author reusable maps (image + per-hex movement costs) that
+// Map Editor - author reusable maps (image + per-hex movement costs) that
 // scenarios snapshot. View (read-only browse) for admins/DMs; authoring requires
 // can_use_map_editor (same role set in v1).
 import { useEffect } from 'react';
@@ -25,7 +25,7 @@ export default function MapEditorPage() {
   }, [ready, canAccess, router]);
 
   if (!ready) {
-    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading…</div>;
+    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading...</div>;
   }
   if (!canAccess) return null;
 

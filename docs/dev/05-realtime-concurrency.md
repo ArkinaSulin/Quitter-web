@@ -26,31 +26,73 @@ This is the pattern in `useMessageSync` (messages) and `useReplay`
 
 ## DM presence & the join gate
 
-- The **lobby** subscribes one read-only presence channel per scenario and
-  flips `dmOnlineByScenario[id]` as a GM enters/leaves → "Room Open / Closed"
-  badge on cards (plus a separate DB `room_open` state).
-- `joinScenario` calls `checkDMOnline(scenarioId)`: it **reuses the existing
-  lobby presence channel** (`presenceState()` + short poll) instead of opening
-  a second channel on the same topic — opening a duplicate topic then calling
-  `channel.on('presence')` after `subscribe()` throws, which used to make
-  joins silently fail.
-- **In a scenario**, every client subscribes to the map presence channel; if
-  the GM's presence leaves, non-GM clients set `dmGone → controlsLocked`
+- The **lobby** polls `scenario_heartbeat_tracker` (a tiny per-scenario row)
+  and flips `dmOnlineByScenario[id]` → "DM Online / Offline" badge. The badge
+  also honours the separate DB `room_open` state.
+- `joinScenario` calls `checkDMOnline(scenarioId)`, which reads that same tiny
+  tracker row (missing beat = online, matching the in-scenario lock).
+- **In a scenario**, every client polls the tracker every 2 s (visible tabs);
+  one missed 5 s heartbeat is tolerated. Only after two consecutive misses
+  (12 s since the last beat) do non-GM clients set `dmGone → controlsLocked`
   (read-only: no drag/attack/context, Undo/End Turn hidden, left panel hidden,
-  modals no-op; pan/zoom/tooltip/Exit stay). Hard-disconnect detection is the
-  server default (~20 s); graceful exits are instant.
-- **DM heartbeat**: the GM also writes `scenarios.dm_heartbeat_at` every ~5s
-  via an RPC (migration 057); clients poll it as a cross-check for the DM
-  being alive (used by the lobby badge + join gate fallback).
+  modals no-op; pan/zoom/tooltip/Exit stay). A fresh beat unlocks instantly.
+  Example: a beat at 00:00 followed by none at 00:05 stays online; if the 00:10
+  beat is also missing, the table locks on the next poll.
+- **DM heartbeat**: the GM writes `scenario_heartbeat_tracker.dm_heartbeat_at`
+  every ~5s via an RPC (migration 191); clients poll that tiny table as a
+  cross-check for the DM being alive (lobby badge + join-gate fallback). The
+  heartbeat deliberately does **not** live on `scenarios`, because that table is
+  realtime-published and every beat would broadcast the full scenario row. The
+  map payload is also out of that row now (`scenario_runtime_map_data`); only a
+  small `map_data_version` change triggers a map fetch.
+
+## Scenario map data
+
+`scenario_runtime_map_data` holds the instance map blob and is **not**
+realtime-published. `scenarios.map_data_version` is the change signal:
+
+- a write to the map table bumps the version (trigger),
+- clients subscribed to `scenarios` see the small row update,
+- the first client that sees a newer version fetches the map once,
+- turn, ship-step, room and settings updates leave the version unchanged, so
+  they never trigger a map fetch.
+
+## Realtime payloads
+
+Realtime publishes only small rows or compact notices:
+
+- `scenario_command_log` (header, published): header + `fallen` summary.
+- `scenario_command_substeps` (not published): full `sub_steps`; fetched for
+  undo/replay/statistics.
+- `scenario_runtime_map_data` is not published; `scenarios.map_data_version`
+  is the fetch signal.
+- `ship_spelljammer_runtime` / `ship_campaign_runtime` are published; the
+  snapshot-bearing base rows are not. Fetch a snapshot when its version changes.
+- `scenarios` remains published but is small (no map data, no heartbeat).
 
 ## Polling fallbacks
 
 `postgres_changes` delivery has proven unreliable for some tables in this
 stack, so the app does not trust it alone:
-- `useTeamAlliances` / `useParticipants`: re-fetch every 10 s and on window
-  focus/`visibilitychange` → team/alliance/role changes catch up within
-  seconds regardless of realtime delivery.
-- `UndoDebugPanel`: realtime + 5 s interval + focus.
+- `useTeamAlliances` / `useParticipants`: re-fetch every 30 s (visible tabs
+  only) and on window focus/`visibilitychange` → team/alliance/role changes catch
+  up even when realtime delivery is missed.
+- `UndoDebugPanel`: realtime + 10 s interval + focus (visible tabs only).
+- `useScenarios` DM-online poll: every 2 s while visible, reading the tiny
+  `scenario_heartbeat_tracker` instead of the full `scenarios` row.
+- **Turn-boundary micro-sync**: on every `current_turn_alliance` /
+  `turn_number` change, `ScenarioMap` calls
+  `useSupabaseSync.refreshTurnResources(activeTeams)`. It refetches only
+  `id, command_seq, actions_available, movement_points_available,
+  fly_speed_available, attacks_used, archer_reaction_used, pursuit_used,
+  heroic_inspiration_active` for the new alliance's teams and merges them.
+  Realtime unit events are lossy under an END_TURN burst (per-change writes emit
+  many UPDATEs per unit), and there is no replay for a missed event. This is the
+  guaranteed checkpoint at a few KB per turn, not a full units download.
+  Example: a blue-alliance round opened with a whole black team at 0/2; leaving
+  and re-entering showed 2/2 because the DB was right and the client had missed
+  the realtime reset. Realtime is the fast path; the turn boundary is
+  authoritative.
 - If realtime stops firing for a table, check publication membership:
   ```sql
   SELECT tablename FROM pg_publication_tables

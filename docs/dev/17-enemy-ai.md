@@ -29,7 +29,11 @@ replays the plot through the normal action path one command at a time, with
 Pause / Step / Resume / Cancel and an **Undo Execute** macro.
 
 AI assist is deliberately *assist*: the DM (or an allowed player) triggers
-Preview/Execute, answers prompts, and presses End Turn.
+Preview/Execute, answers prompts, and presses End Turn. **End Turn is blocked
+while the AI is executing (or its preview is computing)** - the button is
+disabled and the handler rejects with "Cannot end turn - finish or cancel the AI
+execute first." This prevents a batch's refetches from racing the turn refresh
+(see the refetch ordering guard in `01-architecture.md`).
 
 **Off-grid tokens** (outside `gridRadius`) are not AI-eligible. An AI plan may
 move a unit off-grid; from the next Preview onward it is out of play, cannot be
@@ -197,6 +201,12 @@ leave it. Flyers are exempt.
   by **edge structures or hex structures** is confined to that region. Any edge
   structure counts as the perimeter, including open/broken doors and gates; a
   hex structure tile is also perimeter because its body blocks the crossing.
+- **Closed doors are not walkable steps:** independently of the enclosure, AI
+  ground distance maps block a crossing whose edge or destination hex carries a
+  real door that is not open/broken (`crossedClosedDoorBetween`). A closed 1-MP
+  wood gate therefore cannot be "walked through" by a routed or normal AI unit;
+  open/broken doors pass at base cost. Climbing over the closed gate remains a
+  climb objective.
 - An edge wall on an edge shared with a hex structure is **redundant for
   pathfinding** (the structure tile owns that edge) and is skipped as a separate
   wall-crossing candidate. It is **not** ignored for climbing: if a climb

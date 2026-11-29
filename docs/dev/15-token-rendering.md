@@ -33,6 +33,9 @@ Core: `src/components/TokenRenderer/drawToken.ts` (pure draw function),
    + a **white flag**). Dot size scales with `sizeCategory × visualScale`.
 2. **Mounted unit**: dots become **triangles** (3:5), mount must be ≥1 size
    larger than the rider; tight/loose layouts + Scattered circles.
+   A **flying** unit (`flySpeed > 0`) draws each dot as a pointed spindle with a
+   feathered wing on each side; in Scattered formation the dots keep the unit's
+   facing (no per-dot heading) so the wings stay aligned with the unit.
 3. **Hero**: portrait (custom → race icon), HP bar (`currentUnitHp/max` on the
    left 75%) + HP numbers, name at the bottom. No dots/hearts/formation.
 
@@ -113,10 +116,13 @@ Name runs flush along the bottom in white with a dark shadow.
   stays interactable.
 - **Fallen piles** (decorative, drawn under tokens): per-hex dots derived from
   the command log (`battle/corpseTracker.buildFallen`). Each dot matches the dead
-  unit - team colour, **flyable = star**, mounted = triangle / foot = circle
-  (flyable wins for flying mounts), radius from `sizeCategory`x`visualScale`.
-  Scatter is deterministic and stable as the pile grows (random direction,
-  radial density linear in distance out to `0.704` of `HEX_SIZE`, no cap).
+  unit - team colour, **flyable = winged spindle**, mounted = acute triangle /
+  foot = circle (flyable wins for flying mounts), radius from
+  `sizeCategory`x`visualScale` and the live marker proportions. Mounted/flyer
+  markers face a stable pseudo-random angle (`corpseDotAngle`, keyed by hex +
+  slot) so piles do not look aligned. Scatter is deterministic and stable as the
+  pile grows (radial density linear in distance out to `0.704` of `HEX_SIZE`, no
+  cap).
 - Routed is drawn from `currentFormation === 'Routed'` (white flag).
 
 ## Async image handling

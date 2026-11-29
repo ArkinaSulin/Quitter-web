@@ -4,12 +4,13 @@ import { supabase } from '@/packages/infra/supabase';
 import { useAuth } from '@/hooks/useAuth';
 import { Scenario } from '@/types/gameProtocol';
 
-// DM liveness: the GM writes dm_heartbeat_at every DM_HEARTBEAT_INTERVAL_MS.
-// A beat older than DM_HEARTBEAT_STALE_MS means the GM's heartbeat has stopped —
-// lock immediately (do not wait for a reconnect grace). Reader polls run faster
-// than the stale threshold so a stopped heartbeat is caught within ~2 polls.
+// DM liveness: the GM writes scenario_heartbeat_tracker.dm_heartbeat_at every
+// DM_HEARTBEAT_INTERVAL_MS. One missed beat is tolerated; only two consecutive
+// missed beats (2 x interval + a small delivery grace) stop the heartbeat.
+// Readers poll faster than that threshold so a dead heartbeat is caught within
+// a couple of polls.
 export const DM_HEARTBEAT_INTERVAL_MS = 5000;
-export const DM_HEARTBEAT_STALE_MS = 7000;
+export const DM_HEARTBEAT_STALE_MS = 12000;
 export const DM_HEARTBEAT_POLL_MS = 2000;
 
 function mapScenario(row: any): Scenario {
@@ -19,7 +20,6 @@ function mapScenario(row: any): Scenario {
     creatorId: row.creator_id,
     creatorName: row.creator_name || 'Unknown',
     passwordHash: row.password_hash,
-    mapData: row.map_data,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     screenshotUrl: row.screenshot_url || null,
@@ -30,7 +30,6 @@ function mapScenario(row: any): Scenario {
     deleteRequestedByName: row.delete_requested_by_name || null,
     deleteRequestedAt: row.delete_requested_at || null,
     deletionLocked: !!row.deletion_locked,
-    dmHeartbeatAt: row.dm_heartbeat_at || null,
     zocPursuitEnabled: row.zoc_pursuit_enabled ?? true,
     aiAssistPlayers: !!row.ai_assist_players,
     shipMode: row.ship_mode === 'wildspace' ? 'wildspace' : 'atmosphere',
@@ -45,7 +44,7 @@ export function useScenarios() {
   const [error, setError] = useState<string | null>(null);
   const { user: currentUser } = useAuth();
   const [dmOnlineByScenario, setDmOnlineByScenario] = useState<Record<string, boolean>>({});
-  // Scenario IDs the current user participates in (GM or player) — drives the
+  // Scenario IDs the current user participates in (GM or player) - drives the
   // lobby's "My Scenarios" filter.
   const [myScenarioIds, setMyScenarioIds] = useState<string[]>([]);
 
@@ -54,15 +53,21 @@ export function useScenarios() {
   // DM_HEARTBEAT_STALE_MS = online. Replaces the unreliable presence-channel
   // watchers.
   const refreshDmOnline = useCallback(async () => {
-    const { data } = await supabase
-      .from('scenarios')
-      .select('id, dm_heartbeat_at');
-    if (!data) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    const [{ data: scenarioRows }, { data: beatRows }] = await Promise.all([
+      supabase.from('scenarios').select('id'),
+      supabase.from('scenario_heartbeat_tracker').select('scenario_id, dm_heartbeat_at'),
+    ]);
+    if (!scenarioRows) return;
+    const beats = new Map(
+      (beatRows ?? []).map(row => [row.scenario_id, row.dm_heartbeat_at as string | null]),
+    );
     const now = Date.now();
     const next: Record<string, boolean> = {};
-    for (const row of data) {
-      const beat = row.dm_heartbeat_at ? new Date(row.dm_heartbeat_at).getTime() : null;
-      next[row.id] = beat !== null && now - beat <= DM_HEARTBEAT_STALE_MS;
+    for (const row of scenarioRows) {
+      const beatRaw = beats.get(row.id) ?? null;
+      const beat = beatRaw ? new Date(beatRaw).getTime() : null;
+      next[row.id] = beat === null || now - beat <= DM_HEARTBEAT_STALE_MS;
     }
     setDmOnlineByScenario(prev =>
       Object.keys(next).length !== Object.keys(prev).length || Object.keys(next).some(k => prev[k] !== next[k])
@@ -84,7 +89,14 @@ export function useScenarios() {
     try {
       const { data, error } = await supabase
         .from('scenarios')
-        .select('*')
+        .select([
+          'id', 'name', 'creator_id', 'creator_name', 'password_hash',
+          'created_at', 'updated_at', 'screenshot_url',
+          'current_turn_alliance', 'turn_number', 'room_open',
+          'delete_requested_by', 'delete_requested_by_name', 'delete_requested_at',
+          'deletion_locked', 'zoc_pursuit_enabled', 'ai_assist_players',
+          'ship_mode', 'ship_firing_arcs', 'ship_step',
+        ].join(','))
         .order('updated_at', { ascending: false });
       if (error) throw error;
       setScenarios((data || []).map(mapScenario));
@@ -151,7 +163,7 @@ export function useScenarios() {
       .from('scenario_screenshots')
       .remove([fileName]);
     if (storageError) {
-      // Log but don't throw – screenshot might not exist
+      // Log but don't throw - screenshot might not exist
       console.warn('[deleteScenario] Failed to delete screenshot:', storageError.message);
     }
 
@@ -242,20 +254,20 @@ export function useScenarios() {
   const checkDMOnline = useCallback(async (scenarioId: string): Promise<boolean> => {
     // Heartbeat is ground truth (presence leases were unreliable): the GM writes
     // dm_heartbeat_at every DM_HEARTBEAT_INTERVAL_MS; a beat fresher than
-    // DM_HEARTBEAT_STALE_MS means the DM is online. Null = no beat yet — treat as
+    // DM_HEARTBEAT_STALE_MS means the DM is online. Null = no beat yet - treat as
     // online (the GM writes on entering the map).
     const { data } = await supabase
-      .from('scenarios')
+      .from('scenario_heartbeat_tracker')
       .select('dm_heartbeat_at')
-      .eq('id', scenarioId)
-      .single();
+      .eq('scenario_id', scenarioId)
+      .maybeSingle();
     const beat = data?.dm_heartbeat_at ? new Date(data.dm_heartbeat_at).getTime() : null;
     return beat === null || Date.now() - beat <= DM_HEARTBEAT_STALE_MS;
   }, []);
 
   /**
    * Update screenshot for a scenario using deterministic filename.
-   * The file is saved as `scenario_{scenarioId}.png` – overwriting any previous screenshot.
+   * The file is saved as `scenario_{scenarioId}.png` - overwriting any previous screenshot.
    */
   const updateScreenshot = useCallback(async (scenarioId: string, file: File) => {
     if (!currentUser) throw new Error('Not logged in');
@@ -347,24 +359,27 @@ export function useScenarios() {
     return () => { cancelled = true; };
   }, [currentUser, scenarios]);
 
-  const fetchScenarioMapData = useCallback(async (scenarioId: string): Promise<any | null> => {
+  const fetchScenarioMapData = useCallback(async (scenarioId: string): Promise<{ mapData: any | null; version: number } | null> => {
     const { data, error } = await supabase
-      .from('scenarios')
-      .select('map_data')
-      .eq('id', scenarioId)
-      .single();
+      .from('scenario_runtime_map_data')
+      .select('map_data, version')
+      .eq('scenario_id', scenarioId)
+      .maybeSingle();
     if (error) {
       console.error('Error fetching map data:', error);
       return null;
     }
-    return data?.map_data || null;
+    if (!data) return null;
+    return { mapData: data.map_data || null, version: Number(data.version) || 0 };
   }, []);
 
   const updateScenarioMapData = useCallback(async (scenarioId: string, mapData: any): Promise<boolean> => {
     const { error } = await supabase
-      .from('scenarios')
-      .update({ map_data: mapData, updated_at: new Date().toISOString() })
-      .eq('id', scenarioId);
+      .from('scenario_runtime_map_data')
+      .upsert(
+        { scenario_id: scenarioId, map_data: mapData, updated_at: new Date().toISOString() },
+        { onConflict: 'scenario_id' },
+      );
     if (error) {
       console.error('Error updating map data:', error);
       return false;

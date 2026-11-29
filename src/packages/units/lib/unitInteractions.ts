@@ -5,9 +5,9 @@ import { Unit } from '@/types/gameProtocol';
  * Which units are hit-testable on the battlefield (hover tooltip, drag, context
  * menu, double-click editor).
  *
- * A downed hero (currentUnitHp <= 0) stays interactable — heroes "go down" rather
+ * A downed hero (currentUnitHp <= 0) stays interactable - heroes "go down" rather
  * than die outright, so their token can still be clicked/dragged (recovery). An
- * annihilated non-hero unit (currentUnitHp <= 0) is a corpse — decoration only.
+ * annihilated non-hero unit (currentUnitHp <= 0) is a corpse - decoration only.
  */
 export function isUnitInteractable(
   unit: Pick<Unit, 'isDeleted' | 'attachedToUnitId' | 'attachedToShipId' | 'currentUnitHp' | 'isHero'>,
@@ -17,7 +17,7 @@ export function isUnitInteractable(
 
 /**
  * A dead non-hero unit (HP <= 0): pure battlefield scenery. Its hex is fully
- * passable and it is invisible to every rule system — no occupied/threat/
+ * passable and it is invisible to every rule system - no occupied/threat/
  * morale/fog/reaction/target/hover effects. Drawn as a fallen-circle pile.
  */
 export function isDeadCorpse(
@@ -27,7 +27,7 @@ export function isDeadCorpse(
 }
 
 /**
- * A hero attached BEHIND a unit is protected — it cannot be attacked in any way
+ * A hero attached BEHIND a unit is protected - it cannot be attacked in any way
  * (the host unit must be engaged first). Front-attached heroes fight openly and
  * share damage; back-attached heroes are shielded.
  */

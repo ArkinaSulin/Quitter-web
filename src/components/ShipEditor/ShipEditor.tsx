@@ -144,7 +144,7 @@ function Stepper({ value, onChange, min = 0, max = 9, label }: {
         onClick={() => onChange(Math.max(min, value - 1))}
         className="w-6 h-6 bg-gray-700 hover:bg-gray-600 text-white rounded text-sm leading-none"
       >
-        −
+        -
       </button>
       <span className="w-5 text-center text-xs text-white">{value}</span>
       <button
@@ -159,7 +159,7 @@ function Stepper({ value, onChange, min = 0, max = 9, label }: {
   );
 }
 
-// MC = hexes to travel per 60° turn — LOWER is better (tight turn), so the scale
+// MC = hexes to travel per 60deg turn - LOWER is better (tight turn), so the scale
 // runs green (1-2) -> yellow (3-4) -> orange (5-7) -> red (8+).
 function mcColor(mc: number) {
   if (mc <= 2) return 'bg-green-700 text-white';
@@ -950,7 +950,7 @@ export default function ShipEditor({
   if (loading) {
     return (
       <div className={`flex w-full ${dryDockMode ? 'h-full' : 'h-screen'} bg-[#0d0d1a] text-white items-center justify-center`}>
-        {dryDockMode ? 'Loading dry dock…' : "Loading Archfar's Shipyard..."}
+        {dryDockMode ? 'Loading dry dock...' : "Loading Archfar's Shipyard..."}
       </div>
     );
   }
@@ -965,10 +965,10 @@ export default function ShipEditor({
     (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
   );
   const isNew = !!formData && !templates.some(t => t.id === formData.id);
-  const mcLabel = (v: number) => (Number.isFinite(v) ? `${v}` : '—');
+  const mcLabel = (v: number) => (Number.isFinite(v) ? `${v}` : '-');
   const armorName = (id: string) => {
     const armor = armors.find(a => a.id === id);
-    return armor ? humanize(armor.name) : '—';
+    return armor ? humanize(armor.name) : '-';
   };
   const weaponCapacityComponent = formData
     ? componentByName(components, COMPONENT_NAMES.weaponCapacity)
@@ -1011,7 +1011,7 @@ export default function ShipEditor({
                     onClick={() => setError(null)}
                     aria-label="Dismiss error"
                   >
-                    ✕
+                    X
                   </button>
                 </div>
               </div>
@@ -1026,12 +1026,12 @@ export default function ShipEditor({
             )}
             {massOverload && (
               <div className="rounded border border-red-500 bg-red-900/90 px-3 py-1.5 text-[11px] text-red-100">
-                Over the designated mass by {Math.abs(stats?.remainingMass ?? 0)}t — remove fittings or raise total mass.
+                Over the designated mass by {Math.abs(stats?.remainingMass ?? 0)}t - remove fittings or raise total mass.
               </div>
             )}
             {formData && stats && formData.crews.length < stats.minCrew && (
               <div className="rounded border border-amber-500 bg-amber-900/90 px-3 py-1.5 text-[11px] text-amber-100">
-                Below minimum crew ({stats.minCrew}) — the ship cannot operate all stations.
+                Below minimum crew ({stats.minCrew}) - the ship cannot operate all stations.
               </div>
             )}
           </div>
@@ -1039,7 +1039,7 @@ export default function ShipEditor({
         <div className="flex shrink-0 items-center gap-3">
           {capabilityReadOnly && (
             <span className="px-3 py-1 rounded bg-gray-700 border border-gray-600 text-xs text-gray-300">
-              {dryDockMode ? 'Read-only — take the editor in the invoice panel' : 'Read-only view — building requires an admin'}
+              {dryDockMode ? 'Read-only - take the editor in the invoice panel' : 'Read-only view - building requires an admin'}
             </span>
           )}
           {!dryDockMode && (
@@ -1054,13 +1054,13 @@ export default function ShipEditor({
       </div>
 
       <div className="flex flex-1 overflow-hidden">
-        {/* Left — template picker (library) or invoice (dry dock) */}
+        {/* Left - template picker (library) or invoice (dry dock) */}
         <div className="w-1/4 max-w-[300px] flex-shrink-0 border-r border-gray-700 flex flex-col bg-[#0d0d1a]">
           {dryDockMode ? (
             <div className="flex-1 min-h-0 overflow-hidden p-3">
               {formData && build && stats && renderLeftPanel
                 ? renderLeftPanel({ template: formData, build, stats, isDirty })
-                : <div className="text-sm text-gray-500">Preparing dry dock…</div>}
+                : <div className="text-sm text-gray-500">Preparing dry dock...</div>}
             </div>
           ) : (
             <div className="flex-1 min-h-0 flex flex-col p-4">
@@ -1113,7 +1113,7 @@ export default function ShipEditor({
                           <div className="text-sm text-gray-300 truncate">{template.role}</div>
                         )}
                         <div className="text-xs text-gray-500">
-                          {template.totalMass}t · {armorName(template.armorId)}
+                          {template.totalMass}t - {armorName(template.armorId)}
                         </div>
                         <div className="mt-0.5">
                           <OwnerChip ownership={ownership} ownerId={template.ownerId} />
@@ -1131,7 +1131,7 @@ export default function ShipEditor({
           )}
         </div>
 
-                {/* Middle — builder */}
+                {/* Middle - builder */}
         <div className="flex-1 min-w-0 flex flex-col bg-[#0d0d1a]">
           {formData ? (
             <>
@@ -1196,7 +1196,7 @@ export default function ShipEditor({
                       <div className="grid grid-cols-4 gap-2">
                         <StatCell label="Ship Mass">{stats.totalMass}t</StatCell>
                         <StatCell label="Armor">
-                          {armorName(formData.armorId)} · AC {stats.ac}
+                          {armorName(formData.armorId)} - AC {stats.ac}
                         </StatCell>
                         <StatCell label="HP">{stats.shipHp}</StatCell>
                         <StatCell label="Damage threshold">{stats.damageThreshold}</StatCell>
@@ -1207,7 +1207,7 @@ export default function ShipEditor({
                         </StatCell>
                         <StatCell label="Crew (min / full)">{stats.minCrew} / {stats.fullCrew}</StatCell>
                         <StatCell label="Food & water">
-                          {foodWaterDays == null ? '—' : `${foodWaterDays} days`}
+                          {foodWaterDays == null ? '-' : `${foodWaterDays} days`}
                         </StatCell>
                         <StatCell label="Ship cost">{stats.buildCost.toLocaleString()}gp</StatCell>
                       </div>
@@ -1257,15 +1257,15 @@ export default function ShipEditor({
 
                       {showFormula && (
                         <div className="text-[9px] font-mono text-gray-500 mt-2 leading-relaxed overflow-x-auto">
-                          <div>Hull mass = totalMass × (10% + totalMass / 500) = {stats.totalMass} × (0.10 + {stats.totalMass}/500) = {stats.hullMassExact.toFixed(2)}t → {stats.hullMass}t</div>
-                          <div>Armor mass = totalMass × armor% = {stats.totalMass} × {(selectedArmor?.massPct ?? 0) * 100}% = {stats.armorMassExact.toFixed(2)}t → {stats.armorMass}t</div>
+                          <div>Hull mass = totalMass x (10% + totalMass / 500) = {stats.totalMass} x (0.10 + {stats.totalMass}/500) = {stats.hullMassExact.toFixed(2)}t {'->'} {stats.hullMass}t</div>
+                          <div>Armor mass = totalMass x armor% = {stats.totalMass} x {(selectedArmor?.massPct ?? 0) * 100}% = {stats.armorMassExact.toFixed(2)}t {'->'} {stats.armorMass}t</div>
                           <div>Weapon capacity counts toward ship mass; placed weapons must fit inside it.</div>
-                          <div>Performance mass = totalMass − maxCargo + simulatedCargo = {stats.totalMass} − {cargoCapacity} + {simulatedCargoClamped} = {stats.performanceMass}t</div>
-                          <div>Acceleration = (sails + rudders) / performanceMass × 15 = ({formData.sails} + {formData.rudders}) / {stats.performanceMass} × 15 = {stats.accel}</div>
-                          <div>MC: x = rudders × 10 / performanceMass = {formData.rudders} × 10 / {stats.performanceMass} = {((formData.rudders * 10) / Math.max(1, stats.performanceMass)).toFixed(3)} → {mcLabel(stats.mcRaw)}</div>
-                          <div>effectiveMC = MC − 1 (speed 0–2) · MC (3–7) · MC + 1 (8–12), floored at 0</div>
-                          <div>HP = (totalMass × 3 + 40) × armor HP multiplier = ({stats.totalMass} × 3 + 40) × {selectedArmor?.hpMult ?? 1} = {stats.shipHp}</div>
-                          <div>Weekly operation = 0.4% × ship cost + roster weekly cost = {stats.buildCost.toLocaleString()} × 0.004 + {stats.crewWeeklyCost.toLocaleString()} = {stats.weeklyOperationCost.toLocaleString()}gp</div>
+                          <div>Performance mass = totalMass - maxCargo + simulatedCargo = {stats.totalMass} - {cargoCapacity} + {simulatedCargoClamped} = {stats.performanceMass}t</div>
+                          <div>Acceleration = (sails + rudders) / performanceMass x 15 = ({formData.sails} + {formData.rudders}) / {stats.performanceMass} x 15 = {stats.accel}</div>
+                          <div>MC: x = rudders x 10 / performanceMass = {formData.rudders} x 10 / {stats.performanceMass} = {((formData.rudders * 10) / Math.max(1, stats.performanceMass)).toFixed(3)} {'->'} {mcLabel(stats.mcRaw)}</div>
+                          <div>effectiveMC = MC - 1 (speed 0-2) - MC (3-7) - MC + 1 (8-12), floored at 0</div>
+                          <div>HP = (totalMass x 3 + 40) x armor HP multiplier = ({stats.totalMass} x 3 + 40) x {selectedArmor?.hpMult ?? 1} = {stats.shipHp}</div>
+                          <div>Weekly operation = 0.4% x ship cost + roster weekly cost = {stats.buildCost.toLocaleString()} x 0.004 + {stats.crewWeeklyCost.toLocaleString()} = {stats.weeklyOperationCost.toLocaleString()}gp</div>
                           <div>Atmospheric speed and damage threshold are authored values.</div>
                         </div>
                       )}
@@ -1300,7 +1300,7 @@ export default function ShipEditor({
                       <tbody>
                         <tr className="border-b border-gray-700/50">
                           <td className="py-1 pr-2">Hull</td>
-                          <td className="text-center px-2 text-gray-500">—</td>
+                          <td className="text-center px-2 text-gray-500">-</td>
                           <td className="text-right px-2">{stats?.massBreakdown.hull ?? 0}</td>
                           <td className="text-right px-2">0</td>
                           <td className="pl-2 text-gray-500">Ship frame and structure</td>
@@ -1309,11 +1309,11 @@ export default function ShipEditor({
 
                         <tr className="border-b border-gray-700/50">
                           <td className="py-1 pr-2">Deck</td>
-                          <td className="text-center px-2 text-gray-500">—</td>
+                          <td className="text-center px-2 text-gray-500">-</td>
                           <td className="text-right px-2">{stats?.massBreakdown.deck ?? 0}</td>
                           <td className="text-right px-2">0</td>
-                          <td className="pl-2 text-gray-500">20% of hull (min 1) · hittable</td>
-                          <td className="text-right pl-2 text-gray-500">—</td>
+                          <td className="pl-2 text-gray-500">20% of hull (min 1) - hittable</td>
+                          <td className="text-right pl-2 text-gray-500">-</td>
                         </tr>
 
                         <tr className="border-b border-gray-700/50">
@@ -1325,7 +1325,7 @@ export default function ShipEditor({
                           </td>
                           <td className="text-right px-2">{stats?.massBreakdown.helm ?? 0}</td>
                           <td className="text-right px-2">{Math.ceil(formData.helm * 1)}</td>
-                          <td className="pl-2 text-gray-500">1t each · 1 crew · first helm included in hull price</td>
+                          <td className="pl-2 text-gray-500">1t each - 1 crew - first helm included in hull price</td>
                           <td className="text-right pl-2 text-yellow-400">{helmCost.toLocaleString()}gp</td>
                         </tr>
 
@@ -1338,7 +1338,7 @@ export default function ShipEditor({
                           </td>
                           <td className="text-right px-2">{stats?.massBreakdown.commandBridge ?? 0}</td>
                           <td className="text-right px-2">{Math.ceil(formData.commandBridge * 5)}</td>
-                          <td className="pl-2 text-gray-500">3t each · 5 crew · +5 command</td>
+                          <td className="pl-2 text-gray-500">3t each - 5 crew - +5 command</td>
                           <td className="text-right pl-2 text-yellow-400">{bridgeCost.toLocaleString()}gp</td>
                         </tr>
 
@@ -1351,7 +1351,7 @@ export default function ShipEditor({
                           </td>
                           <td className="text-right px-2">{stats?.massBreakdown.sails ?? 0}</td>
                           <td className="text-right px-2">0</td>
-                          <td className="pl-2 text-gray-500">1t each · no crew</td>
+                          <td className="pl-2 text-gray-500">1t each - no crew</td>
                           <td className="text-right pl-2 text-yellow-400">{sailCost.toLocaleString()}gp</td>
                         </tr>
 
@@ -1364,7 +1364,7 @@ export default function ShipEditor({
                           </td>
                           <td className="text-right px-2">{stats?.massBreakdown.rudders ?? 0}</td>
                           <td className="text-right px-2">{Math.ceil(formData.rudders * 0.5)}</td>
-                          <td className="pl-2 text-gray-500">1.5t each (rounded) · ½ crew</td>
+                          <td className="pl-2 text-gray-500">1.5t each (rounded) - 1/2 crew</td>
                           <td className="text-right pl-2 text-yellow-400">{rudderCost.toLocaleString()}gp</td>
                         </tr>
 
@@ -1389,9 +1389,9 @@ export default function ShipEditor({
                             </div>
                           </td>
                           <td className="text-right px-2">{stats?.weaponCapacity ?? 0}</td>
-                          <td className="text-right px-2 text-gray-500">—</td>
+                          <td className="text-right px-2 text-gray-500">-</td>
                           <td className={`pl-2 ${weaponOverCapacity ? 'text-red-400' : 'text-gray-500'}`}>
-                            Placed {stats?.weaponPlacedTons ?? 0}t / {stats?.weaponCapacity ?? 0}t · handling crew excluded from min crew
+                            Placed {stats?.weaponPlacedTons ?? 0}t / {stats?.weaponCapacity ?? 0}t - handling crew excluded from min crew
                           </td>
                           <td className="text-right pl-2 text-yellow-400">{capacityCost.toLocaleString()}gp</td>
                         </tr>
@@ -1420,9 +1420,9 @@ export default function ShipEditor({
                                   {formData.weapons.map((w, idx) => {
                                     const wpn = weaponById(weaponsCatalog, w.weaponId);
                                     const directions = Array.from({ length: w.count }, (_, i) =>
-                                      build ? deckDirection(build.deckLayout!, `weapon:${w.id}:${i}`) : '—',
-                                    ).filter(d => d !== '—');
-                                    const direction = Array.from(new Set(directions)).join(' / ') || '—';
+                                      build ? deckDirection(build.deckLayout!, `weapon:${w.id}:${i}`) : '-',
+                                    ).filter(d => d !== '-');
+                                    const direction = Array.from(new Set(directions)).join(' / ') || '-';
                                     return (
                                       <div
                                         key={w.id}
@@ -1435,7 +1435,7 @@ export default function ShipEditor({
                                         >
                                           {weaponOptions.map(weap => (
                                             <option key={weap.id} value={weap.id}>
-                                              {weap.name} — {resolveShipWeaponDamage(weap)} ({weap.mass}t, crew {weap.crew}, reload {weap.reloadSteps} step{weap.reloadSteps === 1 ? '' : 's'})
+                                              {weap.name} - {resolveShipWeaponDamage(weap)} ({weap.mass}t, crew {weap.crew}, reload {weap.reloadSteps} step{weap.reloadSteps === 1 ? '' : 's'})
                                             </option>
                                           ))}
                                         </select>
@@ -1464,7 +1464,7 @@ export default function ShipEditor({
                                             title="Move weapon up"
                                             className="px-1 text-[7px] leading-none bg-gray-700 hover:bg-gray-600 text-gray-200 rounded disabled:opacity-30 disabled:cursor-not-allowed"
                                           >
-                                            ▲
+                                            ^
                                           </button>
                                           <button
                                             type="button"
@@ -1473,7 +1473,7 @@ export default function ShipEditor({
                                             title="Move weapon down"
                                             className="px-1 text-[7px] leading-none bg-gray-700 hover:bg-gray-600 text-gray-200 rounded disabled:opacity-30 disabled:cursor-not-allowed"
                                           >
-                                            ▼
+                                            v
                                           </button>
                                         </div>
                                         <button
@@ -1481,7 +1481,7 @@ export default function ShipEditor({
                                           onClick={() => removeWeaponRow(idx)}
                                           className="text-[10px] bg-red-700 hover:bg-red-600 px-1.5 py-0.5 rounded text-white flex-none"
                                         >
-                                          ×
+                                          x
                                         </button>
                                       </div>
                                     );
@@ -1520,7 +1520,7 @@ export default function ShipEditor({
                           <td className="text-right px-2">{stats?.massBreakdown.armor ?? 0}</td>
                           <td className="text-right px-2">0</td>
                           <td className="pl-2 text-gray-500">
-                            {Math.round((selectedArmor?.massPct ?? 0) * 100)}% mass · AC {selectedArmor?.ac ?? '—'} · HP ×{selectedArmor?.hpMult ?? 1}
+                            {Math.round((selectedArmor?.massPct ?? 0) * 100)}% mass - AC {selectedArmor?.ac ?? '-'} - HP x{selectedArmor?.hpMult ?? 1}
                           </td>
                           <td className="text-right pl-2 text-yellow-400">0gp</td>
                         </tr>
@@ -1543,7 +1543,7 @@ export default function ShipEditor({
                           </td>
                           <td className="text-right px-2">{stats?.massBreakdown.reinforcement ?? 0}</td>
                           <td className="text-right px-2">0</td>
-                          <td className="pl-2 text-gray-500">1t each · +10 temp HP (target later)</td>
+                          <td className="pl-2 text-gray-500">1t each - +10 temp HP (target later)</td>
                           <td className="text-right pl-2 text-yellow-400">{reinforcementCost.toLocaleString()}gp</td>
                         </tr>
 
@@ -1588,7 +1588,7 @@ export default function ShipEditor({
                                     onClick={() => setOptionalComponentCount(component.id, 0)}
                                     className="text-[10px] bg-red-700 hover:bg-red-600 px-1.5 py-0.5 rounded text-white flex-none"
                                   >
-                                    ×
+                                    x
                                   </button>
                                 </div>
                               </td>
@@ -1599,7 +1599,7 @@ export default function ShipEditor({
 
                         <tr className="border-t border-gray-600 text-gray-300">
                           <td className="py-1.5 pr-2 font-semibold">Total</td>
-                          <td className="text-center px-2 text-gray-500">—</td>
+                          <td className="text-center px-2 text-gray-500">-</td>
                           <td className="text-right px-2 font-semibold">{stats?.usedMass ?? 0} / {stats?.totalMass ?? 0}t</td>
                           <td className="text-right px-2 font-semibold">{stats?.minCrew ?? 0}</td>
                           <td className="pl-2 text-gray-500">Remaining {stats?.remainingMass ?? 0}t</td>
@@ -1670,7 +1670,7 @@ export default function ShipEditor({
           )}
         </div>
 
-        {/* Right — ship image, layout, weapons, roster */}
+        {/* Right - ship image, layout, weapons, roster */}
         <div className="flex-[0_0_34%] min-w-[320px] max-w-[44%] p-4 border-l border-gray-700 bg-[#0d0d1a] overflow-hidden">
           {formData && build && stats ? (
             <div className="flex h-full min-h-0 flex-col gap-4">
@@ -1732,7 +1732,7 @@ export default function ShipEditor({
               <div className="max-h-[38%] shrink-0 overflow-y-auto rounded border border-gray-700 bg-gray-800 p-2.5">
                 <div className="mb-2 flex items-center justify-between">
                   <label className="block text-[10px] text-gray-400">
-                    Ship roster ({formData.crews.length}) · Min {stats.minCrew} / Full {stats.fullCrew} · Food &amp; water {foodWaterDays == null ? '—' : `${foodWaterDays} days`}
+                    Ship roster ({formData.crews.length}) - Min {stats.minCrew} / Full {stats.fullCrew} - Food &amp; water {foodWaterDays == null ? '-' : `${foodWaterDays} days`}
                   </label>
                 </div>
 
@@ -1854,7 +1854,7 @@ export default function ShipEditor({
                     <div className="text-[12px] text-gray-200">
                       {component.name}{' '}
                       <span className="text-gray-500">
-                        ({component.mass}t · {component.crew} crew · {component.cost ? `${component.cost}gp` : '0gp'} · {component.hittable ? 'hittable' : 'safe'})
+                        ({component.mass}t - {component.crew} crew - {component.cost ? `${component.cost}gp` : '0gp'} - {component.hittable ? 'hittable' : 'safe'})
                       </span>
                     </div>
                   </div>
@@ -1951,7 +1951,7 @@ export default function ShipEditor({
                 <>
                   <div className="my-1 border-t border-gray-700" />
                   <div className="px-2 py-1 text-[10px] text-gray-400">
-                    Firing arcs — click to toggle
+                    Firing arcs - click to toggle
                   </div>
                   <WeaponArcCompass
                     active={arcs}
@@ -1997,7 +1997,7 @@ export default function ShipEditor({
                 <Cell label="Number of crew" widthClass="w-24">
                   <NumInput value={crewDraft.count} min={1} onChange={(v) => setCrewDraft(d => ({ ...d, count: Math.max(1, Math.floor(v) || 1) }))} />
                 </Cell>
-                <Cell label="Name (optional — blank = unnamed)" widthClass="flex-1">
+                <Cell label="Name (optional - blank = unnamed)" widthClass="flex-1">
                   <input
                     type="text"
                     value={crewDraft.name}

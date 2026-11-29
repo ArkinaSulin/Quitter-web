@@ -1,7 +1,7 @@
 // src/components/ScenarioMap/MapPickerList.tsx
 'use client';
 // Map-tab entity picker: lists reusable maps and snapshots the chosen one into
-// the scenario (image + placement + terrain costs). Assigning is optional — a
+// the scenario (image + placement + terrain costs). Assigning is optional - a
 // scenario with no map keeps its plain board.
 
 import { useCallback, useEffect, useState } from 'react';
@@ -49,7 +49,7 @@ export function MapPickerList({ currentMapId, onAssignMap, onClearMap }: MapPick
                 <span className="truncate" title={m.description}>{m.name}</span>
               </div>
               {active ? (
-                <button onClick={onClearMap} className="shrink-0 text-gray-400 hover:text-red-300">Active · clear</button>
+                <button onClick={onClearMap} className="shrink-0 text-gray-400 hover:text-red-300">Active - clear</button>
               ) : (
                 <button onClick={() => onAssignMap(m)} className="shrink-0 text-yellow-300 hover:text-yellow-200">Assign</button>
               )}

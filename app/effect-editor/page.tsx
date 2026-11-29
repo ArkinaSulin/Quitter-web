@@ -1,6 +1,6 @@
 'use client';
 
-// Effects Library — author reusable effect templates (DM/admin edit; everyone
+// Effects Library - author reusable effect templates (DM/admin edit; everyone
 // may view the catalog and apply effects in scenarios).
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -24,7 +24,7 @@ export default function EffectEditorPage() {
   }, [ready, canAccess, router]);
 
   if (!ready) {
-    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading…</div>;
+    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading...</div>;
   }
   if (!canAccess) return null;
 

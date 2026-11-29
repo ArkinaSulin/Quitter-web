@@ -81,7 +81,7 @@ export function buildFreePlacementOptions(args: FreePlacementArgs): FreePlacemen
         kind: 'attach',
         id: `attach:${occupant.id}`,
         label: `Attach to ${occupant.name}`,
-        detail: occupant.elevation > 0 ? `Back · ${feet(occupant.elevation)}` : 'Back',
+        detail: occupant.elevation > 0 ? `Back - ${feet(occupant.elevation)}` : 'Back',
         hostId: occupant.id,
         position: 'back',
         elevation: occupant.elevation,
@@ -91,7 +91,7 @@ export function buildFreePlacementOptions(args: FreePlacementArgs): FreePlacemen
           kind: 'ride',
           id: `ride:${occupant.id}`,
           label: `Ride ${occupant.name}`,
-          detail: occupant.elevation > 0 ? `Rider · ${feet(occupant.elevation)}` : 'Rider',
+          detail: occupant.elevation > 0 ? `Rider - ${feet(occupant.elevation)}` : 'Rider',
           hostId: occupant.id,
           position: 'rider',
           elevation: occupant.elevation,
@@ -115,7 +115,7 @@ export function buildFreePlacementOptions(args: FreePlacementArgs): FreePlacemen
       kind: 'structure-door',
       id: 'structure-door',
       label: 'Door level',
-      detail: '0 ft · inside',
+      detail: '0 ft - inside',
       elevation: 0,
     });
   }
@@ -134,7 +134,7 @@ export function buildFreePlacementOptions(args: FreePlacementArgs): FreePlacemen
     options.push({
       kind: 'air',
       id: 'air',
-      label: 'Air altitude…',
+      label: 'Air altitude...',
       detail: 'Choose a flying height',
     });
   }

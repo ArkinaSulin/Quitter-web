@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { climbStepsFromFeet, structureSurfaceAt, structureClimbCostBetween, structureClimbPerStep10, flightBlockedHexes, climbPlan, CLIMB_MP_PER_STEP } from '@/packages/movement';
+import { climbStepsFromFeet, structureSurfaceAt, structureClimbCostBetween, structureClimbPerStep10, crossedEdgeClimbPerStep10, flightBlockedHexes, climbPlan, CLIMB_MP_PER_STEP } from '@/packages/movement';
 import { blankStructureTemplate } from '@/packages/movement';
 import { directionBetween, edgeRef } from '@/packages/movement';
 import { StructureTemplate, StructureInstance } from '@/types/structure';
@@ -8,7 +8,7 @@ const tmpl = (over: Partial<StructureTemplate>): StructureTemplate => ({ ...blan
 const inst = (templateId: string, over: Partial<StructureInstance> = {}): StructureInstance => ({ templateId, ...over });
 
 describe('structure elevation (2b)', () => {
-  it('climbStepsFromFeet: height → 10-ft steps (rounded)', () => {
+  it('climbStepsFromFeet: height -> 10-ft steps (rounded)', () => {
     expect(climbStepsFromFeet(10)).toBe(1);
     expect(climbStepsFromFeet(20)).toBe(2);
     expect(climbStepsFromFeet(0)).toBe(0);
@@ -25,6 +25,19 @@ describe('structure elevation (2b)', () => {
     expect(climbPlan(20, 4, 1, false)).toMatchObject({ steps: 1, complete: true });
   });
 
+  it('crossedEdgeClimbPerStep10: a closed edge overrides hex structures in both directions', () => {
+    const templates = { ladder: tmpl({ anchor: 'edge', elevation: 10, mpClimbUp: 1, mpClimbDown: 2 }) };
+    const key = edgeRef(0, 0, directionBetween({ q: 0, r: 0 }, { q: 1, r: 0 })).key;
+    const structures = { [key]: inst('ladder', { outside: 'a' }) };
+    // Outside -> inside uses mp_climb_up; the reverse descent uses mp_climb_down.
+    expect(crossedEdgeClimbPerStep10({ q: 0, r: 0 }, { q: 1, r: 0 }, structures, templates)).toBe(1);
+    expect(crossedEdgeClimbPerStep10({ q: 1, r: 0 }, { q: 0, r: 0 }, structures, templates)).toBe(2);
+    // Open/broken door never gates/costs; no edge -> null.
+    const open = { [key]: inst('ladder', { outside: 'a', open: true }) };
+    expect(crossedEdgeClimbPerStep10({ q: 0, r: 0 }, { q: 1, r: 0 }, open, templates)).toBeNull();
+    expect(crossedEdgeClimbPerStep10({ q: 0, r: 0 }, { q: 1, r: 0 }, {}, templates)).toBeNull();
+  });
+
   it('structureSurfaceAt: a hex structure defines its surface, else 0', () => {
     const templates = { tower: tmpl({ anchor: 'hex', elevation: 20 }) };
     const structures = { '2,0': inst('tower') };
@@ -32,12 +45,12 @@ describe('structure elevation (2b)', () => {
     expect(structureSurfaceAt({ q: 5, r: 0 }, structures, templates)).toBe(0);
   });
 
-  it('climbing onto a higher hex structure costs steps × its per-10-ft mp_*', () => {
+  it('climbing onto a higher hex structure costs steps x its per-10-ft mp_*', () => {
     const templates = { tower: tmpl({ anchor: 'hex', elevation: 10 }) };
     const structures = { '1,0': inst('tower') };
     // Height 10 = 1 step; mp_climb_up null = default 4.
     expect(structureClimbCostBetween({ q: 0, r: 0 }, { q: 1, r: 0 }, structures, templates)).toBe(4);
-    // An authored per-10-ft (mp_climb_up 2) → 1 step × 2.
+    // An authored per-10-ft (mp_climb_up 2) -> 1 step x 2.
     const t2 = { tower: tmpl({ anchor: 'hex', elevation: 10, mpClimbUp: 2 }) };
     expect(structureClimbCostBetween({ q: 0, r: 0 }, { q: 1, r: 0 }, structures, t2)).toBe(2);
     // A 20-ft hex tower = 2 steps.
@@ -73,7 +86,7 @@ describe('structure elevation (2b)', () => {
     const dir = directionBetween({ q: 0, r: 0 }, { q: 1, r: 0 });
     const key = edgeRef(0, 0, dir).key;
     const structures = { [key]: inst('wall', { outside: 'a' }), '1,0': inst('tower') };
-    // The wall's 1 step × 2 MP wins over the tower's 2 steps × 4 = 8 — not max'd.
+    // The wall's 1 step x 2 MP wins over the tower's 2 steps x 4 = 8 - not max'd.
     expect(structureClimbCostBetween({ q: 0, r: 0 }, { q: 1, r: 0 }, structures, templates)).toBe(2);
   });
 
@@ -99,7 +112,7 @@ describe('structure elevation (2b)', () => {
     const dir = directionBetween({ q: 0, r: 0 }, { q: 1, r: 0 });
     const key = edgeRef(0, 0, dir).key;
     const structures = { [key]: inst('wall') };
-    // 20 ft = 2 steps × the default 4 MP/step.
+    // 20 ft = 2 steps x the default 4 MP/step.
     expect(structureClimbCostBetween({ q: 0, r: 0 }, { q: 1, r: 0 }, structures, templates)).toBe(8);
   });
 
@@ -107,10 +120,10 @@ describe('structure elevation (2b)', () => {
     const templates = { wall: tmpl({ anchor: 'edge', elevation: 10, doorHp: null, maxHp: 30, mpClimbUp: 2, mpClimbDown: 5 }) };
     const dir = directionBetween({ q: 0, r: 0 }, { q: 1, r: 0 });
     const key = edgeRef(0, 0, dir).key;
-    // outside = canonical face A = (0,0): (0,0)->(1,0) is outside->inside → `_in` = 2.
+    // outside = canonical face A = (0,0): (0,0)->(1,0) is outside->inside -> `_in` = 2.
     const outAB = { [key]: inst('wall', { outside: 'a' }) };
     expect(structureClimbCostBetween({ q: 0, r: 0 }, { q: 1, r: 0 }, outAB, templates)).toBe(2);
-    // outside = face B = (1,0): the same crossing is inside->outside → `_out` = 5.
+    // outside = face B = (1,0): the same crossing is inside->outside -> `_out` = 5.
     const outBA = { [key]: inst('wall', { outside: 'b' }) };
     expect(structureClimbCostBetween({ q: 0, r: 0 }, { q: 1, r: 0 }, outBA, templates)).toBe(5);
   });

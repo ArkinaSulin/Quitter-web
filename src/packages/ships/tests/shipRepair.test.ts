@@ -30,7 +30,7 @@ const COMPONENTS: ShipComponent[] = [
 
 const WEAPONS: ShipWeapon[] = [
   { id: 'ballista', name: 'Ballista', mass: 1, damage: '1d10', minRange: 0, range: 5, maxRange: 10, reloadSteps: 1,
-    maxTargets: 1, magicDimension: 0, shape: 'circle', savingThrow: 'Dex', saveDC: 10, onSaveHalfOrNeg: true, dt: 15, crew: 1, cost: 100, ammoCost: null, ac: 10 },
+    maxTargets: 1, numberOfAttacks: 1, grapple: false, ramType: 'none' as const, magicDimension: 0, shape: 'circle', savingThrow: 'Dex', saveDC: 10, onSaveHalfOrNeg: true, dt: 15, crew: 1, cost: 100, ammoCost: null, ac: 10 },
 ];
 
 const TEMPLATE: ShipTemplate = {

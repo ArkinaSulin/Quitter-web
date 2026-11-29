@@ -79,9 +79,20 @@ export interface CommandLogRow {
   description: string;
   sub_steps: SubStep[] | string;
   chained: boolean;
+  /** Compact corpse death deltas (notice rows only; header rows may omit it). */
+  fallen?: Array<{
+    q: number;
+    r: number;
+    count: number;
+    team: string;
+    flyable: boolean;
+    mounted: boolean;
+    sizeCategory: number;
+    visualScale: number;
+  }> | null;
   created_at: string;
   deleted_at: string | null;
-  /** Monotonic scenario_command_log.seq — the authoritative ordering stamp for the units writes. */
+  /** Monotonic scenario_command_log.seq - the authoritative ordering stamp for the units writes. */
   seq: number;
 }
 

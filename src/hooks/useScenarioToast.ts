@@ -24,7 +24,7 @@ export function useScenarioToast(scenarioId: string) {
     try {
       sessionStorage.setItem(storageKey(scenarioId), text);
     } catch {
-      // sessionStorage unavailable (private mode / SSR) — display only.
+      // sessionStorage unavailable (private mode / SSR) - display only.
     }
   }, [scenarioId]);
 

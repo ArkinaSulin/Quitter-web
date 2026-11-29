@@ -56,10 +56,25 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
   );
 }
 
+function Section({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-2 border-t border-gray-700 pt-2">
+      <span className="text-[11px] uppercase tracking-widest text-gray-500">{label}</span>
+      <span className="h-px flex-1 bg-gray-700" />
+    </div>
+  );
+}
+
 const KIND_LABEL: Record<ShipComponentTemplate['kind'], string> = {
   component: 'Component',
   weapon: 'Weapon',
 };
+
+const RAM_OPTIONS: { value: ShipComponentTemplate['ramType']; label: string }[] = [
+  { value: 'none', label: 'No ram' },
+  { value: 'piercing', label: 'Ram - Piercing' },
+  { value: 'bludgeoning', label: 'Ram - Bludgeoning' },
+];
 
 export function ComponentFields({
   value,
@@ -86,27 +101,37 @@ export function ComponentFields({
             className={INPUT}
           />
         </Cell>
-        <Cell label="Type" widthClass="w-36">
+        <Cell label={isWeapon ? 'Weapon type' : 'Type'} widthClass="w-36">
           <div className="w-full bg-gray-800 text-gray-300 text-sm rounded px-3 py-1.5 border border-gray-600">
             {KIND_LABEL[value.kind]}
           </div>
         </Cell>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2">
-        <Cell label="Mass (ton)">
-          <NumInput value={value.mass} min={0} step={0.5} onChange={v => patch({ mass: v })} />
-        </Cell>
-        <Cell label="Crew">
-          <NumInput value={value.crew} min={0} step={0.5} onChange={v => patch({ crew: v })} />
-        </Cell>
-        <Cell label="Cost (gp)">
-          <NumInput value={value.cost} min={0} integer onChange={v => patch({ cost: v })} />
-        </Cell>
+        {isWeapon && (
+          <Cell label="Ram" widthClass="w-44">
+            <select
+              value={value.ramType}
+              onChange={e => patch({ ramType: e.target.value as ShipComponentTemplate['ramType'] })}
+              className={INPUT}
+            >
+              {RAM_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Cell>
+        )}
       </div>
 
       {!isWeapon && (
         <>
+          <div className="grid grid-cols-3 gap-2">
+            <Cell label="Mass (ton)">
+              <NumInput value={value.mass} min={0} step={0.5} onChange={v => patch({ mass: v })} />
+            </Cell>
+            <Cell label="Crew">
+              <NumInput value={value.crew} min={0} step={0.5} onChange={v => patch({ crew: v })} />
+            </Cell>
+            <Cell label="Cost (gp)">
+              <NumInput value={value.cost} min={0} integer onChange={v => patch({ cost: v })} />
+            </Cell>
+          </div>
           <Switch
             checked={value.hittable}
             onChange={v => patch({ hittable: v })}
@@ -132,8 +157,26 @@ export function ComponentFields({
 
       {isWeapon && (
         <>
-          <div className="grid grid-cols-[1fr_140px_120px] gap-2">
-            <Cell label="Damage (literal/fallback)">
+          <div className="grid grid-cols-4 gap-2">
+            <Cell label="Cost (gp)">
+              <NumInput value={value.cost} min={0} integer onChange={v => patch({ cost: v })} />
+            </Cell>
+            <Cell label="Mass (ton)">
+              <NumInput value={value.mass} min={0} step={0.5} onChange={v => patch({ mass: v })} />
+            </Cell>
+            <Cell label="Min crew">
+              <NumInput value={value.crew} min={0} step={0.5} onChange={v => patch({ crew: v })} />
+            </Cell>
+            <Cell label="Reload steps">
+              <NumInput value={value.reloadSteps} min={0} integer onChange={v => patch({ reloadSteps: v })} />
+            </Cell>
+          </div>
+
+          <div className="grid grid-cols-[80px_1fr_120px] gap-2 items-end">
+            <Cell label="# Attacks">
+              <NumInput value={value.numberOfAttacks} min={1} integer onChange={v => patch({ numberOfAttacks: Math.max(1, v) })} />
+            </Cell>
+            <Cell label="Damage die">
               <input
                 type="text"
                 value={value.damage}
@@ -142,16 +185,17 @@ export function ComponentFields({
                 placeholder="e.g. 2d10"
               />
             </Cell>
-            <Cell label="Reload steps (0 = every step)">
-              <NumInput value={value.reloadSteps} min={0} integer onChange={v => patch({ reloadSteps: v })} />
-            </Cell>
-            <Cell label="Max crew targets">
-              <NumInput value={value.maxTargets} min={1} integer onChange={v => patch({ maxTargets: v })} />
-            </Cell>
-            <Cell label="Melee threat">
-              <NumInput value={value.threat ?? 0} min={0} integer onChange={v => patch({ threat: Math.max(0, v) })} />
+            <Cell label="Grapple">
+              <div className="flex h-[38px] items-center">
+                <Switch
+                  checked={value.grapple}
+                  onChange={v => patch({ grapple: v })}
+                  label="Grapple"
+                />
+              </div>
             </Cell>
           </div>
+
           <div className="grid grid-cols-3 gap-2">
             <Cell label="Min range">
               <NumInput value={value.minRange} min={0} integer onChange={v => patch({ minRange: v })} />
@@ -163,8 +207,22 @@ export function ComponentFields({
               <NumInput value={value.maxRange} min={0} integer onChange={v => patch({ maxRange: v })} />
             </Cell>
           </div>
+
           <div className="grid grid-cols-3 gap-2">
-            <Cell label="Area dimension (ft, 0 = single)">
+            <Cell label="AC">
+              <NumInput value={value.ac} min={0} integer onChange={v => patch({ ac: v })} />
+            </Cell>
+            <Cell label="DT">
+              <NumInput value={value.dt} min={0} integer onChange={v => patch({ dt: v })} />
+            </Cell>
+            <Cell label="Melee threat">
+              <NumInput value={value.threat ?? 0} min={0} integer onChange={v => patch({ threat: Math.max(0, v) })} />
+            </Cell>
+          </div>
+
+          <Section label="AoE" />
+          <div className="grid grid-cols-3 gap-2">
+            <Cell label="AoE dimension (ft, 0 = single)">
               <NumInput value={value.magicDimension} min={0} integer onChange={v => patch({ magicDimension: v })} />
             </Cell>
             <Cell label="Area shape">
@@ -176,7 +234,12 @@ export function ComponentFields({
                 {['circle', 'cube', 'cone', 'line'].map(s => <option key={s} value={s}>{s}</option>)}
               </select>
             </Cell>
-            <Cell label="Save stat">
+            <Cell label="Max crew targets">
+              <NumInput value={value.maxTargets} min={0} integer onChange={v => patch({ maxTargets: Math.max(0, v) })} />
+            </Cell>
+          </div>
+          <div className="grid grid-cols-3 gap-2 items-end">
+            <Cell label="Saving throw">
               <select
                 value={value.savingThrow}
                 onChange={e => patch({ savingThrow: e.target.value as ShipComponentTemplate['savingThrow'] })}
@@ -185,36 +248,36 @@ export function ComponentFields({
                 {['Str', 'Dex', 'Con', 'Int', 'Wis', 'Cha', 'none'].map(s => <option key={s} value={s}>{s}</option>)}
               </select>
             </Cell>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Cell label="Save DC">
-              <NumInput value={value.saveDC} min={0} integer onChange={v => patch({ saveDC: v })} />
-            </Cell>
-            <label className="flex items-center gap-2 text-xs text-gray-400">
+            <label className="flex items-center gap-2 pb-2 text-xs text-gray-400">
               <input
                 type="checkbox"
                 checked={value.onSaveHalfOrNeg}
                 onChange={e => patch({ onSaveHalfOrNeg: e.target.checked })}
                 className="h-3.5 w-3.5 accent-yellow-400"
               />
-              Half damage on a successful save
+              1/2 damage on a successful save
             </label>
+            <Cell label="Save DC">
+              <NumInput value={value.saveDC} min={0} integer onChange={v => patch({ saveDC: v })} />
+            </Cell>
           </div>
           <p className="text-[10px] text-gray-500">
             Reload steps: 0 = fire every step, 4 = load four steps then fire on the fifth.
-            Area dimension 0 = single target.
+            Max crew targets: 0 = ship HP/component damage only. Grapple is stored for a later feature.
           </p>
         </>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        <Cell label="AC">
-          <NumInput value={value.ac} min={0} integer onChange={v => patch({ ac: v })} />
-        </Cell>
-        <Cell label="DT">
-          <NumInput value={value.dt} min={0} integer onChange={v => patch({ dt: v })} />
-        </Cell>
-      </div>
+      {!isWeapon && (
+        <div className="grid grid-cols-2 gap-2">
+          <Cell label="AC">
+            <NumInput value={value.ac} min={0} integer onChange={v => patch({ ac: v })} />
+          </Cell>
+          <Cell label="DT">
+            <NumInput value={value.dt} min={0} integer onChange={v => patch({ dt: v })} />
+          </Cell>
+        </div>
+      )}
     </fieldset>
   );
 }

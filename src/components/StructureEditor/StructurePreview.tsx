@@ -37,7 +37,7 @@ interface StructurePreviewProps {
   elevation: number;
 }
 
-const mpLabel = (v: number | null): string => (v === null ? '—' : v < 0 ? 'block' : `${v}`);
+const mpLabel = (v: number | null): string => (v === null ? '-' : v < 0 ? 'block' : `${v}`);
 
 export function StructurePreview({
   anchor, imageUrl, battlement, barricade, sinWave, ladder, hexBorder,
@@ -96,10 +96,10 @@ export function StructurePreview({
             <span className="absolute font-mono font-bold" style={{ left: centre.x, top: 2, transform: 'translateX(-50%)', fontSize: ts.elevation.fontPx, color: '#b45309' }}>{elevation} ft</span>
           )}
         </div>
-        <p className="text-[11px] text-gray-400">Enter: foot {mpLabel(mpClimbUp)} MP · mounted {mpLabel(mpMountedUp)} MP</p>
+        <p className="text-[11px] text-gray-400">Enter: foot {mpLabel(mpClimbUp)} MP - mounted {mpLabel(mpMountedUp)} MP</p>
         <p className="text-[11px] text-gray-400">{doorText}</p>
-        <p className="text-[11px] text-gray-500" style={{ fontSize: ts.hp.fontPx }}>HP {maxHp} · DT {dt}
-          {(coverMelee || coverRanged) ? ` · cover AC m${coverMelee}/r${coverRanged}` : ''}</p>
+        <p className="text-[11px] text-gray-500" style={{ fontSize: ts.hp.fontPx }}>HP {maxHp} - DT {dt}
+          {(coverMelee || coverRanged) ? ` - cover AC m${coverMelee}/r${coverRanged}` : ''}</p>
       </div>
     );
   }
@@ -148,8 +148,8 @@ export function StructurePreview({
           <>
             <span className="absolute left-1 top-0.5 text-[9px] uppercase tracking-wide text-amber-700">Outside</span>
             <span className="absolute left-1 bottom-0.5 text-[9px] uppercase tracking-wide text-sky-700">Inside</span>
-            <span className="absolute right-1 top-0.5 text-[9px] text-gray-700">foot {mpLabel(outFoot)} · mtd {mpLabel(outMounted)}</span>
-            <span className="absolute right-1 bottom-0.5 text-[9px] text-gray-700">foot {mpLabel(inFoot)} · mtd {mpLabel(inMounted)}</span>
+            <span className="absolute right-1 top-0.5 text-[9px] text-gray-700">foot {mpLabel(outFoot)} - mtd {mpLabel(outMounted)}</span>
+            <span className="absolute right-1 bottom-0.5 text-[9px] text-gray-700">foot {mpLabel(inFoot)} - mtd {mpLabel(inMounted)}</span>
           </>
         )}
         {elevation > 0 && (
@@ -167,8 +167,8 @@ export function StructurePreview({
         </button>
       )}
       <p className="text-[11px] text-gray-400">{doorText}</p>
-      <p className="text-[11px] text-gray-500" style={{ fontSize: ts.hp.fontPx }}>HP {maxHp} · DT {dt}
-        {(coverMelee || coverRanged) ? ` · cover AC m${coverMelee}/r${coverRanged}` : ''}</p>
+      <p className="text-[11px] text-gray-500" style={{ fontSize: ts.hp.fontPx }}>HP {maxHp} - DT {dt}
+        {(coverMelee || coverRanged) ? ` - cover AC m${coverMelee}/r${coverRanged}` : ''}</p>
     </div>
   );
 }

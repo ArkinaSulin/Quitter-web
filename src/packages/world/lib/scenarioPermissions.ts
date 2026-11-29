@@ -57,7 +57,7 @@ export function allTrueCapabilities(): ScenarioRoleCapabilities {
 
 /**
  * Resolve a participant role to its capability set. The GM (scenario creator)
- * bypasses the matrix entirely — every capability granted. Unknown roles get
+ * bypasses the matrix entirely - every capability granted. Unknown roles get
  * nothing.
  */
 export function getRoleCapabilities(
@@ -91,7 +91,7 @@ export function scopeContainsTeam(
   return sameAlliance(unitTeam, playerTeam, alliances);
 }
 
-/** Move capability implies attack capability — one check covers both. */
+/** Move capability implies attack capability - one check covers both. */
 export function canMoveUnit(
   caps: ScenarioRoleCapabilities,
   playerTeam: string | null,

@@ -1,11 +1,11 @@
-﻿// src/packages/morale/lib/zocDisengage.ts
+// src/packages/morale/lib/zocDisengage.ts
 // Zone-of-control pursuit eligibility. When a unit LEAVES a hostile kill zone,
 // the formed hostiles that had it in their kill zone may pursue it (an
 // aggression-gated chase, once per turn). Kill zones are the SAME front-arc
 // hexes the movement overlay paints red (`isInKillZone`), gated by the formation
 // matrix (`canStopEnemyMovement`).
 //
-// Scattered / Routed / Heroes impose no kill zone — they never pursue — but a
+// Scattered / Routed / Heroes impose no kill zone - they never pursue - but a
 // mover of ANY formation (including Scattered or a Hero) can be pursued when it
 // leaves one.
 import { Unit, Hex, AllianceGroup, Formation } from '@/types/gameProtocol';
@@ -17,11 +17,11 @@ import { StructureTemplate } from '@/types/structure';
 import { parseWeapons } from '@/packages/units';
 import { findFirstMeleeWeaponIndex } from '@/packages/combat';
 
-/** Does `enemy` impose a kill zone / ZoC on `hex`? Formed hostiles only —
+/** Does `enemy` impose a kill zone / ZoC on `hex`? Formed hostiles only -
  *  hidden, attached, heroes, Scattered and Routed are excluded (routed/dead/
  *  scattered are handled inside `isInKillZone`; the matrix gate covers custom
  *  formations that do not stop movement). A formed, actually-airborne flyer's
- *  vertical ZoC (same column, ≤10 ft above `targetElevation`) is
+ *  vertical ZoC (same column, <=10 ft above `targetElevation`) is
  *  facing-independent. Horizontal ZoC does not cross elevation. `ownSurface` is
  *  the enemy's own hex surface (`structureSurfaceAt`) so a grounded garrison on
  *  a structure is not treated as airborne. */
@@ -57,7 +57,7 @@ export function canMeleeAttack(unit: Unit): boolean {
 
 /**
  * The hostiles whose kill zone covered the hex `mover` LEFT but NOT the one it
- * arrived on — i.e. the enemies it disengaged from. Unfiltered (any weapon, any
+ * arrived on - i.e. the enemies it disengaged from. Unfiltered (any weapon, any
  * `pursuitUsed`), so callers can tell "did it leave a ZoC at all?" from "who can
  * actually pursue?".
  */

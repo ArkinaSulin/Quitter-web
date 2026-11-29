@@ -174,7 +174,7 @@ describe('manualShipWeaponLoad', () => {
 
 describe('planShipWeaponAutoLoad', () => {
   const base = { reloadSteps: 4,
-    maxTargets: 1, fullCrew: true, hasHero: false, cardStepsRemaining: 5 };
+    maxTargets: 1, numberOfAttacks: 1, grapple: false, ramType: 'none' as const, fullCrew: true, hasHero: false, cardStepsRemaining: 5 };
 
   it('loads one step per ship step in wildspace', () => {
     expect(planShipWeaponAutoLoad({ progress: 0, armed: false }, { ...base, mode: 'wildspace' })).toEqual({

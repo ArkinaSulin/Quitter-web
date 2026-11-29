@@ -54,9 +54,10 @@ export function mapWeaponRow(row: any): LibraryWeapon {
   };
 }
 
-/** The writable columns (no id — the DB default supplies it on insert). */
+/** The writable columns (no id - the DB default supplies it on insert). */
 export function mapWeaponToRow(w: LibraryWeapon) {
   const range = Math.max(1, w.range || 1);
+  const warmachine = w.attackClass === 'warmachine' || (!w.attackClass && !!w.warMachine);
   return {
     name: w.name.trim(),
     attack_bonus: w.attackBonus || 0,
@@ -78,7 +79,7 @@ export function mapWeaponToRow(w: LibraryWeapon) {
     min_range: Math.max(0, w.minRange || 0),
     min_crew: Math.max(0, w.minCrew || 0),
     attack_class: w.attackClass ?? (w.warMachine ? 'warmachine' : null),
-    reload_steps: (w.attackClass === 'warmachine' || (!w.attackClass && w.warMachine))
+    reload_steps: warmachine
       ? Math.max(0, Math.floor(w.reloadSteps ?? 1))
       : 0,
     notes: w.notes || '',

@@ -125,7 +125,7 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
       setSignInError(null);
       await signInWithGoogle();
     } catch (err: any) {
-      setSignInError(err.message || 'Google sign‑in failed.');
+      setSignInError(err.message || 'Google sign-in failed.');
     }
   };
 
@@ -431,7 +431,7 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
   const renderLeftPanel = () => {
     const isJoinEnabled = !!selectedScenarioId;
     const isDeleteEnabled = isJoinEnabled && isCreator;
-    // A scenario flagged for deletion is closed to everyone except its creator —
+    // A scenario flagged for deletion is closed to everyone except its creator -
     // grey out Join (the joinScenario gate also enforces this server-side).
     const selectedFlagged = !!selectedScenario && !!selectedScenario.deleteRequestedBy;
     const isJoinLockedOut = selectedFlagged && !isCreator;
@@ -602,7 +602,7 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
                 Campaign Ship Manager
               </button>
             )}
-          {/* Delete Scenario — always the very last action button */}
+          {/* Delete Scenario - always the very last action button */}
           <div className="flex-1" />
           {selectedScenario && selectedScenario.deleteRequestedBy && (() => {
             const dl = daysLeft(selectedScenario);
@@ -612,7 +612,7 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
             return (
               <div className={`p-3 rounded border space-y-2 ${(dl ?? 0) <= 7 ? 'border-red-700/60 bg-red-900/30 text-red-200' : 'border-amber-700/60 bg-amber-900/30 text-amber-200'}`}>
                 <div>
-                  <div className="font-bold text-sm">⚠ Scenario marked for deletion</div>
+                  <div className="font-bold text-sm">[!] Scenario marked for deletion</div>
                   <div className="text-sm opacity-90 mt-1">
                     {selectedScenario.deleteRequestedByName || 'An admin'} requested deletion of this scenario{flagDate ? ` on ${flagDate}` : ''}. It will be automatically deleted {dl !== null ? `in ${dl} ${dl === 1 ? 'day' : 'days'}` : 'after the 90-day grace period'} unless you confirm the deletion or keep it.
                   </div>
@@ -650,7 +650,7 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
               className="w-full py-2 bg-gray-700 border-2 border-yellow-400 text-white rounded hover:bg-gray-600 transition"
               title={selectedScenario.deletionLocked ? 'Admins cannot flag this scenario for deletion' : 'Prevent admins from flagging this scenario for deletion'}
             >
-              {selectedScenario.deletionLocked ? '🔒 Unlock Scenario' : '🔓 Lock Scenario'}
+              {selectedScenario.deletionLocked ? 'Unlock Scenario' : 'Lock Scenario'}
             </button>
           )}
           <button
@@ -760,12 +760,12 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
                         flagDays <= 7 ? 'bg-red-700 text-white' : 'bg-amber-600 text-black'
                       }`}
                     >
-                      ⚠ Marked for Deletion — {flagDays} {flagDays === 1 ? 'day' : 'days'} left
+                      [!] Marked for Deletion - {flagDays} {flagDays === 1 ? 'day' : 'days'} left
                     </div>
                   )}
                   {scenario.deletionLocked && (
                     <div className="absolute left-2 top-2 z-10 text-[11px] font-bold text-white pointer-events-none select-none">
-                      <span className="inline-block bg-gray-800/90 border border-gray-500 rounded px-1.5 py-0.5">🔒 Locked</span>
+                      <span className="inline-block bg-gray-800/90 border border-gray-500 rounded px-1.5 py-0.5">[locked]</span>
                     </div>
                   )}
                   <div className="relative w-full aspect-video bg-gray-700 flex items-center justify-center">
@@ -789,7 +789,7 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
                             className="text-xs text-gray-300 hover:text-yellow-300 transition"
                             title="Rename scenario"
                           >
-                            ✏️
+                            Rename
                           </button>
                         )}
                         <div className="text-xs text-gray-400 whitespace-nowrap">Created: {formatDate(scenario.createdAt)}</div>
@@ -877,7 +877,7 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
                     </div>
                     {(accessSubmitted || requestNote) && (
                       <p className="text-xs text-green-400 mt-1.5">
-                        Request submitted — an administrator will review it soon.
+                        Request submitted - an administrator will review it soon.
                       </p>
                     )}
                   </div>
@@ -1089,8 +1089,8 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
                       <td className="py-1 pr-2 text-gray-300">{formatDateTime(u.last_active_at)}</td>
                       <td className="py-1 text-gray-300">
                         {u.last_changed_by_name
-                          ? `${u.last_changed_by_name} · ${formatDateTime(u.last_role_change_at)}`
-                          : '—'}
+                          ? `${u.last_changed_by_name} - ${formatDateTime(u.last_role_change_at)}`
+                          : '-'}
                       </td>
                     </tr>
                   ))}
@@ -1147,7 +1147,7 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
         <SettingsModal onClose={() => setShowSettings(false)} />
       )}
 
-      {/* Delete confirmation — type the scenario's exact name to proceed */}
+      {/* Delete confirmation - type the scenario's exact name to proceed */}
       {deleteConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onMouseDown={() => setDeleteConfirm(null)}>
           <div

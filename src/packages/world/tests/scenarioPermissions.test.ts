@@ -94,7 +94,7 @@ describe('canMoveUnit / canAdjustUnit', () => {
   });
 
   it('a bare move_own_alliance cannot move own team only by alliance identity', () => {
-    // blue's alliance is friendly and blue is in it — still covered.
+    // blue's alliance is friendly and blue is in it - still covered.
     expect(canMoveUnit(moveAlliance, 'blue', 'blue', alliances)).toBe(true);
   });
 
@@ -116,7 +116,7 @@ describe('canMoveUnit / canAdjustUnit', () => {
   });
 });
 
-describe('canActOnUnit — turn gate', () => {
+describe('canActOnUnit - turn gate', () => {
   const moveOwn = caps({ move_own_team: true });
   const moveAny = caps({ move_any_team: true });
 
@@ -136,9 +136,9 @@ describe('canActOnUnit — turn gate', () => {
   });
 
   it('a player can only act during their own alliance\'s turn', () => {
-    // Friendly player, friendly unit, but it is the enemy turn → blocked.
+    // Friendly player, friendly unit, but it is the enemy turn -> blocked.
     expect(canActOnUnit(moveOwn, 'blue', 'blue', alliances, 'enemy', false, false)).toBe(false);
-    // Friendly player, friendly unit, friendly turn → allowed.
+    // Friendly player, friendly unit, friendly turn -> allowed.
     expect(canActOnUnit(moveOwn, 'blue', 'blue', alliances, 'friendly', false, false)).toBe(true);
   });
 
@@ -157,7 +157,7 @@ describe('canActOnUnit — turn gate', () => {
   });
 
   it('an unassigned player (no team) cannot act once turns begin', () => {
-    // any_team scope passes, but an unassigned player has no alliance → defaults
+    // any_team scope passes, but an unassigned player has no alliance -> defaults
     // to friendly, so the friendly turn would allow it. The unit gate then
     // requires the unit to be friendly too.
     expect(canActOnUnit(moveAny, null, 'blue', alliances, 'friendly', false, false)).toBe(true);

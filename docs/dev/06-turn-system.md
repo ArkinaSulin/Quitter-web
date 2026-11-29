@@ -72,8 +72,9 @@ everyone) then GM sections **Combat & reactions**, **Heroes**, **Visibility**,
 
 `scenarios` columns toggled live (each an `updateScenarioField` + SCENARIO or
 direct scenario update — see `useScenarios.updateScenarioField`):
-- `archer_reaction_enabled` — opportunity fire on/off (see `08`); while ON it also
-  gates the "stop before entering a kill zone" rule (`07`).
+- `archer_reaction_enabled` — opportunity fire on/off (see `08`). The ZoC
+  "stop before entering" rule is now always on and no longer gated by this setting
+  (`07`).
 - `mounted_charge_enabled` — Charge!/Swoop! availability (shown as
   "Charge and Swoop"; see `08`).
 - `hero_morale_boost_enabled` — Hero Commanding Presence / Inspiration (see `09`).

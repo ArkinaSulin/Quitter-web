@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyUnitShipAttack, unitShipAttackWeapon } from '@/packages/units';
+import { classifyUnitShipAttack, unitAreaCrewTargets, unitShipAttackWeapon } from '@/packages/units';
 import type { Weapon } from '@/packages/units';
 
 const weapon = (over: Partial<Weapon>): Weapon => ({
@@ -46,5 +46,16 @@ describe('unit ship attack classification', () => {
     expect(unitShipAttackWeapon([melee, bow, far], 3)?.name).toBe('far');
     expect(unitShipAttackWeapon([melee, bow], 5)?.name).toBe('bow');
     expect(unitShipAttackWeapon([melee], 2)).toBeNull();
+  });
+});
+
+describe('unit area crew targets', () => {
+  it('derives 0 / 1 / 2 / 3 from the AoE dimension', () => {
+    expect(unitAreaCrewTargets(0)).toBe(0);
+    expect(unitAreaCrewTargets(5)).toBe(1);
+    expect(unitAreaCrewTargets(6)).toBe(2);
+    expect(unitAreaCrewTargets(19)).toBe(2);
+    expect(unitAreaCrewTargets(20)).toBe(3);
+    expect(unitAreaCrewTargets(60)).toBe(3);
   });
 });

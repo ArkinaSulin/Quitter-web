@@ -1,6 +1,6 @@
 'use client';
 
-// Component Workshop — author the ship component, weapon and mount catalogs.
+// Component Workshop - author the ship component, weapon and mount catalogs.
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
@@ -23,7 +23,7 @@ export default function ComponentEditorPage() {
   }, [ready, canAccess, router]);
 
   if (!ready) {
-    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading…</div>;
+    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading...</div>;
   }
   if (!canAccess) return null;
 

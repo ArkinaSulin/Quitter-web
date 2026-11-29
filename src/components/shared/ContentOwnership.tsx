@@ -26,7 +26,7 @@ export function OwnerChip({
         : 'border-sky-700/60 bg-sky-950/40 text-sky-200';
   return (
     <span className={`inline-block max-w-full truncate rounded border px-1.5 py-0.5 text-[10px] ${tone}`}>
-      {kind === 'orphan' ? 'Owner deleted — ' : ''}
+      {kind === 'orphan' ? 'Owner deleted - ' : ''}
       {label}
     </span>
   );
@@ -70,7 +70,7 @@ export function OwnerLockNotice({
   return (
     <div className="flex flex-wrap items-center gap-2 rounded border border-sky-700/60 bg-sky-950/30 px-3 py-2 text-[11px] text-sky-100">
       <span>
-        Read-only — created by <strong>{ownership.label(ownerId)}</strong>.
+        Read-only - created by <strong>{ownership.label(ownerId)}</strong>.
       </span>
       {onClone && (
         <button

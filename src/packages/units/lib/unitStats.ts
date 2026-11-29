@@ -6,7 +6,7 @@ import { sameAlliance } from '@/packages/primitives';
 import { AttackDirection } from '@/packages/primitives';
 import { coverAcBonus, directAcBonus, modifierAmount } from '@/packages/effects';
 
-// Code fallback matches migration 042 seed — the unit_size_categories table row wins
+// Code fallback matches migration 042 seed - the unit_size_categories table row wins
 // in getRowCapacity; this is the fallback base for unknown categories.
 const DEFAULT_ROW_CAPACITY_BANDS: SettingBand[] = [
   { min: 400, value: 1 },
@@ -76,12 +76,12 @@ export function getShieldPenalty(
  * Effective AC against an attack from `direction`.
  *
  * Three layers:
- *  - BASE  = `baselineAc` (shield, 360°) minus the two-handed/routing drop.
- *  - COVER = max(formation AC, zone AC, wall cover). Cover never stacks — a
+ *  - BASE  = `baselineAc` (shield, 360deg) minus the two-handed/routing drop.
+ *  - COVER = max(formation AC, zone AC, wall cover). Cover never stacks - a
  *    shield wall behind a tower behind a wall only counts the best one.
- *    Formation AC is front/flank only (rear = 0); zone cover is 360°; wall
+ *    Formation AC is front/flank only (rear = 0); zone cover is 360deg; wall
  *    cover is directional (melee or ranged, whichever the caller passes).
- *  - BUFF  = direct unit `ac` effects (e.g. Haste) — these STACK on top.
+ *  - BUFF  = direct unit `ac` effects (e.g. Haste) - these STACK on top.
  *
  * Formation terms are split by attack type (`melee_ac_modifier` /
  * `range_ac_modifier`); heroes have no rear (all sides are front).
@@ -106,7 +106,7 @@ export function effectiveAc(
 /**
  * War-machine to-hit AC against a unit. A siege bolt/rock ignores ARMOUR, SHIELD
  * and FORMATION (the shield-wall), so the target defends with its UNARMOURED base
- * AC only — plus cover (edge wall or hex-structure/zone cover, never stacking) and
+ * AC only - plus cover (edge wall or hex-structure/zone cover, never stacking) and
  * direct `ac` effects. No shield penalty, no formation AC, no hero aura. The
  * unarmoured base may itself exceed 10 (natural armour), so no flat floor is used.
  */
@@ -134,7 +134,7 @@ export interface HeroAuraBonus {
 
 const ZERO_AURA: HeroAuraBonus = { attack: 0, ac: 0, damage: 0, save: 0 };
 
-/** Same-elevation aura reach, with the source's own hex allowing a ±10 ft
+/** Same-elevation aura reach, with the source's own hex allowing a +/-10 ft
  *  elevation gap (mirrors `withinAdjacencyFootprint`, generalized to any radius;
  *  radius 1 = the 8-hex footprint). */
 function withinAuraRadius(
@@ -153,7 +153,7 @@ function withinAuraRadius(
  * Hero AURA bonus granted to `unit` by nearby allied heroes.
  *
  * A hero's `aura` effect modifiers (attack/ac/damage/save_bonus, each with a
- * `radius`) radiate to same-alliance NON-HERO allies within that radius — heroes
+ * `radius`) radiate to same-alliance NON-HERO allies within that radius - heroes
  * are self-motivated and gain nothing. A hero emits its aura only while LEADING
  * (front-attached to a host) or INSPIRED. Several heroes do not stack: the best
  * value per channel wins. `isRanged` scopes the melee/ranged `attack`/`ac`/`damage`

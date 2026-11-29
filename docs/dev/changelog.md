@@ -1,5 +1,388 @@
 # QuiTTER Changelog
 
+## ZoC stop-before is independent of the archer setting (2026-11-29)
+**Files:** src/components/ScenarioMap/{useOverlay.ts,useMoveActions.ts,useReactionActions.ts,AiPanel.tsx}, src/packages/ai/lib/board.ts, docs/dev/{06-turn-system,07-movement-economy,changelog}.md, AGENTS.md
+
+- **Rule unified:** movement always uses `stopBeforeThreat`. A threat/ZoC hex is
+  a destination only as the move's first step (from an adjacent hex); otherwise
+  the move stops on the last non-threat hex and entry is a separate move. This
+  applies whether Reactive archery is ON or OFF.
+- The archer setting now only controls actual reaction shots, not pathing. The
+  unreachable-threat message no longer depends on the setting.
+- Wired in the drag preview, execution reach map, charge corridor, reaction
+  reposition, AI assist step validation and AI maneuver maps.
+- Tests: existing `stopBeforeThreat` coverage still applies.
+
+## Walk paths no longer change elevation (2026-11-29)
+**Files:** src/packages/{world/lib/mapGeometry.ts,world/tests/mapGeometry.test.ts,ai/lib/board.ts,morale/lib/routedRetreat.ts}, src/components/ScenarioMap/{useOverlay.ts,useMoveActions.ts,useReactionActions.ts,AiPanel.tsx}, docs/dev/{18-map-structures,changelog}.md, AGENTS.md
+
+- **Bug:** a multi-hex drag could path from ground, up a 10-ft platform
+  (`mp_climb_up`), and off the far side as a normal 1 MP step - no climb-down
+  cost, no fall/damage, no climb action. Example: 6 MP budget walked through a
+  platform to the hex beyond it.
+- **Fix:** `makeBlockedEdge`/`makeChargeBlockedEdge` take the mover's `surface`.
+  A step whose destination surface differs is blocked for that path:
+  - ground movers use the door-aware `groundFloorAt` (open gate passes, closed
+    gate/top blocks);
+  - movers on a structure top use the top surface, so same-height roofs remain a
+    normal 1 MP walk.
+  Elevation changes remain discrete climb/descent/fall actions (adjacent prompts
+  run before the reach check). Wired through manual preview/execution, routed
+  retreat, AI ground maps, reaction moves and charge corridors.
+- Tests: stepping from ground onto a 10-ft platform is blocked; same-height tops
+  stay walkable; closed/open door cases unchanged.
+- **Preview affordance:** the drag overlay adds adjacent height-change hexes as
+  terminal climb/descent entries (costed from the climb rate and bounded by all
+  remaining actions) without expanding from them. Adjacent climb/descent remains
+  visible and droppable while paths still cannot continue past the transition.
+
+## Exit structure placement when its tab closes (2026-11-29)
+**Files:** src/components/ScenarioMap/StructurePaintPanel.tsx, docs/dev/changelog.md, AGENTS.md
+
+- **Bug:** closing the Structure tab (or switching to another tab) left the
+  structure brush armed in `ScenarioMap`, so the canvas kept intercepting
+  right-clicks and the unit context menu could not open.
+- **Fix:** the panel clears the palette on unmount via a ref-held setter. Closing
+  or switching away from the tab now exits placement mode. This also covers the
+  recurring variant of the same bug.
+
+## Fix pathing through closed doors (all ground paths) (2026-11-29)
+**Files:** src/packages/{movement/lib/mapStructures.ts,world/lib/mapGeometry.ts,morale/lib/routedRetreat.ts,morale/tests/routedRetreat.test.ts,ai/lib/board.ts,world/tests/mapGeometry.test.ts}, docs/dev/{17-enemy-ai,18-map-structures,changelog}.md, AGENTS.md
+
+- **Rule clarified:** a closed door is **not a ground passage** - the structure
+  must be climbed at its per-10-ft climb cost (up and down for a climb-over). An
+  open/broken door passes at ground cost. The old "doors never gate" wording meant
+  "a door is not an extra lock on the climb action", not "you can walk through".
+- **Bug:** routed/manual/AI ground pathing walked through a closed gate and
+  underpaid (the descent leg was never charged).
+- **Fix:** `crossedClosedDoorBetween` (ground-level only) is enforced by
+  `makeBlockedEdge` / `makeChargeBlockedEdge` and by routed/AI pathing. Closed
+  doors are not walkable in preview or execution; open/broken doors and doorless
+  stairs/ladders are unchanged; adjacent climb/descent actions remain available.
+- Tests: closed/open hex and edge gates, top-surface movement unaffected.
+
+## Fix "all actions" drag preview using an extra pool at 0 actions (2026-11-29)
+**Files:** src/components/ScenarioMap/{useOverlay.ts,useOverlay.test.ts}, docs/dev/{07-movement-economy,changelog}.md, AGENTS.md
+
+- **Bug:** the *All actions per drag* preview reused `computeMoveBudget`, which
+  deliberately adds one full MP pool even at 0 actions (for the soft-confirm).
+  A unit with leftover MP but no actions was highlighted as if it had a full
+  extra move.
+- **Fix:** the preview now uses a strict budget (leftover MP + remaining actions
+  x maxMP, heroes `computeHeroMoveBudget`); the extra pool stays execution-only.
+  The drop soft-confirm is unchanged.
+- Regression test: 1 MP left + 0 actions highlights only the 1-MP reach.
+
+## Climb down from a wall: context menu + drag to adjacent ground (2026-11-29)
+**Files:** src/packages/movement/{index.ts,lib/climbDown.ts,tests/climbDown.test.ts}, src/components/ScenarioMap/{useMoveActions.ts,ContextMenu.tsx,ScenarioMap.tsx}, src/hooks/useHexGrid.ts, docs/dev/{18-map-structures,changelog}.md, AGENTS.md
+
+- **Climbing units can now leave the wall deliberately.** New shared
+  `climbDownQuote` prices the remaining 10-ft steps x the ascent per-step (the
+  crossed edge overrides the hex, so a ladder stays 1 MP).
+- Context menu **Climb down (N MP)** is offered for any climbing/hanging unit
+  (`isClimbingUnit`, including elevation-above-surface without `climbTo`). It
+  needs only one affordable 10-ft step; partial descents hang midway.
+- Dragging a climbing unit onto an **adjacent empty lower hex** climbs it down
+  onto that hex, spending as many whole steps as affordable; a partial descent
+  hangs in the own hex and retargets `climbTo` to that hex so the next action
+  finishes it. Same-hex drops stay inert; the climb target continues up (or
+  finishes a retargeted descent); any other hex is still the horizontal error.
+- Landing clears `climbTo`; archer reactions and the pursue gate run as with any
+  completed descent.
+- The in-place (context-menu) descent no longer requires `climbTo`: a hanging
+  unit without the marker descends from its elevation instead of reporting
+  "cannot climb there".
+- `climbDownQuote` is unit-tested (ladder edge, explicit destination, hex
+  fallback, already-down).
+
+## Clear climb state when a unit lands (2026-11-29)
+**Files:** src/components/ScenarioMap/{ScenarioMap.tsx,useMoveActions.ts}, docs/dev/{18-map-structures,changelog}.md, AGENTS.md
+
+- **Bug:** a hanging unit lowered to the ground (or dropped onto a lower
+  surface) kept `climbTo`, so `isClimbingUnit` still treated it as on the wall:
+  it could only move toward the old climb target and every other hex was
+  rejected as "cannot climb horizontally along the wall".
+- **Fix:** `Lower to ground` and `performDescentDrop` now clear `climbTo` in the
+  same command as the elevation change. Fall/rout and completed climbs already
+  cleared it.
+- Rule recorded in `18-map-structures.md`: any action that lands a clinging unit
+  must clear `climbTo` with the elevation.
+
+## Turn-boundary unit micro-sync (2026-11-29)
+**Files:** src/hooks/useSupabaseSync.ts, src/components/ScenarioMap/ScenarioMap.tsx, src/packages/units/{lib/unitRefresh.ts,tests/unitRefresh.test.ts}, docs/dev/{05-realtime-concurrency,changelog}.md, AGENTS.md
+
+- **Bug:** a new round started with a whole team still at 0/2; leaving and
+  re-entering the scenario showed the correct actions. The DB was right, so the
+  client had missed the realtime unit reset and never reconciled.
+- **Cause:** Realtime is lossy under an END_TURN burst. Migration 197 restored
+  per-change `apply_substeps`, so one turn reset emits many UPDATE events per
+  unit; a missed event is never replayed. Non-executing clients only update from
+  those events.
+- **Fix:** every `current_turn_alliance` / `turn_number` change triggers
+  `refreshTurnResources(activeTeams)`, a narrow authoritative refetch of only the
+  turn-resource columns for the new alliance. Roughly a few KB per turn instead of
+  a full units download (egress-conscious). Realtime stays the fast path; the
+  turn boundary is the guaranteed checkpoint.
+- Justification: partial-DB races are impossible here - END_TURN is one
+  transaction - so the missing piece was a client reconciliation point, not
+  ordering.
+
+## Fix ladder descent cost (2026-11-28)
+**Files:** src/packages/{movement/lib/mapStructures.ts,ai/lib/planner.ts}, src/components/ScenarioMap/useMoveActions.ts, src/packages/{movement,ai}/tests/*, docs/dev/{18-map-structures,changelog}.md, AGENTS.md
+
+- **Bug:** a unit with 1 action and 0 MP descending a ladder was offered
+  "Climb down (1 MP)" and then warned "needs 4 MP (2 actions)". The prompt used
+  the crossed ladder edge's 1 MP; `handleClimbMove`'s descent branch used the
+  origin hex structure's 4 MP.
+- **Fix:** new `crossedEdgeClimbPerStep10` in `movement/mapStructures` is the one
+  direction-relative source for a closed edge's per-10-ft climb cost. The descent
+  prompt, `handleClimbMove` (both directions), the climb-over descent and the AI
+  planner's climb-over cost all use it. A crossed edge overrides the hex
+  structure in both directions, exactly as `structureStepClimb` already did for
+  rising steps.
+- **AI assist:** climb-over plans now budget the ascending leg plus the
+  far-side descent, each costed from the edge's own `_in`/`_out` rate. The
+  executor already shares `handleClimbMove`/`performClimbOver`, so preview and
+  execution agree.
+- Justification: one helper replaces three copies of the edge calculation that
+  had already diverged. Example in `18-map-structures.md`: a 4 MP/10 ft rampart
+  with a 1 MP/10 ft ladder edge costs 1 MP to descend.
+
+## Fix lost turn refresh race + End Turn guard (2026-11-28)
+**Files:** src/hooks/{useSupabaseSync.ts,useGameEngine.ts}, src/packages/units/{index.ts,lib/unitRefresh.ts,tests/unitRefresh.test.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,TopBar.tsx}, docs/dev/{01-architecture,04-command-log-undo-redo,17-enemy-ai,changelog}.md, AGENTS.md
+
+- **Bug:** ending a turn while the AI move assist was still executing could
+  leave part of the active alliance at 0/2 actions; undo+redo fixed it. Each
+  command ends with an authoritative `refreshUnitsByIds` SELECT. A slow SELECT
+  from an earlier AI step could land after the `END_TURN` refetch and overwrite
+  the refreshed units with its pre-turn snapshot (e.g. 20 actions applied, then
+  an older batch response restores `actionsAvailable: 0` for the units it
+  touched).
+- **Fix:** `refreshUnitsByIds` now snapshots a per-unit local revision before the
+  query and merges a fetched row only when that unit's revision is unchanged.
+  Optimistic applies and realtime updates bump the revision, so an out-of-order
+  response is ignored for units that changed in the meantime. Pure helper
+  `mergeRefreshedUnits` (`units/lib/unitRefresh.ts`) with tests.
+- **Guard:** End Turn is disabled and rejected while the AI move assist is
+  running, paused, or still computing its preview
+  (`Cannot end turn - finish or cancel the AI execute first.`).
+- Justification: the refetch stays authoritative for settled units (including
+  server-derived fields such as formation organisation level) but can no longer
+  regress newer state. Blocking the overlap at the UI removes the common trigger
+  without changing the turn rules.
+
+## Corpse markers match live shapes and face randomly (2026-11-28)
+**Files:** src/components/{ScenarioMap/useCanvasDraw.ts,TokenRenderer/drawToken.ts}, src/packages/{units/lib/tokenUtils.ts,battle/lib/corpseTracker.ts}, src/packages/{units,battle}/tests/*.test.ts, docs/dev/{15-token-rendering,changelog}.md
+
+- Mounted corpse dots now use the live acute-triangle proportions; flyer corpse
+  dots use the live winged-spindle proportions (no more horizontal stretch).
+- Mounted and flyer corpses face a stable pseudo-random angle per dot
+  (`corpseDotAngle`, keyed by hex + slot), so piles no longer look aligned.
+- Flyers in Scattered formation keep the unit's facing: the per-dot rotation is
+  deliberately skipped so their wings stay aligned with the unit (an attempted
+  random-heading path was removed); ground mounted Scattered keeps its radial
+  formation.
+- Restores the random-facing look dead units had before corpse piles became
+  separate scenery (`c2af28a`).
+
+## ASCII icon placeholders replaced (2026-11-28)
+**Files:** src/components/{Lobby.tsx,ScenarioMap/ReplayOverlay.tsx,ScenarioMap/WeaponSelect.tsx,ScenarioMap/DryDockWindow.tsx,ScenarioMap/UnitTemplateTooltip.tsx,ShipEditor/ShipEditor.tsx,TokenRenderer/drawToken.ts}, src/packages/{battle/lib/battleStats.ts,effects/lib/unitEffects.ts}, docs/dev/changelog.md
+
+- Replaced every `?` / `??` left by the ASCII cleanup where an icon glyph used
+  to be: replay prev/next and turn-1 markers, weapon-order and dice steppers,
+  dry-dock version arrows, the lobby rename button, the hero marker, the stats
+  text export, and the canvas unit-type icon fallback.
+- Text-only glyphs (sum sign, delta, section sign) and mangled comments were
+  normalized to words.
+
+## Flying troops use a winged spindle (2026-11-28)
+**Files:** src/components/{TokenRenderer/drawToken.ts,ScenarioMap/useCanvasDraw.ts}, src/packages/battle/{lib/corpseTracker.ts,tests/battleStats.test.ts}, docs/dev/{15-token-rendering,changelog}.md, AGENTS.md
+
+- Replaced the star-shaped flying troop dot with a vertical spindle (pointed at
+  both ends, widest in the middle) plus one swept feathered wing on each side;
+  wings use the same colour as the spindle.
+- Mounted troops keep their original acute triangle marker.
+- The same shapes are used for living troops and corpse dots.
+- Team-shape stars are unchanged; only the flyable troop marker changed.
+
+## Global mojibake cleanup (2026-11-28)
+**Files:** src/**/* and app/**/* (ASCII text), scripts/check-mojibake.mjs, package.json, docs/dev/changelog.md, AGENTS.md
+
+- Repaired the repo-wide UTF-8/Windows-1252 mojibake and normalized all source
+  and app text to ASCII.
+- Replaced dashes, curly quotes, arrows, bullets, multiplication/degree symbols
+  and ellipses with ASCII equivalents; restored corrupted icon glyphs to
+  readable ASCII text.
+- User-entered data is untouched; only source literals and comments changed.
+- Added `npm run check:mojibake` (also part of `npm run check`) to fail when
+  non-ASCII text returns to `src`/`app`.
+
+## Fix: restore per-change apply_substeps (2026-11-28, migration 197)
+**Files:** supabase/migrations/197_restore_perchange_apply.sql, docs/dev/{02,04,changelog}.md, AGENTS.md
+
+- Migration 194's coalesced `apply_unit_steps` / `apply_ship_steps` did not
+  update units (literal calls left `hex`, `team` and `command_seq` unchanged).
+- Migration 197 drops the coalescing helpers and restores
+  `apply_substeps_core_perchange` as `apply_substeps_core`, returning units and
+  ships to the proven per-change path.
+- All payload/realtime splits (192, 193, 195, 196) remain in place.
+- **Apply 197 in Supabase.** Coalescing will be reimplemented separately with
+  regression tests.
+
+## Egress reduction Phase 2e: physical command payload split (2026-11-28, migration 196)
+**Files:** src/hooks/{useCommandLogRows.ts,useReplay.ts,useGameEngine.ts}, src/components/ScenarioMap/ScenarioMap.tsx, supabase/migrations/196_command_substeps_split.sql, docs/dev/{02,04,05,changelog}.md, AGENTS.md
+
+- **`scenario_command_log` is now the small published header.** `sub_steps`
+  moved to `scenario_command_substeps` (`command_id`, `sub_steps`); the payload
+  table is not published.
+- `execute_command` writes the header + payload; undo/redo read the payload
+  server-side. `useGameEngine` uses the local sub-steps after execute and
+  hydrates undo/redo rows before applying them.
+- Replay and statistics fetch headers + payloads explicitly through
+  `fetchCommandRowsWithSubSteps`.
+- Removed the temporary `scenario_command_notice` projection and its trigger;
+  the header table is now published directly again.
+- **Apply 196 in Supabase.**
+
+## Egress reduction Phase 2b–2d (2026-11-28, migrations 193–195)
+**Files:** src/hooks/{useShips.ts,useCampaignShips.ts,useCommandLogRows.ts,useGameEngine.ts}, src/components/{CampaignShipManager/CampaignShipManager.tsx,ScenarioMap/ScenarioMap.tsx}, src/packages/{infra/lib/commandLog.ts,battle/lib/corpseTracker.ts}, supabase/migrations/{193_ship_runtime_tables.sql,194_coalesce_entity_updates.sql,195_scenario_command_notice.sql}, docs/dev/{01,02,04,05,21,changelog}.md, AGENTS.md
+
+- **Command-log payload leaves Realtime.** `scenario_command_log` stays the
+  authoritative store (including `sub_steps` for undo/replay), but is no longer
+  published. Realtime publishes `scenario_command_notice`: header fields plus a
+  compact `fallen` death summary. Normal clients no longer receive per-command
+  payloads; full command rows are fetched only for statistics/replay.
+- **Compact corpse summary.** An `units` trigger appends one death group per
+  troop loss to the command's `fallen`, so `buildFallen` uses the summary
+  instead of folding the whole command log. Undo/redo remain correct because
+  only live (`deleted_at IS NULL`) notices count.
+- **Ship snapshots leave Realtime.** `ship_spelljammer_runtime` and
+  `ship_campaign_runtime` publish only the small state (all columns except
+  `snapshot`) and a `snapshot_version`; clients fetch a snapshot on first load
+  or when the version changes. Base snapshot rows are no longer published.
+- **Coalesced entity writes (194).** `apply_substeps_core` now splits
+  non-entity branches (alliance/zone/wall/structure/scenario) from units and
+  ships. All changes for one unit or one ship in a command collapse to one
+  UPDATE, so Realtime emits one event per entity instead of one per field.
+- **Apply 193, 194 and 195 in Supabase.** (The 195 notice was superseded by
+  migration 196, which splits the payload physically and republishes the small
+  command header.)
+
+## Egress reduction Phase 2a: scenario map payload split (2026-11-28, migration 192)
+**Files:** src/hooks/useScenarios.ts, src/components/ScenarioMap/ScenarioMap.tsx, supabase/migrations/192_scenario_runtime_map_data.sql, docs/dev/{01,02,05,13,changelog}.md, AGENTS.md
+
+- **`scenarios.map_data` moved to `scenario_runtime_map_data`.** The new table
+  holds the instance map blob and `version`; `scenarios` keeps only a small
+  `map_data_version`. The map table is not Realtime-published.
+- A trigger on `scenario_runtime_map_data` bumps `scenarios.map_data_version`
+  (and `updated_at`) on every map write. Clients subscribed to `scenarios` fetch
+  the map only when the version increases; turn, ship-step, room and settings
+  updates no longer broadcast or fetch the full map JSON.
+- `apply_substeps_core` writes `ZONE`/`WALL`/`STRUCTURE` changes to the new
+  table. Undo/redo/replay continue to work; the trigger makes every map change
+  visible through the small version row.
+- `fetchScenarioMapData`/`updateScenarioMapData` now use the new table. A
+  versioned fetch ignores a stale response so a slower initial load cannot
+  overwrite a newer map.
+- **Apply 192 in Supabase.**
+
+## DM heartbeat tolerates one missed beat (2026-11-28)
+**Files:** src/hooks/useScenarios.ts, src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{05,changelog}.md, AGENTS.md
+
+- The DM heartbeat stale threshold moves from **7 s to 12 s** (two 5 s
+  intervals plus a 2 s delivery grace). A single missed beat keeps the table
+  online; only two consecutive missed beats set `dmGone` and lock controls.
+- Example: beats at 00:00 and none at 00:05 stay online; if the 00:10 beat is
+  also missing, the table locks on the next 2 s poll. A fresh beat unlocks
+  immediately.
+
+## Egress reduction: Phase 1 (2026-11-28, migration 191)
+**Files:** src/hooks/{useScenarios.ts,useCommandLogRows.ts,useCampaignShips.ts,useShips.ts,useGameEngine.ts,useParticipants.ts,useTeamAlliances.ts}, src/components/ScenarioMap/ScenarioMap.tsx, src/types/gameProtocol.ts, supabase/migrations/191_scenario_heartbeat_tracker.sql, docs/dev/{01,02,05,README,changelog}.md, AGENTS.md
+
+- **DM heartbeat moved out of `scenarios`.** `scenarios` is realtime-published,
+  so the old 5-second `dm_heartbeat_at` write broadcast the entire scenario row
+  (including `map_data`) to every client twice. It now lives in the tiny,
+  polled `scenario_heartbeat_tracker` table. Example: a 4-hour session with five
+  clients at ~50 KB of map data and 720 beats/hour was roughly 700 MB of
+  heartbeat egress; the new payload is one timestamp per poll.
+- **Lobby no longer downloads `map_data`.** The scenario list selects explicit
+  list columns; map data is fetched only when a scenario opens.
+- **Command log is merged from Realtime** instead of re-fetching the entire
+  history on every INSERT/UPDATE. `useCommandLogRows` and `useGameEngine` now
+  share one per-scenario command-log channel.
+- **Campaign ships are owner-scoped** in both the query and the Realtime filter,
+  and payloads are merged instead of reloading every version on every change.
+- **Touched-ship refresh:** SHIP commands/undo/redo re-read only the ship ids in
+  the command's sub-steps instead of all ships.
+- **Hidden-tab polling paused;** participant/alliance polls moved to 30 s and
+  the undo poll to 10 s while visible.
+- **Apply 191 in Supabase.**
+
+## Ship layout rotation setting + hover weapon preview (2026-11-27)
+**Files:** src/components/{ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx},ShipRenderer/ShipLayout.tsx}, docs/dev/{21,changelog}.md, AGENTS.md
+
+- Added a per-device **Rotate ship layout with the ship** setting (Scenario
+  Settings → This device, `quitter.shipLayoutRotates`, default on). When on, the
+  deck and all cards/labels/text rotate with the ship's facing; when off, the
+  layout always points up. The firing-arc dial keeps its correct on-screen
+  orientation in both modes.
+- Hovering any weapon card in the Ship Window now previews its firing area on the
+  scenario map (white normal, amber disadvantage), in both layout modes and
+  whether or not it is the ship's turn. Active fire targeting still takes priority.
+- No migration.
+
+## Weapon Workshop reorganisation + ship weapon attacks/ram (2026-11-27, migration 190)
+**Files:** src/components/{WeaponEditor/WeaponFields.tsx,ComponentEditor/{ComponentFields.tsx,ComponentEditor.tsx},ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx},ShipRenderer/ShipComponentCard.tsx}, src/packages/{units/{lib/{weaponParser.ts,unitShipAttack.ts},tests/{weaponParser.test.ts,unitShipAttack.test.ts}},infra/{lib/weaponMappers.ts,tests/weaponMappers.test.ts},ships/{lib/{shipMappers.ts,componentMappers.ts},tests/*}}, src/types/ship.ts, supabase/migrations/190_ship_weapon_attacks_grapple_ram.sql, docs/dev/{02,08,14,16,21,changelog}.md, AGENTS.md
+
+- **Unit Weapon Workshop** reordered into Name/Attack class, Cost/Note, Attack,
+  Range, **Special** and **AoE** sections. Reload steps show only for War
+  Machine; Reach/Two-Handed only for Personal. **Max crew targets is derived**
+  from AoE dimension: 0 ft = 0, up to 5 ft = 1, under 20 ft = 2, 20 ft or more =
+  3. The applied 189 `unit_weapons.max_targets` field is dropped; runtime uses
+  the same helper for unit war-machine and area-magic crew counts. Huge+ units
+  keep their fixed one crew target.
+- **Ship Weapon Workshop** reordered into Name/Weapon type/Ram type, Cost/Mass/
+  Min Crew/Reload, # Attacks/Damage/Grapple, Range, AC/DT/Melee threat and AoE.
+  Added **# Attacks** (`number_of_attacks`), an inactive **Grapple** flag, and a
+  **Ram type** dropdown (`none` / `piercing` / `bludgeoning`). Ship weapons keep
+  an authored **Max crew targets**, now defaulting to 0 with every existing row
+  reset to 0; a 0 does no crew damage.
+- **Ram moves from components to weapons.** `ship_components.is_ram` is dropped;
+  ram-named ship weapons are backfilled, the weapon's ram type decides full
+  damage/piercing, and its card exposes the Ram action.
+- **Multiple ship shots:** `number_of_attacks` rolls that many independent
+  attacks in one fire action; each penetrating shot rolls crew, component tons
+  are summed per shot, and verbose output lists every shot. Command bonus applies
+  to the first shot only.
+- **Apply 190 in Supabase.** (189 remains applied; 190 drops its column.)
+
+## War-machine wedge, card text scaling, captain free autoload (2026-11-27)
+**Files:** src/components/ScenarioMap/{ScenarioMap.tsx,useCanvasDraw.ts}, src/hooks/useGameEngine.ts, src/packages/{primitives/lib/hexGeometry.ts,ships/lib/shipAccess.ts}, tests in primitives/ships, docs/dev/changelog.md, AGENTS.md
+
+- **Deployed card text scales with the map.** The 7 px font floor is gone; text
+  now uses `zoom` directly, so it shrinks/grows with the token.
+- **War-machine 60° wedge now includes both adjacent front hexes.** New
+  `inFacingSector(origin, facing, target, halfAngle=30)` uses an inclusive bearing
+  test; the fire preview and both target checks use it instead of
+  `facingToward` (whose rounding split the two boundary hexes across facings).
+- **Captain bridge free autoload.** `shipCaptainBridgeAutoload` triggers with a
+  captain on a functional bridge card holding at least 2 living crew (captain
+  included). On the captain's turn, every weapon card loads straight to armed
+  with no card steps, ignoring card heroes and weapon crew minimums. The Ship
+  Window **Auto** button follows the same rule. No migration.
+
+## Deployed cards mimic unit tokens + always use the war machine (2026-11-27)
+**Files:** src/components/{ScenarioMap/useCanvasDraw.ts,ScenarioMap/ScenarioMap.tsx}, src/packages/units/lib/weaponParser.ts, docs/dev/changelog.md, AGENTS.md
+
+- Deployed war-machine cards now mimic unit-token backgrounds: team colour fill
+  (`BF`), team-colour stroke, **alliance-colour ring** (4 px, same order as
+  `drawToken`), and the team symbol behind the text using the same offset/size
+  alpha rules.
+- A deployed unit now **always selects the war-machine weapon** (`attackClass =
+  warmachine` / legacy flag) for its card, load/fire click, fire-mode range and
+  60° wedge, and unit→ship attacks — the active sidearm no longer leaks in.
+  `warMachineWeapon()` is exported from the units package.
+
 ## Deployed team styling + no reload for personal/magic weapons (2026-11-27, migration 188)
 **Files:** src/components/{ScenarioMap/useCanvasDraw.ts,TokenRenderer/drawToken.ts,WeaponEditor/WeaponFields.tsx}, src/packages/{units/lib/weaponParser.ts,infra/lib/weaponMappers.ts}, supabase/migrations/188_unit_weapon_reload_personal_magic_zero.sql, docs/dev/changelog.md, AGENTS.md
 

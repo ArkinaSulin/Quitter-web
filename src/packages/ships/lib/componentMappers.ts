@@ -25,14 +25,16 @@ export function mapComponentToTemplate(row: ShipComponent): ShipComponentTemplat
     range: 0,
     maxRange: 0,
     reloadSteps: 0,
-    maxTargets: 1,
+    maxTargets: 0,
+    numberOfAttacks: 1,
+    grapple: false,
+    ramType: 'none',
     magicDimension: 0,
     shape: 'circle',
     savingThrow: 'Dex',
     saveDC: 10,
     onSaveHalfOrNeg: true,
     ac: row.ac ?? 10,
-    isRam: !!row.isRam,
     terrainLegs: !!row.terrainLegs,
     groundMp: Math.max(0, Number(row.groundMp) || 0),
     threat: 0,
@@ -58,13 +60,15 @@ export function mapWeaponToTemplate(row: ShipWeapon): ShipComponentTemplate {
     maxRange: row.maxRange,
     reloadSteps: row.reloadSteps,
     maxTargets: row.maxTargets,
+    numberOfAttacks: row.numberOfAttacks,
+    grapple: row.grapple,
+    ramType: row.ramType,
     magicDimension: row.magicDimension,
     shape: row.shape,
     savingThrow: row.savingThrow,
     saveDC: row.saveDC,
     onSaveHalfOrNeg: row.onSaveHalfOrNeg,
     ac: row.ac ?? 10,
-    isRam: false,
     terrainLegs: false,
     groundMp: 0,
     threat: Math.max(0, Number(row.threat) || 0),
@@ -87,7 +91,8 @@ export function validateShipComponentTemplate(t: ShipComponentTemplate): string 
     if (t.minRange > t.range) return 'Min range cannot exceed range.';
     if (t.range > t.maxRange) return 'Range cannot exceed max range.';
     if (!Number.isFinite(t.reloadSteps) || t.reloadSteps < 0) return 'Reload steps must be 0 or more.';
-    if (!Number.isFinite(t.maxTargets) || t.maxTargets < 1) return 'Max targets must be 1 or more.';
+    if (!Number.isFinite(t.numberOfAttacks) || t.numberOfAttacks < 1) return 'Number of attacks must be 1 or more.';
+    if (!Number.isFinite(t.maxTargets) || t.maxTargets < 0) return 'Max targets must be 0 or more.';
     if (!Number.isFinite(t.magicDimension) || t.magicDimension < 0) return 'Area dimension must be 0 or more.';
     if (!Number.isFinite(t.saveDC) || t.saveDC < 0) return 'Save DC must be 0 or more.';
   }
@@ -119,7 +124,10 @@ export function componentTemplateToWeaponRow(t: ShipComponentTemplate) {
     range: t.range,
     max_range: t.maxRange,
     reload_steps: t.reloadSteps,
+    number_of_attacks: t.numberOfAttacks,
     max_targets: t.maxTargets,
+    grapple: t.grapple,
+    ram_type: t.ramType,
     threat: Math.max(0, t.threat || 0),
     dt: t.dt,
     crew: t.crew,

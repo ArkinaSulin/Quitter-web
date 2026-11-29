@@ -156,7 +156,7 @@ export function HalloweenSiegePresetBar({
             disabled={busy || !loaded}
             className="w-full bg-gray-800 text-white text-sm rounded px-2 py-1 border border-gray-700"
           >
-            <option value="">{loaded ? 'Select a sequence…' : 'Loading…'}</option>
+            <option value="">{loaded ? 'Select a sequence...' : 'Loading...'}</option>
             {presets.map(preset => (
               <option key={preset.id} value={preset.id}>{preset.name}</option>
             ))}

@@ -171,7 +171,7 @@ function HeroTokenLayer({
   const hitH = tokenH * 0.5;
 
   const openHeroMenu = (event: React.MouseEvent, hero: ShipHeroToken) => {
-    // Non-GM: no team menu — let the right-click fall through to the card menu.
+    // Non-GM: no team menu - let the right-click fall through to the card menu.
     if (!onHeroContextMenu) return;
     event.preventDefault();
     event.stopPropagation();
@@ -271,6 +271,7 @@ export function ShipLayout({
   build,
   stats,
   facing = 0,
+  rotateWithShip = true,
   readOnly = false,
   hideEmpty = false,
   heroesByCard,
@@ -295,13 +296,16 @@ export function ShipLayout({
   cardChecks,
   commandBonusByCard,
   targetOverlay,
+  onHoverWeaponCard,
 }: {
   build: ShipBuild;
   stats: ShipDerivedStats;
-  /** Runtime ship facing (0-5); the deck rotates while cards stay upright. */
+  /** Runtime ship facing (0-5). */
   facing?: number;
+  /** When true, cards and labels turn with the deck; otherwise the deck points up. */
+  rotateWithShip?: boolean;
   readOnly?: boolean;
-  /** Skip vacant slots (the region boxes stay) — used by the compact runtime window. */
+  /** Skip vacant slots (the region boxes stay) - used by the compact runtime window. */
   hideEmpty?: boolean;
   /** Boarded heroes keyed by deck card key. */
   heroesByCard?: Record<string, ShipHeroToken[]>;
@@ -354,6 +358,8 @@ export function ShipLayout({
     title: (card: ShipComponentCardData) => string;
     onTarget: (cardKey: string) => void;
   } | null;
+  /** Hover a weapon card: preview its firing area on the scenario map. */
+  onHoverWeaponCard?: (cardKey: string | null) => void;
 }) {
   const c = build.components;
   const m = stats.massBreakdown;
@@ -380,10 +386,7 @@ export function ShipLayout({
   const [tooltip, setTooltip] = useState<{ x: number; y: number; node: React.ReactNode } | null>(null);
   const deckWidth = Math.max(80, viewportSize.w - 8);
   const facingStep = ((Math.floor(Number(facing) || 0) % 6) + 6) % 6;
-  const layoutAngle = facingStep * 60;
-  const counterRotate: React.CSSProperties | undefined = layoutAngle !== 0
-    ? { transform: `rotate(${-layoutAngle}deg)` }
-    : undefined;
+  const layoutAngle = rotateWithShip ? facingStep * 60 : 0;
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -453,7 +456,7 @@ export function ShipLayout({
     if (component.canCombine) {
       addComponentCard(
         baseKey,
-        count > 1 ? `${name} ×${count}` : name,
+        count > 1 ? `${name} x${count}` : name,
         opts.aggregateTons,
         opts.aggregateCrew,
         component,
@@ -541,7 +544,7 @@ export function ShipLayout({
     if (comp.canCombine) {
       addComponentCard(
         sailKey,
-        build.sails > 1 ? `Sail ×${build.sails}` : 'Sail',
+        build.sails > 1 ? `Sail x${build.sails}` : 'Sail',
         m.sails,
         surviving.sails > 0 ? Math.max(1, Math.ceil(surviving.sails / 4)) : 0,
         comp,
@@ -564,7 +567,7 @@ export function ShipLayout({
     if (comp.canCombine) {
       addComponentCard(
         rudderKey,
-        build.rudders > 1 ? `Rudder ×${build.rudders}` : 'Rudder',
+        build.rudders > 1 ? `Rudder x${build.rudders}` : 'Rudder',
         m.rudders,
         surviving.rudders > 0 ? Math.max(1, Math.ceil(surviving.rudders / 2)) : 0,
         comp,
@@ -599,7 +602,7 @@ export function ShipLayout({
         note: undefined,
         kind: 'weapon',
         arcs: placed ? effectiveWeaponArcs(placed.region, build.weaponArcs?.[key]) : [],
-        arcRotation: facingStep * 60,
+        arcRotation: rotateWithShip ? 0 : facingStep * 60,
         reinforced: reinforced(build, key),
       };
     }
@@ -612,7 +615,7 @@ export function ShipLayout({
       cards[key] = {
         id: key,
         cardKey: key,
-        name: component.name ? `${component.name}${combined && count > 1 ? ` ×${count}` : ''}` : row.componentId,
+        name: component.name ? `${component.name}${combined && count > 1 ? ` x${count}` : ''}` : row.componentId,
         tons: combined ? Math.round((component.mass || 0) * count) : Math.round(component.mass || 0),
         ac: cardAc(component.ac),
         dt: cardDt(component.dt),
@@ -808,11 +811,16 @@ export function ShipLayout({
         onDrop={(e) => handleDrop(e, region, index)}
         onContextMenu={(e) => handleSlotMenu(e, region, index)}
         onMouseEnter={e => {
-          if (!minimal && !card.empty && card.cardKey) setTooltip({ x: e.clientX, y: e.clientY, node: cardTooltip(card) });
+          if (!minimal && !card.empty && card.cardKey) {
+            setTooltip({ x: e.clientX, y: e.clientY, node: cardTooltip(card) });
+            if (card.kind === 'weapon') onHoverWeaponCard?.(card.cardKey);
+          }
         }}
-        onMouseLeave={() => setTooltip(null)}
+        onMouseLeave={() => {
+          setTooltip(null);
+          onHoverWeaponCard?.(null);
+        }}
         className="relative h-full min-w-0"
-        style={counterRotate}
       >
         <ShipComponentCard
           data={{ ...card, minimal, destroyedBoxes, cardSteps, commandBonus }}
@@ -892,7 +900,7 @@ export function ShipLayout({
     return renderRowGroups(region, rows);
   };
 
-  // Body rows are explicit (1–2 slots); a lone slot centres via justify-center.
+  // Body rows are explicit (1-2 slots); a lone slot centres via justify-center.
   const renderBodyRows = (region: ShipDeckRegion) => {
     const rows: number[][] = [];
     let running = 0;
@@ -926,7 +934,7 @@ export function ShipLayout({
         className={`shrink-0 rounded-2xl bg-gray-900/30 px-1 py-1 ring-2 ring-inset ring-gray-600/80 ${hiddenRegion ? 'invisible' : ''} ${wrapperClass}`}
         style={wrapperStyle}
       >
-        <div className="mb-1 text-center text-[8px] uppercase tracking-widest text-gray-500" style={counterRotate}>
+        <div className="mb-1 text-center text-[8px] uppercase tracking-widest text-gray-500">
           {label}
         </div>
         <div
@@ -1105,7 +1113,7 @@ export function ShipLayout({
             </div>
           )}
 
-          <div className="text-center text-[8px] uppercase tracking-widest text-gray-600" style={counterRotate}>360°</div>
+          <div className="text-center text-[8px] uppercase tracking-widest text-gray-600">360deg</div>
 
           <div className="flex min-w-max justify-center gap-1">
             {showPort && <div className="shrink-0" style={regionWidth(1)}>{renderRegion('port', 'Port', 'column')}</div>}

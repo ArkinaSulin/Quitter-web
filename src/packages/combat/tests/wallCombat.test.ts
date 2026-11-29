@@ -58,7 +58,7 @@ describe('resolveWallAttack', () => {
   const wall = (over: Partial<Wall> = {}): Wall => ({ a: {}, b: {}, maxHp: 10, hp: 10, dt: 3, ...over });
 
   it('ignores damage below the DT (deflected)', () => {
-    const rng = () => 0.5; // 1d6 → 4
+    const rng = () => 0.5; // 1d6 -> 4
     const deflected = resolveWallAttack(wall({ dt: 5 }), bow, rng);
     expect(deflected.damage).toBe(4);
     expect(deflected.deflected).toBe(true);
@@ -67,7 +67,7 @@ describe('resolveWallAttack', () => {
   });
 
   it('lands a hit at exactly the DT', () => {
-    const rng = () => 0.5; // 1d6 → 4
+    const rng = () => 0.5; // 1d6 -> 4
     const atThreshold = resolveWallAttack(wall({ dt: 4 }), bow, rng);
     expect(atThreshold.deflected).toBe(false);
     expect(atThreshold.applied).toBe(4);
@@ -75,7 +75,7 @@ describe('resolveWallAttack', () => {
   });
 
   it('applies full damage when above the DT', () => {
-    const rng = () => 0.5; // 1d6 → 4
+    const rng = () => 0.5; // 1d6 -> 4
     const hit = resolveWallAttack(wall(), bow, rng);
     expect(hit.deflected).toBe(false);
     expect(hit.applied).toBe(4);
@@ -84,7 +84,7 @@ describe('resolveWallAttack', () => {
   });
 
   it('destroys the segment at 0 HP', () => {
-    const rng = () => 0.9; // 1d6 → 6
+    const rng = () => 0.9; // 1d6 -> 6
     const killed = resolveWallAttack(wall({ maxHp: 5, hp: 5 }), bow, rng);
     expect(killed.destroyed).toBe(true);
     expect(killed.wall.hp).toBe(0);
@@ -98,7 +98,7 @@ describe('resolveWallAttack', () => {
   });
 
   it('multi-attack sums the surviving hits (DT gate per hit)', () => {
-    const rng = () => 0.5; // each 1d6 → 4
+    const rng = () => 0.5; // each 1d6 -> 4
     const r = resolveWallAttack(wall({ dt: 3, maxHp: 30, hp: 30 }), bow, rng, 3);
     expect(r.damage).toBe(12);
     expect(r.applied).toBe(12);
@@ -108,7 +108,7 @@ describe('resolveWallAttack', () => {
 
   it('floors each roll at 1 (a negative-bonus weapon still chips the wall)', () => {
     const weak = { damageDice: '1d6-4', range: 1, maxRange: 1 };
-    // to-hit face 11 (hit AC 10), then 1d6-4 → 1 (raw -3 floored to 1)
+    // to-hit face 11 (hit AC 10), then 1d6-4 -> 1 (raw -3 floored to 1)
     let i = 0; const seq = [(11 - 0.5) / 20, 0];
     const r = resolveWallAttack(wall({ dt: 0 }), weak, () => seq[i++], 1);
     expect(r.rolls).toEqual([1]);
@@ -117,7 +117,7 @@ describe('resolveWallAttack', () => {
   });
 
   it('requires a to-hit vs the wall AC (a miss deals nothing)', () => {
-    // to-hit face 5 (+0 bonus) < AC 10 → miss, no damage roll.
+    // to-hit face 5 (+0 bonus) < AC 10 -> miss, no damage roll.
     const r = resolveWallAttack(wall(), bow, () => (5 - 0.5) / 20, 1);
     expect(r.hits).toBe(0);
     expect(r.toHit).toEqual([5]);

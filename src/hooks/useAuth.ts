@@ -6,7 +6,7 @@ import { getSessionUser, onAuthStateChange } from '@/packages/infra/supabase';
 
 /**
  * Synchronous-ish auth hydration. supabase-js v2 fires an INITIAL_SESSION event
- * immediately on subscribe using the stored session (localStorage — effectively a
+ * immediately on subscribe using the stored session (localStorage - effectively a
  * cookie), so `user` and `authLoading` settle on the first paint without waiting on
  * a network `getUser()` call. This eliminates the "flashes to login / kicked to
  * lobby" gaps on every page load.

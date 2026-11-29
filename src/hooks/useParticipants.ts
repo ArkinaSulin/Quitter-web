@@ -90,9 +90,10 @@ export function useParticipants(scenarioId: string, currentUserId?: string | nul
   }, [scenarioId, currentUserId]);
 
   // Re-fetch the roster periodically and on window focus, so team/role changes
-  // made by the DM reach this client even if a realtime event was missed — no
+  // made by the DM reach this client even if a realtime event was missed - no
   // need to quit and rejoin the scenario.
   const refreshRoster = useCallback(async () => {
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
     const { data, error } = await supabase
       .from('scenario_participants')
       .select('*')
@@ -102,14 +103,15 @@ export function useParticipants(scenarioId: string, currentUserId?: string | nul
   }, [scenarioId]);
 
   useEffect(() => {
-    const t = setInterval(refreshRoster, 10000);
+    const t = setInterval(refreshRoster, 30000);
     const onFocus = () => { refreshRoster(); };
+    const onVisibility = () => { if (document.visibilityState === 'visible') refreshRoster(); };
     window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearInterval(t);
       window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [refreshRoster]);
 

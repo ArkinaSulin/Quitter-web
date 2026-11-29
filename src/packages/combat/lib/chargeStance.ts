@@ -1,7 +1,7 @@
 // src/packages/combat/lib/chargeStance.ts
 // Which "declare a charge" command (if any) the context menu should offer for a
-// unit. A ground charge and a swoop share the same machinery — both simply set
-// `isCharging`, then the charge-move / CHARGE tick / free-attack path runs — so
+// unit. A ground charge and a swoop share the same machinery - both simply set
+// `isCharging`, then the charge-move / CHARGE tick / free-attack path runs - so
 // they share eligibility here and the same `charge` handler in the engine. The
 // only differences are the state (grounded vs airborne) and the label.
 import { Unit, Formation } from '@/types/gameProtocol';
@@ -13,7 +13,7 @@ export type ChargeStance = 'charge' | 'swoop';
 
 /**
  * An already-declared SWOOP: a fly-capable unit charging while actually airborne
- * (pass its own hex surface — `structureSurfaceAt`). The post-declaration half of
+ * (pass its own hex surface - `structureSurfaceAt`). The post-declaration half of
  * the charge/swoop rule; `chargeStanceFor` is the pre-declaration half, so both
  * live here.
  */
@@ -32,9 +32,9 @@ export interface ChargeStanceInput {
 
 /**
  * The charge command this unit may declare right now:
- *  - airborne + fly-capable → `'swoop'` (flying charge);
- *  - grounded, non-hero, charge-capable formation → `'charge'`;
- *  - otherwise → `null`.
+ *  - airborne + fly-capable -> `'swoop'` (flying charge);
+ *  - grounded, non-hero, charge-capable formation -> `'charge'`;
+ *  - otherwise -> `null`.
  *
  * A hanging climber is airborne but can't fly, so it gets nothing (it can't
  * charge along the ground mid-climb).

@@ -62,7 +62,7 @@ describe('flying', () => {
     expect(verticalGapDown(0, 10)).toBe(false); // target above
   });
 
-  it('elevationOffset: NE 45°; flyer = full, non-flyer = quarter, constant by height', () => {
+  it('elevationOffset: NE 45deg; flyer = full, non-flyer = quarter, constant by height', () => {
     expect(elevationOffset(0, 100)).toEqual({ dx: 0, dy: 0 });
     // Flyer = full hex radius at any height.
     const flyer = elevationOffset(10, 100, true);
@@ -102,7 +102,7 @@ describe('flying', () => {
     expect(elevationSliderRange(20, 3, false)).toEqual({ min: 0, max: 50, defaultValue: 20 });
     expect(elevationSliderRange(20, 3, true)).toEqual({ min: 10, max: 50, defaultValue: 20 });
     // A GROUNDED flyable over a ground-occupied hex must default to the 10-ft
-    // hover minimum (not 0 — else Move would stack it with the occupant).
+    // hover minimum (not 0 - else Move would stack it with the occupant).
     expect(elevationSliderRange(0, 1, true)).toEqual({ min: 10, max: 10, defaultValue: 10 });
     expect(elevationSliderRange(0, 2, true)).toEqual({ min: 10, max: 20, defaultValue: 10 });
     // Grounded over an EMPTY hex still defaults to 0 (may land).
@@ -179,21 +179,21 @@ describe('flying', () => {
   });
 
   it('rollFallDamage: one d6 per 10 ft fallen', () => {
-    // All-6 rng → every die is 6.
+    // All-6 rng -> every die is 6.
     const six = () => 0.999;
     expect(rollFallDamage(20, six)).toEqual({ total: 12, faces: [6, 6] });
     expect(rollFallDamage(15, six)).toEqual({ total: 6, faces: [6] }); // floor(15/10) = 1
     expect(rollFallDamage(9, six)).toEqual({ total: 0, faces: [] });
     expect(rollFallDamage(0, six)).toEqual({ total: 0, faces: [] });
-    // All-1 rng → every die is 1.
+    // All-1 rng -> every die is 1.
     const one = () => 0;
     expect(rollFallDamage(30, one)).toEqual({ total: 3, faces: [1, 1, 1] });
   });
 
   it('perTroopFallDamage: the roll is multiplied by the troop count', () => {
     const six = () => 0.999;
-    expect(perTroopFallDamage(20, 4, six)).toBe(48); // 2d6 (12) × 4
+    expect(perTroopFallDamage(20, 4, six)).toBe(48); // 2d6 (12) x 4
     expect(perTroopFallDamage(20, 0, six)).toBe(0);
-    expect(perTroopFallDamage(9, 5, six)).toBe(0);   // under 10 ft → no dice
+    expect(perTroopFallDamage(9, 5, six)).toBe(0);   // under 10 ft -> no dice
   });
 });

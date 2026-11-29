@@ -102,7 +102,7 @@ export function ShipImagePreview({
           </span>
         )}
       </div>
-      <p className="text-[9px] text-gray-600">7 hexes · 50 ft radius · positive offset moves up</p>
+      <p className="text-[9px] text-gray-600">7 hexes - 50 ft radius - positive offset moves up</p>
     </div>
   );
 }

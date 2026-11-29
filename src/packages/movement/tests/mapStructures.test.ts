@@ -121,7 +121,7 @@ describe('structuresToWalls', () => {
   it('maps in/out onto the canonical sides (outside = a)', () => {
     const walls = structuresToWalls({ '0,0,0': { templateId: 't1', outside: 'a' } }, templates);
     const w = walls['0,0,0'];
-    // a = OUTSIDE: no cover/flags. b = INSIDE: cover 2/2. (No face moveCost — the
+    // a = OUTSIDE: no cover/flags. b = INSIDE: cover 2/2. (No face moveCost - the
     // crossing cost is the structure climb, see structureStepClimb.)
     expect(w.a).toEqual({});
     expect(w.b).toEqual({ meleeAc: 2, rangedAc: 2 });
@@ -240,9 +240,9 @@ describe('max_org_level_allowed gates', () => {
       { source: 'hex structure' as const, name: 'Tower', max: 3, passes: true },
     ];
     const block = describeOrgGateBlock('Goblin Warrior C', 'Close Order', 2, { q: 1, r: 0 }, 'enter', gates);
-    expect(block?.plain).toBe('Goblin Warrior C cannot enter (1, 0) — Close Order (org level 2) exceeds the Spikes gate (org ≤ 0)');
-    expect(block?.verbose).toContain('✗ zone "Spikes": org ≤ 0 (level 2 exceeds)');
-    expect(block?.verbose).toContain('✓ hex structure "Tower": org ≤ 3');
+    expect(block?.plain).toBe('Goblin Warrior C cannot enter (1, 0) - Close Order (org level 2) exceeds the Spikes gate (org <= 0)');
+    expect(block?.verbose).toContain('X zone "Spikes": org <= 0 (level 2 exceeds)');
+    expect(block?.verbose).toContain('OK hex structure "Tower": org <= 3');
   });
 
   it('describeOrgGateBlock returns null when nothing blocks', () => {
@@ -296,20 +296,20 @@ describe('hex structure helpers', () => {
     expect(structureRangeBonus({ q: 1, r: 0 }, {}, templates)).toBe(0);
   });
 
-  it('structureStepClimb: a hex rise costs steps × mp_climb_up (undefined for open door / no structure)', () => {
+  it('structureStepClimb: a hex rise costs steps x mp_climb_up (undefined for open door / no structure)', () => {
     const templates = { tower: template({ id: 'tower', anchor: 'hex', elevation: 10 }) };
     const structures = { '1,0': { templateId: 'tower' } };
-    // Height 10 = 1 step; mp_climb_up default (edge helper) — override to 4 below.
+    // Height 10 = 1 step; mp_climb_up default (edge helper) - override to 4 below.
     const t4 = { tower: template({ id: 'tower', anchor: 'hex', elevation: 10, mpClimbUp: 4 }) };
     expect(structureStepClimb({ q: 0, r: 0 }, { q: 1, r: 0 }, structures, t4)).toBe(4);
     // A 20-ft tower = 2 steps.
     const structures20 = { '1,0': { templateId: 'tower' } };
     const t20 = { tower: template({ id: 'tower', anchor: 'hex', elevation: 20, mpClimbUp: 3 }) };
     expect(structureStepClimb({ q: 0, r: 0 }, { q: 1, r: 0 }, structures20, t20)).toBe(6);
-    // Open door → not a climb step.
+    // Open door -> not a climb step.
     const open = { '1,0': { templateId: 'tower', open: true } };
     expect(structureStepClimb({ q: 0, r: 0 }, { q: 1, r: 0 }, open, t4)).toBeUndefined();
-    // No structure → undefined.
+    // No structure -> undefined.
     expect(structureStepClimb({ q: 0, r: 0 }, { q: 2, r: 0 }, structures, t4)).toBeUndefined();
   });
 
@@ -369,7 +369,7 @@ describe('hex structure helpers', () => {
   });
 
   it('structureHexBlocked only hard-blocks on a negative MP (doors never gate hex entry)', () => {
-    // A closed distinct door (10 < 30) does NOT gate entry — you pay the structure MP.
+    // A closed distinct door (10 < 30) does NOT gate entry - you pay the structure MP.
     const gated = template({ id: 'gated', anchor: 'hex', mpClimbUp: 2, mpMountedUp: -1, doorHp: 10, maxHp: 30 });
     expect(structureHexBlocked({ q: 0, r: 0 }, { '0,0': { templateId: 'gated' } }, { gated }, false)).toBe(false);
     expect(structureHexBlocked({ q: 0, r: 0 }, { '0,0': { templateId: 'gated', open: false } }, { gated }, false)).toBe(false);
@@ -403,7 +403,7 @@ describe('hex structure helpers', () => {
   });
 });
 
-describe('structureZones (hex structures → ground zones)', () => {
+describe('structureZones (hex structures -> ground zones)', () => {
   it('expands a hex structure\'s modifiers into permanent zones; ignores edges', () => {
     const tower = template({ id: 'tower', anchor: 'hex', modifiers: [{ kind: 'range', dice: '1' }, { kind: 'block_attacks', mode: 'ranged', direction: 'in' }] });
     const zones = structureZones(
@@ -485,9 +485,9 @@ describe('door state & control (instance-relative)', () => {
     const t = template({ id: 'g', anchor: 'edge', elevation: 10, mpClimbUp: 4, doorHp: 30, maxHp: 100 });
     const key = edgeRef(0, 0, 0).key; // edge (0,0) -> (1,0)
     const closed = { [key]: { templateId: 'g' } };
-    // Closed door → a solid wall: 1 step × 4.
+    // Closed door -> a solid wall: 1 step x 4.
     expect(structureStepClimb({ q: 0, r: 0 }, { q: 1, r: 0 }, closed, { g: t })).toBe(4);
-    // Open door → a plain passage: no climb.
+    // Open door -> a plain passage: no climb.
     const open = { [key]: { templateId: 'g', open: true } };
     expect(structureStepClimb({ q: 0, r: 0 }, { q: 1, r: 0 }, open, { g: t })).toBeUndefined();
   });
@@ -521,9 +521,9 @@ describe('floatingUnits (units left unsupported after a structure is removed)', 
     const templates = { tower: template({ id: 'tower', anchor: 'hex', elevation: 10 }) };
     const onTop = unit({ elevation: 10 });
     const grounded = unit({ id: 'g', elevation: 0 });
-    // Tower still stands → nobody floats.
+    // Tower still stands -> nobody floats.
     expect(floatingUnits([onTop, grounded] as any, structures, templates)).toEqual([]);
-    // Tower gone → the unit on top is floating.
+    // Tower gone -> the unit on top is floating.
     expect(floatingUnits([onTop, grounded] as any, {}, templates).map(u => u.id)).toEqual(['u']);
   });
 
@@ -541,7 +541,7 @@ describe('floatingUnits (units left unsupported after a structure is removed)', 
     // Unit elevated at 10 in (0,0), gripping the tower on the neighbour (1,0).
     const climber = unit({ elevation: 10 });
     expect(floatingUnits([climber] as any, { '1,0': { templateId: 'tower' } }, { tower })).toEqual([]);
-    // A SHORTER structure does not support it → still floating.
+    // A SHORTER structure does not support it -> still floating.
     const short = template({ id: 'short', anchor: 'hex', elevation: 5 });
     expect(floatingUnits([climber] as any, { '1,0': { templateId: 'short' } }, { short }).map(u => u.id)).toEqual(['u']);
   });

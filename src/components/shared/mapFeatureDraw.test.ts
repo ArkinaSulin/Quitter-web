@@ -105,7 +105,7 @@ describe('edgeStructureVisuals (shared by scenario + Map Editor)', () => {
 });
 
 describe('mapTextStyles (single source for all three renderers)', () => {
-  it('scales HP and elevation at the SAME 12× rate (the reported bug)', () => {
+  it('scales HP and elevation at the SAME 12x rate (the reported bug)', () => {
     const a = mapTextStyles(1);
     const b = mapTextStyles(3);
     expect(b.hp.fontPx - a.hp.fontPx).toBe(24);

@@ -166,7 +166,7 @@ export function ShipComponentCard({ data, weaponInfo, functions }: { data: ShipC
         </div>
       )}
 
-      {data.kind === 'weapon' && weaponInfo ? (
+      {data.kind === 'weapon' && weaponInfo && (
         <div className="mt-auto flex items-center justify-between gap-1 pt-0.5">
           <span className={`text-[8px] ${weaponInfo?.armed ? 'text-emerald-300' : 'text-gray-400'}`}>
             {weaponInfo?.reloadLabel ?? 'load 0/0'}
@@ -182,8 +182,9 @@ export function ShipComponentCard({ data, weaponInfo, functions }: { data: ShipC
             {weaponInfo?.label ?? 'Fire'}
           </button>
         </div>
-      ) : functions && functions.length > 0 ? (
-        <div className="mt-auto flex flex-wrap gap-1 pt-0.5">
+      )}
+      {functions && functions.length > 0 && (
+        <div className={`flex flex-wrap gap-1 ${weaponInfo ? 'pt-0' : 'mt-auto pt-0.5'}`}>
           {functions.map(fn => (
             <button
               key={fn.label}
@@ -198,7 +199,8 @@ export function ShipComponentCard({ data, weaponInfo, functions }: { data: ShipC
             </button>
           ))}
         </div>
-      ) : data.note ? (
+      )}
+      {!weaponInfo && (!functions || functions.length === 0) && data.note ? (
         <div className="mt-auto pt-0.5 text-[7px] text-gray-500 truncate" title={data.note}>
           {data.note}
         </div>

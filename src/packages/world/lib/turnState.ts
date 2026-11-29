@@ -16,7 +16,7 @@ export function getActiveGroups(alliances: Record<string, AllianceGroup>): Allia
 
 /**
  * Advance from the current group to the next active group.
- * `null` means free play — the first active group starts.
+ * `null` means free play - the first active group starts.
  * `wrapped` is true when the cycle returns to the first group (full cycle complete).
  */
 export function advanceTurn(

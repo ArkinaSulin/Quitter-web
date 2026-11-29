@@ -1,6 +1,6 @@
 // src/components/MapEditor/MapEditor.tsx
 'use client';
-// Map Editor — author reusable map entities (background image + per-hex MP
+// Map Editor - author reusable map entities (background image + per-hex MP
 // entry costs), ScenarioMap-style: full-height canvas + a floating left panel
 // with Image / Movement cost tabs. Every edit autosaves to the `maps` table.
 
@@ -340,9 +340,9 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
     const rest = t.modifiers.filter(m => m.kind !== 'ac').map(modifierSummary);
     const door = t.doorHp ?? t.maxHp;
     const lines = [
-      `${t.anchor}${t.battlement ? ' · battlement' : ''}${t.barricade ? ' · barricade' : ''}${t.sinWave ? ' · sin wave' : ''}${t.ladder ? ' · ladder' : ''}`,
+      `${t.anchor}${t.battlement ? ' - battlement' : ''}${t.barricade ? ' - barricade' : ''}${t.sinWave ? ' - sin wave' : ''}${t.ladder ? ' - ladder' : ''}`,
       `Climb ${mpPairText(t.mpClimbUp, t.mpMountedUp)} up / ${mpPairText(t.mpClimbDown, t.mpMountedDown)} down MP per 10 ft`,
-      `HP ${t.maxHp} · DT ${t.dt}${structureHasDoor(t) ? ` · door ${door}` : ''}`,
+      `HP ${t.maxHp} - DT ${t.dt}${structureHasDoor(t) ? ` - door ${door}` : ''}`,
     ];
     if (melee || ranged) lines.push(`Cover AC melee ${melee} / ranged ${ranged}`);
     if (rest.length) lines.push(`Effects: ${rest.join(', ')}`);
@@ -377,7 +377,7 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
   }, [update]);
 
   if (loading) {
-    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading maps…</div>;
+    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading maps...</div>;
   }
 
   const panelDefs: { id: Tab; label: string }[] = [
@@ -394,10 +394,10 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
           <h1 className="text-xl font-bold text-yellow-300">Map Editor</h1>
           {capabilityReadOnly && (
             <span className="text-xs bg-gray-800 border border-gray-600 rounded px-2 py-0.5 text-gray-300">
-              Read-only — editing requires an author role
+              Read-only - editing requires an author role
             </span>
           )}
-          {busy && <span className="text-xs text-gray-500">saving…</span>}
+          {busy && <span className="text-xs text-gray-500">saving...</span>}
         </div>
         <div className="flex items-center gap-2 text-sm">
           {!capabilityReadOnly && (
@@ -441,7 +441,7 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
               />
             </div>
             <div className="space-y-1">
-              {maps.length === 0 && <p className="text-xs text-gray-500">No maps yet — create one.</p>}
+              {maps.length === 0 && <p className="text-xs text-gray-500">No maps yet - create one.</p>}
               {ownership.filter(maps, ownerFilter).map(m => (
                 <button
                   key={m.id}
@@ -452,7 +452,7 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
                   <span className="mt-0.5 block">
                     <OwnerChip ownership={ownership} ownerId={m.ownerId} />
                   </span>
-                  {m.imageUrl && <span className="text-gray-500 ml-1">· img</span>}
+                  {m.imageUrl && <span className="text-gray-500 ml-1">- img</span>}
                 </button>
               ))}
             </div>
@@ -516,7 +516,7 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
                   </div>
                   {!readOnly && (
                     <label className="mt-2 block text-xs bg-gray-800 border border-gray-600 rounded px-2 py-1.5 cursor-pointer text-center">
-                      Upload image…
+                      Upload image...
                       <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadImage(f); }} />
                     </label>
                   )}
@@ -546,7 +546,7 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
                         title={`Decrease offset ${axis.toUpperCase()} by 0.5%`}
                         className="w-5 h-5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs leading-none disabled:opacity-40"
                       >
-                        −
+                        -
                       </button>
                       <button
                         type="button"
@@ -563,14 +563,14 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
                     <>
                       <div className="space-y-0.5">
                         <div className="flex items-center justify-between gap-2 text-xs text-gray-400">
-                          <span>Offset X ({entity.offsetX.toFixed(1)}) — 0.5% of width</span>
+                          <span>Offset X ({entity.offsetX.toFixed(1)}) - 0.5% of width</span>
                           {nudgeButtons('x', stepX)}
                         </div>
                         <input type="range" min={-scaledW} max={scaledW} step={stepX} value={entity.offsetX} disabled={readOnly || scaledW <= 0} onChange={(e) => offset('x', Number(e.target.value))} className="w-full disabled:opacity-40" />
                       </div>
                       <div className="space-y-0.5">
                         <div className="flex items-center justify-between gap-2 text-xs text-gray-400">
-                          <span>Offset Y ({entity.offsetY.toFixed(1)}) — 0.5% of height</span>
+                          <span>Offset Y ({entity.offsetY.toFixed(1)}) - 0.5% of height</span>
                           {nudgeButtons('y', stepY)}
                         </div>
                         <input type="range" min={-scaledH} max={scaledH} step={stepY} value={entity.offsetY} disabled={readOnly || scaledH <= 0} onChange={(e) => offset('y', Number(e.target.value))} className="w-full disabled:opacity-40" />
@@ -595,7 +595,7 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
                 <p className="text-[10px] uppercase tracking-wide text-gray-500">Map structures</p>
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-1">
                   {Object.values(templates).length === 0 && (
-                    <p className="text-xs text-gray-500">No structure templates yet — author them in the Structure Workshop.</p>
+                    <p className="text-xs text-gray-500">No structure templates yet - author them in the Structure Workshop.</p>
                   )}
                   {Object.values(templates)
                     .sort((a, b) => a.name.localeCompare(b.name))
@@ -611,7 +611,7 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
                       >
                         <span className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle bg-black/80 border border-gray-500" />
                         {t.name}
-                        <span className="block text-[10px] text-gray-400">{t.anchor}{t.battlement ? ' · battlement' : ''}{t.barricade ? ' · barricade' : ''}{t.sinWave ? ' · sin wave' : ''}{t.ladder ? ' · ladder' : ''}{structureHasDoor(t) ? ` · door ${t.doorHp}` : ''} · {t.maxHp}hp</span>
+                        <span className="block text-[10px] text-gray-400">{t.anchor}{t.battlement ? ' - battlement' : ''}{t.barricade ? ' - barricade' : ''}{t.sinWave ? ' - sin wave' : ''}{t.ladder ? ' - ladder' : ''}{structureHasDoor(t) ? ` - door ${t.doorHp}` : ''} - {t.maxHp}hp</span>
                       </button>
                     ))}
                 </div>
@@ -623,7 +623,7 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
                 <p className="text-[10px] uppercase tracking-wide text-gray-500">Map effects (permanent)</p>
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-1">
                   {Object.values(effectTemplates).length === 0 && (
-                    <p className="text-xs text-gray-500">No zone-capable effects yet — author them in the Effect Workshop.</p>
+                    <p className="text-xs text-gray-500">No zone-capable effects yet - author them in the Effect Workshop.</p>
                   )}
                   {Object.values(effectTemplates).map(t => {
                     const active = effectTemplateId === t.id;
@@ -632,14 +632,14 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
                         key={t.id}
                         disabled={readOnly}
                         onClick={() => setEffectTemplateId(active ? null : t.id)}
-                        onMouseEnter={e => setTip({ lines: [t.name, `${t.scope} · ${t.defaultDuration} turn${t.defaultDuration === 1 ? '' : 's'}`, t.modifiers.map(modifierSummary).join(', ') || 'no modifiers'], note: effectsNote, x: e.clientX, y: e.clientY })}
+                        onMouseEnter={e => setTip({ lines: [t.name, `${t.scope} - ${t.defaultDuration} turn${t.defaultDuration === 1 ? '' : 's'}`, t.modifiers.map(modifierSummary).join(', ') || 'no modifiers'], note: effectsNote, x: e.clientX, y: e.clientY })}
                         onMouseMove={e => setTip(tip => (tip ? { ...tip, x: e.clientX, y: e.clientY } : tip))}
                         onMouseLeave={() => setTip(null)}
                         className={`w-full text-left text-xs px-2 py-1.5 rounded border ${active ? 'bg-yellow-700/40 border-yellow-500' : 'bg-gray-800 border-transparent hover:bg-gray-700'}`}
                       >
                         <span className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style={{ backgroundColor: t.color }} />
                         {t.name}
-                        <span className="block text-[10px] text-gray-400">{t.scope} · {t.modifiers.map(m => m.kind).join('+') || '—'}</span>
+                        <span className="block text-[10px] text-gray-400">{t.scope} - {t.modifiers.map(m => m.kind).join('+') || '-'}</span>
                       </button>
                     );
                   })}
@@ -693,7 +693,7 @@ export default function MapEditor({ readOnly: capabilityReadOnly = false }: { re
         </div>
       )}
 
-      {/* Shift + double-click a placed structure → instance editor. */}
+      {/* Shift + double-click a placed structure -> instance editor. */}
       {structureEditKey && entity?.structures[structureEditKey] && renderTemplates[entity.structures[structureEditKey].templateId] && (
         <StructureEditModal
           template={renderTemplates[entity.structures[structureEditKey].templateId]}

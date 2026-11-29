@@ -63,7 +63,7 @@ export function StructureEditModal({ template, instance, onSave, onClose, restri
   const patchMod = (i: number, p: Partial<EffectModifier>) => setMods(m => m.map((x, idx) => (idx === i ? { ...x, ...p } : x)));
 
   const save = () => {
-    // A DESTRUCTIBLE structure at 0 HP is destroyed — REMOVED from the map (edge and
+    // A DESTRUCTIBLE structure at 0 HP is destroyed - REMOVED from the map (edge and
     // hex alike). Decorative structures (max HP = 0, e.g. a ladder) have hp 0 by
     // default and must NOT be removed by an ordinary edit.
     if (maxHp > 0 && hp <= 0 && onRemove) {
@@ -80,7 +80,7 @@ export function StructureEditModal({ template, instance, onSave, onClose, restri
       <div className="w-[min(640px,calc(100vw-24px))] max-h-[calc(100vh-48px)] overflow-y-auto rounded-lg border border-gray-700 bg-[#11111f] p-4 space-y-3" onMouseDown={e => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-amber-300">{template.name}</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-white text-xl leading-none">×</button>
+          <button onClick={onClose} className="text-gray-400 hover:text-white text-xl leading-none">x</button>
         </div>
         <p className="text-[11px] text-gray-500">{template.description}</p>
 
@@ -179,7 +179,7 @@ export function StructureEditModal({ template, instance, onSave, onClose, restri
             <div className="flex gap-2 justify-end pt-1">
               {onEditEffects && (
                 <button onClick={onEditEffects} className="px-3 py-1.5 rounded text-sm bg-gray-700 hover:bg-gray-600">
-                  Effects on this hex…
+                  Effects on this hex...
                 </button>
               )}
               {onRemove && (

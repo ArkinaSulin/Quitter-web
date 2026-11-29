@@ -1,6 +1,6 @@
 'use client';
 // src/components/ScenarioMap/AiPanel.tsx
-// AI assist — the GM's "plot then execute" tool. Teams dropped into the AI
+// AI assist - the GM's "plot then execute" tool. Teams dropped into the AI
 // control box get checkmarked units; Preview runs the pure planner and draws
 // routes on the canvas; Execute replays the plan through the NORMAL action
 // path (performMove / performAttack), one command at a time, with the GM able
@@ -51,7 +51,7 @@ interface AiPanelProps {
   structures: MapStructures;
   structureTemplates: Record<string, StructureTemplate>;
   groundZones: GroundEffect[];
-  /** Map grid radius (axial ring) — routed flee stops at this rim. */
+  /** Map grid radius (axial ring) - routed flee stops at this rim. */
   gridRadius?: number;
   /** Scenario "Reactive archery": the AI stops before a ZoC too. */
   archerReactionEnabled?: boolean;
@@ -249,7 +249,7 @@ export function AiPanel({
 
   const visibleHexes = useMemo(() => {
     if (!fogOfWarEnabled || !activeGroup) return null;
-    // The AI's own side is the active alliance — its sight (incl. darkvision)
+    // The AI's own side is the active alliance - its sight (incl. darkvision)
     // is the reveal set. Hidden units never reveal.
     return computeVisibleHexes(units, activeGroup, alliances, sightRadius);
   }, [units, alliances, fogOfWarEnabled, sightRadius, activeGroup]);
@@ -257,7 +257,7 @@ export function AiPanel({
   const handlePreview = async () => {
     if (!activeGroup || thinking) return;
     setThinking(true);
-    setStatusText('AI thinking…');
+    setStatusText('AI thinking...');
     setBatchDone(false);
     const ctx = {
       units,
@@ -313,7 +313,7 @@ export function AiPanel({
         workerRef.current = null;
         watchdogRef.current = null;
         setThinking(false);
-        addError('AI preview timed out after 30 seconds — try fewer AI teams or a smaller map.');
+        addError('AI preview timed out after 30 seconds - try fewer AI teams or a smaller map.');
         setStatusText('AI preview timed out.');
       }, 30_000);
       worker.onmessage = (event: MessageEvent<AiPlannerResponse>) => {
@@ -392,7 +392,7 @@ export function AiPanel({
     setPlans(null);
     setRemaining(remainingRef.current.map(u => ({ ...u, steps: [...u.steps] })));
     setStage('running');
-    setStatusText('Executing…');
+    setStatusText('Executing...');
     setPhaseTick(t => t + 1);
     void pump();
   };
@@ -409,7 +409,7 @@ export function AiPanel({
       if (remainingRef.current.length === 0) {
         setStage('idle');
         setBatchDone(true);
-        setStatusText('Execute complete — units that still have actions/MP keep their checkmark.');
+        setStatusText('Execute complete - units that still have actions/MP keep their checkmark.');
         setRemaining([]);
       } else if (cancelRef.current) {
         setStage('idle');
@@ -418,7 +418,7 @@ export function AiPanel({
         setRemaining(null);
       } else {
         setStage('paused');
-        setStatusText('Paused — use Step, Resume, or Cancel.');
+        setStatusText('Paused - use Step, Resume, or Cancel.');
       }
     } finally {
       busyRef.current = false;
@@ -428,14 +428,14 @@ export function AiPanel({
   const handlePause = () => {
     autoRef.current = false;
     setStage('paused');
-    setStatusText('Paused — use Step, Resume, or Cancel.');
+    setStatusText('Paused - use Step, Resume, or Cancel.');
   };
 
   const handleResume = () => {
     if (remainingRef.current.length === 0) return;
     autoRef.current = true;
     setStage('running');
-    setStatusText('Executing…');
+    setStatusText('Executing...');
     void pump();
   };
 
@@ -449,11 +449,11 @@ export function AiPanel({
       if (remainingRef.current.length === 0) {
         setStage('idle');
         setBatchDone(true);
-        setStatusText('Execute complete — use Undo Execute to rewind the batch.');
+        setStatusText('Execute complete - use Undo Execute to rewind the batch.');
         setRemaining([]);
       } else {
         setStage('paused');
-        setStatusText('Stepped — use Step, Resume, or Cancel.');
+        setStatusText('Stepped - use Step, Resume, or Cancel.');
       }
     } finally {
       busyRef.current = false;
@@ -468,12 +468,12 @@ export function AiPanel({
     setPlans(null);
     setStage('idle');
     setBatchDone(true); // whatever already executed can still be undone as a batch
-    setStatusText('Remainder cancelled — Preview again on the latest board state.');
+    setStatusText('Remainder cancelled - Preview again on the latest board state.');
   };
 
   const handleUndoExecute = async () => {
     if (!batchDone || baselineRef.current === null) return;
-    setStatusText('Undoing execute…');
+    setStatusText('Undoing execute...');
     for (let i = 0; i < 80; i++) {
       const props = propsRef.current;
       if (!props) break;
@@ -513,7 +513,7 @@ export function AiPanel({
     }
     const live = props.units.find(u => u.id === step.unitId && !u.isDeleted);
     if (!live || (live.currentUnitHp ?? 0) <= 0 || live.hidden) {
-      addMessage(`${head.unitId} is no longer available — skipped`);
+      addMessage(`${head.unitId} is no longer available - skipped`);
       head.steps.shift();
       if (head.steps.length === 0) remainingRef.current.shift();
       setPhaseTick(t => t + 1);
@@ -522,7 +522,7 @@ export function AiPanel({
     try {
       if (step.kind === 'move') {
         if (isHorizontalClimbMove(live, step.to, props.structures, props.structureTemplates)) {
-          addMessage(`${live.unitName} cannot climb horizontally along the wall — climb up or down first`);
+          addMessage(`${live.unitName} cannot climb horizontally along the wall - climb up or down first`);
         } else {
         const originSurface = unitStandingSurface(live, props.structures, props.structureTemplates);
         const endElevation = step.elevation ?? (live.elevation ?? 0);
@@ -547,6 +547,7 @@ export function AiPanel({
           zones: props.groundZones,
           isMounted: mounted,
           waiveClimb,
+          surface: originSurface,
         });
         const passThrough = new Set<string>(
           Array.from(doorPassThroughHexes(props.structures, props.structureTemplates, occ)),
@@ -565,11 +566,11 @@ export function AiPanel({
         const reachUnit = mode === 'fly'
           ? { ...live, movementPoints: flyMax(live), movementPointsAvailable: live.flySpeedAvailable ?? 0 }
           : live;
-        const entry = computeReachableMap(reachUnit, budget, occ, threat, costOf, false, blockedEdge, undefined, passThrough, org, !!props.archerReactionEnabled).get(hexKeyOf(step.to));
+        const entry = computeReachableMap(reachUnit, budget, occ, threat, costOf, false, blockedEdge, undefined, passThrough, org, true).get(hexKeyOf(step.to));
         if (!entry || entry.needsTurn || budget < 1) {
-          addMessage(`${live.unitName} can no longer reach its plotted hex — skipped`);
+          addMessage(`${live.unitName} can no longer reach its plotted hex - skipped`);
         } else {
-          setStatusText(`${live.unitName} → moves to (${step.to.q}, ${step.to.r})`);
+          setStatusText(`${live.unitName} -> moves to (${step.to.q}, ${step.to.r})`);
           await props.performMove(live, step.to, entry.cost, false, maxMP, step.elevation);
         }
         }
@@ -588,9 +589,9 @@ export function AiPanel({
           });
           if (next) {
             target = next.unit;
-            addMessage(`${live.unitName} retargets ${target.unitName} — the original target routed`);
+            addMessage(`${live.unitName} retargets ${target.unitName} - the original target routed`);
           } else {
-            addMessage(`${live.unitName} skips its attack — the target routed and no non-routed target is legal`);
+            addMessage(`${live.unitName} skips its attack - the target routed and no non-routed target is legal`);
             target = undefined;
           }
         }
@@ -601,18 +602,18 @@ export function AiPanel({
         // the move spent it. Do not require another action for this attack.
         const freeChargeAttack = !!step.charge && live.isCharging;
         if (isUnitRouted(live) || !target || legal.length === 0 || (!freeChargeAttack && (live.actionsAvailable ?? 0) < 1) || (live.attacksUsed ?? 0) >= cap) {
-          addMessage(isUnitRouted(live) ? `${live.unitName} is routing — it cannot attack` : `${live.unitName} can no longer attack its target — skipped`);
+          addMessage(isUnitRouted(live) ? `${live.unitName} is routing - it cannot attack` : `${live.unitName} can no longer attack its target - skipped`);
         } else {
-          setStatusText(`${live.unitName} → attacks ${target.unitName}`);
+          setStatusText(`${live.unitName} -> attacks ${target.unitName}`);
           await props.performAttack(live, target, false, { isCharging: !!step.charge });
         }
       } else if (step.kind === 'turn') {
         const freeRotate = live.isHero || live.currentFormation === 'Scattered' || isUnitRouted(live);
         if (!freeRotate && (live.movementPointsAvailable ?? 0) < 1 && (live.flySpeedAvailable ?? 0) < 1 && (live.actionsAvailable ?? 0) < 1) {
-          addMessage(`${live.unitName} cannot afford the turn — remaining steps skipped`);
+          addMessage(`${live.unitName} cannot afford the turn - remaining steps skipped`);
           head.steps.length = 0;
         } else {
-          setStatusText(`${live.unitName} → turns ${step.dir}`);
+          setStatusText(`${live.unitName} -> turns ${step.dir}`);
           await props.rotateUnit(live, step.dir, props.unitMaxMP(live));
         }
       } else if (step.kind === 'formation') {
@@ -620,50 +621,50 @@ export function AiPanel({
         if (live.currentFormation === f) {
           // Already there (e.g. a rally already handled by the DM).
         } else if (isUnitRouted(live)) {
-          addMessage(`${live.unitName} is routing — formation change skipped`);
+          addMessage(`${live.unitName} is routing - formation change skipped`);
         } else if (!(live.formationAvailability ?? []).includes(f)) {
-          addMessage(`${live.unitName} cannot adopt ${f} — skipped`);
+          addMessage(`${live.unitName} cannot adopt ${f} - skipped`);
         } else if (!isFormationChangeAffordable(live, props.unitMaxMP(live))) {
-          addMessage(`${live.unitName} cannot afford ${f} — skipped`);
+          addMessage(`${live.unitName} cannot afford ${f} - skipped`);
         } else {
-          setStatusText(`${live.unitName} → forms ${f}`);
+          setStatusText(`${live.unitName} -> forms ${f}`);
           await props.changeFormation(live, f, props.formationsMap);
         }
       } else if (step.kind === 'climbAttack') {
-        setStatusText(`${live.unitName} → climbs to attack`);
+        setStatusText(`${live.unitName} -> climbs to attack`);
         await props.performClimbAttack(live.id, step.targetId);
       } else if (step.kind === 'climb') {
         if (!canAffordClimbStep(live, step.to)) {
-          addError(`${live.unitName} cannot afford the climb — no action/MP left`);
+          addError(`${live.unitName} cannot afford the climb - no action/MP left`);
         } else {
-          setStatusText(`${live.unitName} → climbs to the structure top`);
+          setStatusText(`${live.unitName} -> climbs to the structure top`);
           const originSurface = unitStandingSurface(live, props.structures, props.structureTemplates);
           await props.handleClimbMove(live, step.to, originSurface);
         }
       } else if (step.kind === 'climbOver') {
-        setStatusText(`${live.unitName} → climbs over the wall`);
+        setStatusText(`${live.unitName} -> climbs over the wall`);
         await props.performClimbOver(live.id, step.to, step.descent);
       } else if (step.kind === 'drop') {
-        setStatusText(`${live.unitName} → drops from the wall`);
+        setStatusText(`${live.unitName} -> drops from the wall`);
         const feet = Math.max(0, (live.elevation ?? 0) - structureSurfaceAt(step.to, props.structures, props.structureTemplates));
         await props.performDescentDrop(live, step.to, feet);
       } else if (step.kind === 'charge') {
-        setStatusText(`${live.unitName} → charges`);
+        setStatusText(`${live.unitName} -> charges`);
         await props.charge(live);
       } else if (step.kind === 'swoop') {
-        setStatusText(`${live.unitName} → swoops on its target`);
+        setStatusText(`${live.unitName} -> swoops on its target`);
         await props.performSwoopDrop(live.id, step.targetId);
       } else if (step.kind === 'chargeEnd') {
         // An AGR-failed charge already ended itself (and dropped org) inside
         // performAttack; avoid a duplicate CHARGE_END log.
         if (live.isCharging) await props.performChargeEnd(live, false);
       } else if (step.kind === 'weapon') {
-        setStatusText(`${live.unitName} → switches weapon`);
+        setStatusText(`${live.unitName} -> switches weapon`);
         await props.selectWeapon(live, step.weaponIndex);
       }
     } catch (err) {
       console.error('AiPanel executeOne error', err);
-      addError(`AI action for ${live.unitName} failed — skipped`);
+      addError(`AI action for ${live.unitName} failed - skipped`);
     }
     head.steps.shift();
     if (head.steps.length === 0) remainingRef.current.shift();
@@ -711,18 +712,18 @@ export function AiPanel({
       </div>
 
       {activeGroup === null && (
-        <p className="text-gray-500 text-[11px]">AI assist waits for Turn 1 — free play is for GM setup.</p>
+        <p className="text-gray-500 text-[11px]">AI assist waits for Turn 1 - free play is for GM setup.</p>
       )}
       {activeGroup !== null && (
         <p className="text-gray-500 text-[11px]">
           Only teams on the {activeGroup} turn act now. Each selected team fights its enemies only
-          (friendly → enemy, enemy → friendly).
+          (friendly {'->'} enemy, enemy {'->'} friendly).
         </p>
       )}
 
       <div className="flex items-center gap-1.5">
         <span className="text-[11px] uppercase tracking-wider text-gray-500">Basic rules</span>
-        <span className="text-[10px] text-gray-400">melee · ranged · flying · mounted</span>
+        <span className="text-[10px] text-gray-400">melee - ranged - flying - mounted</span>
       </div>
 
       {/* Team chips: drag into the control box (or click). */}
@@ -738,7 +739,7 @@ export function AiPanel({
               className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
                 inBox.has(team) ? 'border-amber-400 text-amber-200 bg-amber-400/10' : 'border-gray-700 text-gray-400 hover:border-gray-500'
               }`}
-              title={`${allianceOf({ team }, alliances)}${inBox.has(team) ? ' — in AI box (click to remove)' : ''}`}
+              title={`${allianceOf({ team }, alliances)}${inBox.has(team) ? ' - in AI box (click to remove)' : ''}`}
             >
               {team}
             </button>
@@ -757,7 +758,7 @@ export function AiPanel({
           }}
         >
           {aiTeams.length === 0 ? (
-            <p className="text-gray-500 text-[11px]">AI control box — drag teams here</p>
+            <p className="text-gray-500 text-[11px]">AI control box - drag teams here</p>
           ) : (
             aiTeams.map(team => {
               const grp = allianceOf({ team }, alliances);
@@ -770,10 +771,10 @@ export function AiPanel({
                     />
                     <span className="capitalize text-gray-200">{team}</span>
                     <span className="text-gray-500">({grp})</span>
-                    <span className="text-gray-500">vs {Array.from(enemyGroupsOf(grp)).join(', ') || '—'}</span>
+                    <span className="text-gray-500">vs {Array.from(enemyGroupsOf(grp)).join(', ') || '-'}</span>
                   </span>
                   <button className="text-gray-400 hover:text-white" onClick={() => toggleTeam(team)} title="Remove">
-                    ✕
+                    X
                   </button>
                 </div>
               );

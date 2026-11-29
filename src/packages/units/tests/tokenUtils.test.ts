@@ -171,7 +171,7 @@ describe('generateDotPositions', () => {
     expect(phalanxGap).toBeCloseTo(8, 1);
   });
 
-  it('uses 2 rings (12+8) for mounted Scattered ≤ 20 troops', () => {
+  it('uses 2 rings (12+8) for mounted Scattered <= 20 troops', () => {
     const positions = generateDotPositions(20, 20, 'Scattered', true, 160, 120, 4, 100);
 
     expect(positions).toHaveLength(20);

@@ -55,8 +55,8 @@ export function CampaignDropModal({
       <div className="w-full max-w-md rounded-lg border border-gray-600 bg-gray-800 p-3 text-sm text-white shadow-xl">
         <div className="mb-1 font-semibold text-amber-200">Place Campaign Ship</div>
         <p className="mb-2 text-[11px] text-gray-400">
-          Pick a version and the state it starts in. “Full” restores hull and crew
-          to 100%. “Latest” keeps the version’s last recorded damage.
+          Pick a version and the state it starts in. "Full" restores hull and crew
+          to 100%. "Latest" keeps the version's last recorded damage.
         </p>
 
         <label className="mb-2 block text-[11px] text-gray-400">
@@ -68,7 +68,7 @@ export function CampaignDropModal({
           >
             {ordered.map(row => (
               <option key={row.id} value={row.id}>
-                {campaignDisplayName(row)} · HP {row.shipHp}/{row.shipHpMax}
+                {campaignDisplayName(row)} - HP {row.shipHp}/{row.shipHpMax}
               </option>
             ))}
           </select>
@@ -123,7 +123,7 @@ export function CampaignDropModal({
               className="mt-0.5 w-full rounded border border-gray-600 bg-gray-700 px-2 py-1 text-xs text-white"
             />
             <span className="mt-0.5 block text-[10px] text-gray-500">
-              This version will be “{version.name} {romanNumeral(nextNumeral)}”.
+              This version will be "{version.name} {romanNumeral(nextNumeral)}".
             </span>
           </label>
         )}

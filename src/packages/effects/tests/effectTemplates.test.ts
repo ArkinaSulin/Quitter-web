@@ -60,7 +60,7 @@ describe('modifierSummary', () => {
   });
 
   it('renders the max_org_level_allowed cap as a cap and keeps heal', () => {
-    expect(modifierSummary({ kind: 'max_org_level_allowed', dice: '1' })).toBe('max org level ≤1');
+    expect(modifierSummary({ kind: 'max_org_level_allowed', dice: '1' })).toBe('max org level <=1');
     expect(modifierSummary({ kind: 'dot', dice: '1d6', healing: true })).toBe('dot 1d6 heal');
   });
 
@@ -99,7 +99,7 @@ describe('modifierScopeConflict', () => {
   });
 });
 
-describe('parseModifiers — block_attacks', () => {
+describe('parseModifiers - block_attacks', () => {
   it('keeps mode and direction sub-state', () => {
     const [m] = parseModifiers([{ kind: 'block_attacks', mode: 'ranged', direction: 'in' }]);
     expect(m).toEqual({ kind: 'block_attacks', mode: 'ranged', direction: 'in' });

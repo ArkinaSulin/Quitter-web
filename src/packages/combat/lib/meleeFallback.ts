@@ -9,7 +9,7 @@ import { StructureTemplate } from '@/types/structure';
 /**
  * Fists: the last-resort melee weapon used by a unit whose active weapon is
  * ranged (or thrown) and that owns no melee weapon. Follows every regular melee
- * weapon rule — 1 action, AGR check, roll to hit, causes retaliation.
+ * weapon rule - 1 action, AGR check, roll to hit, causes retaliation.
  */
 export const FISTS_WEAPON: Weapon = {
   name: 'Fists',
@@ -32,7 +32,7 @@ export const FISTS_WEAPON: Weapon = {
 
 /**
  * A melee weapon: both range and maxRange are 1 or under. A thrown weapon
- * (range 1 but maxRange > 1, e.g. a throw dagger) is NOT melee — it cannot be
+ * (range 1 but maxRange > 1, e.g. a throw dagger) is NOT melee - it cannot be
  * used at adjacency and the unit falls back to another melee weapon or Fists.
  */
 export function isMeleeWeapon(w: Pick<Weapon, 'range' | 'maxRange'> | null | undefined): boolean {
@@ -55,11 +55,11 @@ export function isAdjacentDistance(dist: number): boolean {
 /** Can these units have a MELEE exchange (the universal melee-reach rule)?
  *  - SAME hex: within 10 ft vertically (up OR down).
  *  - ADJACENT hex: the SAME elevation only (a 10-ft gap in an adjacent hex is
- *    out of reach — you must be at the same elevation, or in the same column).
+ *    out of reach - you must be at the same elevation, or in the same column).
  *  Anything further is out of reach. The formation arc gate (`canMeleeTarget`)
  *  still narrows the DIRECTIONS: hero/Scattered reach all around, formed units
- *  front-2. Net: hero/Scattered = 6 adjacent + own column ±10 ft (8 hexes);
- *  formed = front-2 + own column ±10 ft. */
+ *  front-2. Net: hero/Scattered = 6 adjacent + own column +/-10 ft (8 hexes);
+ *  formed = front-2 + own column +/-10 ft. */
 export function isMeleeReachable(
   attacker: Pick<Unit, 'hex' | 'elevation'>,
   target: Pick<Unit, 'hex' | 'elevation'>,
@@ -81,7 +81,7 @@ export function isMeleeReachable(
  * Which kind of attack a weapon makes against a target, by geometry + kill zone:
  *  - a MAGIC weapon always acts at range;
  *  - at adjacency, a melee weapon is melee, and a RANGED weapon is melee only when
- *    the attacker stands in the target's kill zone (engaged frontally) — otherwise
+ *    the attacker stands in the target's kill zone (engaged frontally) - otherwise
  *    it fires at point-blank;
  *  - beyond adjacency, a ranged/thrown weapon is ranged; a melee weapon cannot
  *    reach (`none`).

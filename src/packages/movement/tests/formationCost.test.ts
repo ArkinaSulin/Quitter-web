@@ -105,7 +105,7 @@ describe('isFormationChangeAffordable', () => {
     // moveBudgetUnit maps the active pool into `movementPointsAvailable`.
     const unit = { movementPointsAvailable: 0, flySpeedAvailable: 5, flySpeed: 8, actionsAvailable: 0 };
     const flyBudget = moveBudgetUnit(unit, 'fly'); // { movementPointsAvailable: 5, actionsAvailable: 0 }
-    expect(isFormationChangeAffordable(flyBudget, flyMax(unit))).toBe(true); // 5 ≥ cost 4
+    expect(isFormationChangeAffordable(flyBudget, flyMax(unit))).toBe(true); // 5 >= cost 4
     // The ground pool alone would (wrongly) say unaffordable.
     expect(isFormationChangeAffordable(moveBudgetUnit(unit, 'ground'), 0)).toBe(false);
   });

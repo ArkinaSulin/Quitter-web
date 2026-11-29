@@ -28,17 +28,17 @@ export function shipRangeBand(distance: number, weapon: Pick<ShipWeapon, 'minRan
 }
 
 /**
- * Relative sector of a target at any range: four roughly 90° sectors around the
+ * Relative sector of a target at any range: four roughly 90deg sectors around the
  * ship's facing. The dial uses the same spans, so bow/starboard/stern/port all
  * cover about a quarter circle. Hex targets near a boundary are assigned by
  * their centre bearing.
- * `arcsEnabled` false = 360°.
+ * `arcsEnabled` false = 360deg.
  */
 export function shipTargetArc(origin: Hex, facing: number, target: Hex): WeaponArc | null {
   const dq = target.q - origin.q;
   const dr = target.r - origin.r;
   if (dq === 0 && dr === 0) return null;
-  // Axial -> screen bearing (0° = north, clockwise positive).
+  // Axial -> screen bearing (0deg = north, clockwise positive).
   const x = dq + dr / 2;
   const y = (dr * Math.sqrt(3)) / 2;
   const bearing = ((Math.atan2(x, -y) * 180) / Math.PI + 360) % 360;
@@ -75,7 +75,7 @@ export function shipAttackMode(
   if (band === 'outOfRange') return { mode: 'none', reason: 'Out of range.' };
   const arc = shipTargetArc(origin, facing, target);
   if (!shipArcAllowed(arcs, arc, arcsEnabled)) {
-    return { mode: 'none', reason: 'Target is outside this weapon’s firing arc.' };
+    return { mode: 'none', reason: 'Target is outside this weapon\'s firing arc.' };
   }
   return band === 'disadvantage'
     ? { mode: 'disadvantage', reason: 'Beyond normal range (disadvantage).' }
@@ -131,7 +131,7 @@ export function pickShipComponent(cards: ShipHitCard[], rng: () => number = Math
   return eligible[eligible.length - 1] ?? null;
 }
 
-/** One component ton per full 10 damage (14 → 1, 21 → 2, 49 → 4). */
+/** One component ton per full 10 damage (14 -> 1, 21 -> 2, 49 -> 4). */
 export function componentTonsForDamage(damage: number): number {
   return Math.max(0, Math.floor((Number(damage) || 0) / 10));
 }

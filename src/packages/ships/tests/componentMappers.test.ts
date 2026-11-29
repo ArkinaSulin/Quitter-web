@@ -22,7 +22,7 @@ const weaponTemplate = () => ({
   range: 1,
   maxRange: 1,
   reloadSteps: 1,
-    maxTargets: 1,
+    maxTargets: 1, numberOfAttacks: 1, grapple: false, ramType: 'none' as const,
   magicDimension: 0,
   shape: 'circle' as const,
   savingThrow: 'Dex' as const,
@@ -30,7 +30,6 @@ const weaponTemplate = () => ({
   onSaveHalfOrNeg: true,
   ac: 10,
   imageUrl: '',
-  isRam: false,
 });
 
 describe('component workshop mappers', () => {
@@ -63,13 +62,15 @@ describe('component workshop mappers', () => {
     const t = mapWeaponToTemplate({
       id: 'w1', name: 'heavy ram', mass: 3, damage: '6d10',
       minRange: 0, range: 1, maxRange: 1, reloadSteps: 1,
-    maxTargets: 1,
+    maxTargets: 1, numberOfAttacks: 1, grapple: false, ramType: 'none' as const,
       magicDimension: 0, shape: 'circle', savingThrow: 'Dex', saveDC: 10, onSaveHalfOrNeg: true,
       dt: 15, crew: 2, cost: 100, ammoCost: null, ac: 10,
     });
     expect(t.kind).toBe('weapon');
     expect(t.builtIn).toBe(false);
     expect(t.reloadSteps).toBe(1);
+    expect(t.numberOfAttacks).toBe(1);
+    expect(t.ramType).toBe('none');
     expect(componentTemplateToWeaponRow(t)).toMatchObject({
       name: 'heavy ram',
       mass: 3,
@@ -77,6 +78,9 @@ describe('component workshop mappers', () => {
       range: 1,
       max_range: 1,
       reload_steps: 1,
+      number_of_attacks: 1,
+      ram_type: 'none',
+      grapple: false,
     });
   });
 
@@ -97,6 +101,9 @@ describe('component workshop validation', () => {
     expect(validateShipComponentTemplate({ ...weaponTemplate(), minRange: 2, range: 1 })).toContain('Min range');
     expect(validateShipComponentTemplate({ ...weaponTemplate(), range: 2, maxRange: 1 })).toContain('Range');
     expect(validateShipComponentTemplate({ ...weaponTemplate(), reloadSteps: -1 })).toContain('Reload');
+    expect(validateShipComponentTemplate({ ...weaponTemplate(), numberOfAttacks: 0 })).toContain('attacks');
+    expect(validateShipComponentTemplate({ ...weaponTemplate(), maxTargets: -1 })).toContain('Max targets');
+    expect(validateShipComponentTemplate({ ...weaponTemplate(), maxTargets: 0 })).toBeNull();
     expect(validateShipComponentTemplate(weaponTemplate())).toBeNull();
   });
 });

@@ -24,7 +24,7 @@ export function elevationGapHexes(a: number | undefined, b: number | undefined):
 
 /**
  * Is a unit at `elevation` actually AIRBORNE over a hex whose walkable surface
- * is `surface` (pass `structureSurfaceAt(hex)`)? The ONE definition — an
+ * is `surface` (pass `structureSurfaceAt(hex)`)? The ONE definition - an
  * air-capable garrison standing on a structure (`elevation === surface`) is
  * grounded, not flying.
  */
@@ -54,7 +54,7 @@ export function verticalGapDown(upperElevation: number | undefined, targetElevat
 
 /**
  * Screen-pixel offset of an ELEVATED token from its ground hex center, in the NE
- * (45°) direction. Two CONSTANT visual magnitudes (independent of height): a
+ * (45deg) direction. Two CONSTANT visual magnitudes (independent of height): a
  * **flyer** = a full hex radius; a **non-flyer** (an elevated ground unit, incl.
  * a climber) = a QUARTER hex radius. Returns (0,0) when grounded.
  */
@@ -62,7 +62,7 @@ export function elevationOffset(
   elevation: number | undefined,
   hexSize: number,
   flyer = false,
-  /** Optional unit direction; defaults to NE 45°. A climber points it at the
+  /** Optional unit direction; defaults to NE 45deg. A climber points it at the
    *  target hex. */
   dir?: { dx: number; dy: number },
 ): { dx: number; dy: number } {
@@ -94,7 +94,7 @@ export function parseClimbTo(climbTo: string | null | undefined): { q: number; r
   return Number.isFinite(q) && Number.isFinite(r) ? { q, r } : null;
 }
 
-/** Hexes occupied by ELEVATED units (single air layer — one flyer per hex,
+/** Hexes occupied by ELEVATED units (single air layer - one flyer per hex,
  *  regardless of elevation). Ground units never block a flyer. */
 export function airOccupiedHexes(allUnits: Unit[], excludeUnitId?: string): Set<string> {
   return new Set(
@@ -107,7 +107,7 @@ export function airOccupiedHexes(allUnits: Unit[], excludeUnitId?: string): Set<
 /**
  * Friendly airborne hexes a flyer may TRAVERSE (but never stop on). Airborne
  * units always occupy the single air slot, so they block a LANDING; crossing
- * that slot is allowed exactly as loose (org ≤ 1) friendly units pass through
+ * that slot is allowed exactly as loose (org <= 1) friendly units pass through
  * each other on the ground. Alliance-gated: hostile flyers still block.
  */
 export function friendlyAirPassThroughHexes(
@@ -140,7 +140,7 @@ export function elevationSliderRange(
 ): { min: number; max: number; defaultValue: number } {
   const min = groundOccupied ? 10 : 0;
   const max = Math.max(min, maxElevationAfter(currentElevation, hexesMoved));
-  // A flyer cannot land (elevation 0) on a ground-occupied hex — it hovers above
+  // A flyer cannot land (elevation 0) on a ground-occupied hex - it hovers above
   // it (min 10 ft). The default MUST be clamped into [min, max]: a grounded
   // flyable unit (elevation 0) defaulting to 0 would otherwise let the Move
   // button commit elevation 0 and stack with the ground unit.
@@ -196,7 +196,7 @@ export function movePoolMode(unit: Pick<Unit, 'elevation'>, endElevation?: numbe
   return origin > surface || end > surface ? 'fly' : 'ground';
 }
 
-/** The FLY movement pool's max (raw flySpeed — formations never scale it). */
+/** The FLY movement pool's max (raw flySpeed - formations never scale it). */
 export function flyMax(unit: Pick<Unit, 'flySpeed'>): number {
   return unit.flySpeed ?? 0;
 }
@@ -205,7 +205,7 @@ export function flyMax(unit: Pick<Unit, 'flySpeed'>): number {
  * The MP budget a mode reads from: a synthetic `{ movementPointsAvailable,
  * actionsAvailable }` where the active pool's current value is presented as
  * `movementPointsAvailable`, so the shared moveCost math (`computeMoveBudget`,
- * `applyMoveCost`, `computeMovePool`, …) is reused unchanged for both pools.
+ * `applyMoveCost`, `computeMovePool`, ...) is reused unchanged for both pools.
  */
 export function moveBudgetUnit(
   unit: Pick<Unit, 'movementPointsAvailable' | 'flySpeedAvailable' | 'actionsAvailable'>,
@@ -223,7 +223,7 @@ const roundMp = (x: number): number => Math.round(x * 10) / 10;
  * Passive drain on an attached/rider hero carried by a flying host. Ground MP
  * (and, when the passenger has its own fly pool, fly points) are reduced in
  * proportion to the host's fly pool spent (`used / hostFlyMax`). It never limits
- * the move (clamped at 0) — the host's pool is the only budget.
+ * the move (clamped at 0) - the host's pool is the only budget.
  */
 export function passengerDrain(
   used: number,
@@ -259,8 +259,8 @@ export function rollFallDamage(feet: number, rng: () => number = Math.random): {
 
 /**
  * Fall damage for a TROOP unit: the fall is rolled once and EVERY troop takes it,
- * so the unit's HP pool loses `roll × troopCount`. A `feather_fall` carrier is
- * exempt — the caller checks `unitHasFeatherFall` and skips.
+ * so the unit's HP pool loses `roll x troopCount`. A `feather_fall` carrier is
+ * exempt - the caller checks `unitHasFeatherFall` and skips.
  */
 export function perTroopFallDamage(feet: number, troopCount: number, rng: () => number = Math.random): number {
   return rollFallDamage(feet, rng).total * Math.max(0, Math.floor(troopCount));
@@ -270,7 +270,7 @@ export function perTroopFallDamage(feet: number, troopCount: number, rng: () => 
  *  10 ft of this height to attack one. (Pending: real per-structure height.) */
 export const STRUCTURE_HEIGHT_FT = 10;
 
-/** True when a unit at `elevation` can reach a ground-level structure (≤ 10 ft
+/** True when a unit at `elevation` can reach a ground-level structure (<= 10 ft
  *  vertical gap from the structure's 10 ft height). */
 export function canReachStructure(elevation: number | undefined): boolean {
   return withinVerticalGap(elevation, STRUCTURE_HEIGHT_FT);

@@ -443,15 +443,20 @@ Fields:
 - Components: Name (read-only for built-ins), Mass, Crew, Hittable, Cost,
   AC, DT, **Can combine cards**, **Terrain legs** +
   **Ground MP** (legs grant MP and MC 0 while grounded).
-- Weapons: Name, Mass, Crew, Cost, Damage **and Fire Cycle on the same row**,
-  **Max crew targets**, **Melee threat** (claws use 10 each; only grounded ships
-  project it), Min Range / Range / Max Range, AC, DT.
+- Weapons: Name, read-only Weapon type, **Ram type** (No ram / Ram - Piercing /
+  Ram - Bludgeoning), Mass, Min Crew, Cost, Damage, **# Attacks**, **Grapple**
+  (stored for a later feature), **Max crew targets**, **Melee threat** (claws use
+  10 each; only grounded ships project it), Min Range / Range / Max Range, AC,
+  DT, area dimension/shape/save.
   Weapons are always hittable. Every ship weapon uses its authored **Damage**
   string; the old mass-scaled formula field was removed (migration 181).
-  **Max crew targets** (`ship_weapons.max_targets`, default 1, minimum 1) is the
-  ceiling for the crew-wound roll on a penetrating ship hit: a Ballista is 1
-  (always one crew), a Mangonel is 3 (1d3 crew). It is separate from component
-  tons and never targets multiple ships.
+  **# Attacks** (`ship_weapons.number_of_attacks`, default 1) rolls and resolves
+  that many independent shots in one fire action. **Max crew targets**
+  (`ship_weapons.max_targets`, default 0, minimum 0) is the ceiling for the
+  crew-wound roll on a penetrating ship hit: 0 = HP/component damage only, 1 =
+  always one crew, 3 = `1d3` crew. It is separate from component tons and never
+  targets multiple ships. Ram type replaces the old ram component flag; a
+  ram-flagged weapon card exposes the Ram action.
 
 Crew requirements may be fractional (Rudder 0.5); every actual crew count is
 rounded up per component group. Sail crew is 0.

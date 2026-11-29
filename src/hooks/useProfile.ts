@@ -15,7 +15,7 @@ interface CachedProfile {
 // Session cache so Lobby -> ScenarioMap share the profile without refetching.
 const profileCache = new Map<string, CachedProfile>();
 
-// Role → capability matrix (cached per session). Lives in the `admin_role_access_rights` table
+// Role -> capability matrix (cached per session). Lives in the `admin_role_access_rights` table
 // so privileges can change without code edits.
 interface AccessRow {
   can_use_unit_editor: boolean;
@@ -137,7 +137,7 @@ export function useProfile(userId: string | null | undefined) {
   const [requestNote, setRequestNote] = useState('');
   // Which userId the role/name currently reflect. loading is DERIVED from this so it
   // becomes true on the exact render where userId appears (not one commit later via
-  // an effect) — fixing a stale-commit race that redirected admins out of the editor.
+  // an effect) - fixing a stale-commit race that redirected admins out of the editor.
   const [resolvedUserId, setResolvedUserId] = useState<string | null | undefined>(undefined);
   const loading = userId !== null && resolvedUserId !== userId;
   // True only while the admin_role_access_rights matrix is still loading (first call per session).

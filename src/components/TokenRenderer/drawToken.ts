@@ -8,10 +8,61 @@ import { computeEffectiveMovement, getFormationMultiplier } from '@/packages/uni
 
 const imageCache = new Map<string, HTMLImageElement>();
 
-// Troop scatter layout is deterministic per (seed, formation, size, zoom) — cache
+// Troop scatter layout is deterministic per (seed, formation, size, zoom) - cache
 // it so the draw loop doesn't recompute the same scatter every frame. Bounded.
 const dotPositionsCache = new Map<string, Array<{ x: number; y: number; isDead: boolean; direction?: number }>>();
 const DOT_POSITIONS_CACHE_MAX = 512;
+
+/** Trace a vertical spindle (pointed at both ends) with a swept wing on each side. */
+export function traceWingedSpindlePath(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  baseWidth: number,
+  triHeight: number,
+): void {
+  const halfW = baseWidth / 2;
+  const halfH = triHeight / 2;
+  const belly = halfW * 0.80;
+
+  ctx.beginPath();
+
+  // Central spindle: a smooth lens with a point at the top and bottom. Traced
+  // opposite to the intuitive direction so every subpath winds the same way as
+  // the wings; with the default non-zero fill rule, mixed winding would punch a
+  // transparent hole where a wing overlaps the spindle.
+  ctx.moveTo(cx, cy - halfH);
+  ctx.bezierCurveTo(cx - belly, cy - halfH * 0.55, cx - belly, cy + halfH * 0.55, cx, cy + halfH);
+  ctx.bezierCurveTo(cx + belly, cy + halfH * 0.55, cx + belly, cy - halfH * 0.55, cx, cy - halfH);
+  ctx.closePath();
+
+  // Right wing: a broad, mostly flat top edge with three shallow feather
+  // scallops along the lower half. The outer half sweeps outward and down.
+  ctx.moveTo(cx + halfW * 0.25, cy + halfH * 0.18);
+  ctx.lineTo(cx + halfW * 0.62, cy + halfH * 0.36);
+  ctx.lineTo(cx + halfW * 0.95, cy + halfH * 0.18);
+  ctx.lineTo(cx + halfW * 1.15, cy + halfH * 0.34);
+  ctx.lineTo(cx + halfW * 1.45, cy + halfH * 0.12);
+  ctx.lineTo(cx + halfW * 1.65, cy + halfH * 0.20);
+  ctx.lineTo(cx + halfW * 2.15, cy - halfH * 0.02);
+  ctx.lineTo(cx + halfW * 1.35, cy - halfH * 0.24);
+  ctx.lineTo(cx + halfW * 0.55, cy - halfH * 0.38);
+  ctx.lineTo(cx + halfW * 0.18, cy - halfH * 0.32);
+  ctx.closePath();
+
+  // Left wing (mirrored, same winding as the rod/right wing).
+  ctx.moveTo(cx - halfW * 0.18, cy - halfH * 0.32);
+  ctx.lineTo(cx - halfW * 0.55, cy - halfH * 0.38);
+  ctx.lineTo(cx - halfW * 1.35, cy - halfH * 0.24);
+  ctx.lineTo(cx - halfW * 2.15, cy - halfH * 0.02);
+  ctx.lineTo(cx - halfW * 1.65, cy + halfH * 0.20);
+  ctx.lineTo(cx - halfW * 1.45, cy + halfH * 0.12);
+  ctx.lineTo(cx - halfW * 1.15, cy + halfH * 0.34);
+  ctx.lineTo(cx - halfW * 0.95, cy + halfH * 0.18);
+  ctx.lineTo(cx - halfW * 0.62, cy + halfH * 0.36);
+  ctx.lineTo(cx - halfW * 0.25, cy + halfH * 0.18);
+  ctx.closePath();
+}
 
 /** Trace a 10-vertex (5-point) star centred at (cx, cy). */
 export function traceStarPath(
@@ -122,9 +173,9 @@ function drawFormationExtras(
     const shieldOffsetY = dotRadius * 0.5;
     const FRONT_TILT = -Math.PI / 18;
     // Flank shields face OUTWARD (convex away from the dots) with the same slight
-    // tilt as the front row: left = -90° + tilt, right = +90° - tilt.
+    // tilt as the front row: left = -90deg + tilt, right = +90deg - tilt.
     const SIDE_ROT = Math.PI / 2;
-    // Shields sit 1.5·dotRadius from the dot centre (matching the front row's gap).
+    // Shields sit 1.5-dotRadius from the dot centre (matching the front row's gap).
     const SHIELD_GAP = dotRadius * 1.5;
     const drawShield = (px: number, py: number, rot: number) => {
       ctx.save();
@@ -142,7 +193,7 @@ function drawFormationExtras(
       if (pos.isDead) continue;
       drawShield(x - width / 2 + pos.x, y - height / 2 + pos.y - SHIELD_GAP, FRONT_TILT);
     }
-    // Flank shields — the left and right edges of every row (the rear is open),
+    // Flank shields - the left and right edges of every row (the rear is open),
     // tilted like the front row and kept at the same distance from the dots.
     const rows = Math.ceil(positions.length / dotsPerRow);
     for (let row = 0; row < rows; row++) {
@@ -250,7 +301,7 @@ export function drawToken(options: DrawTokenOptions): void {
   if (unit.isHero) {
     if (unit.currentUnitHp <= 0) ctx.filter = 'grayscale(100%)';
     drawHeroSquareToken(ctx, x, y, width, height, unit, heroImage, team, shape, allianceColor, options.isAttached || false, movePool);
-    // Routed heroes carry the same white flag as units — the hero square itself
+    // Routed heroes carry the same white flag as units - the hero square itself
     // never changes, so the flag is the only "this unit actually routed" marker.
     if (isUnitRouted(unit) && unit.currentUnitHp > 0) {
       const heroSize = getHeroSquareSize(height, unit.sizeCategory || 100);
@@ -360,20 +411,22 @@ export function drawToken(options: DrawTokenOptions): void {
   });
 
   // ---- Troops ----
+  // Scattered flyers keep the unit's facing: rotating the winged marker per dot
+  // made the wings point in every direction, so it is deliberately skipped.
+  const alignFlyerFacing = isFlyable && effectiveFormation === 'Scattered';
   for (const pos of positions) {
     const { x: dx, y: dy, isDead, direction } = pos;
     const px = x - width/2 + dx;
     const py = y - height/2 + dy;
 
     if (isFlyable) {
-      // Flyable units render their troops as stars (same height as mounted triangles).
+      // Flyable troops use a vertical spindle with a wing on each side.
+      const baseWidth = dotRadius * config.triangleWidthMultiplier;
       const triHeight = dotRadius * config.triangleHeightMultiplier;
-      const outerR = triHeight / 2;
-      const innerR = outerR * 0.5;
       ctx.save();
       ctx.translate(px, py);
-      if (direction !== undefined) ctx.rotate(direction);
-      traceStarPath(ctx, 0, 0, outerR, innerR);
+      if (direction !== undefined && !alignFlyerFacing) ctx.rotate(direction);
+      traceWingedSpindlePath(ctx, 0, 0, baseWidth, triHeight);
       if (isDead) {
         ctx.strokeStyle = dotColor;
         ctx.lineWidth = 1;
@@ -423,7 +476,7 @@ export function drawToken(options: DrawTokenOptions): void {
     }
   }
 
-  // ---- Routed flag (hidden on corpses — hollow dots only) ----
+  // ---- Routed flag (hidden on corpses - hollow dots only) ----
   if (isRouted && !isCorpse) {
     const flagSize = Math.min(width, height) * 0.35;
     const flagX = x - flagSize / 2;
@@ -621,19 +674,19 @@ export function drawSpellCastToken(options: DrawSpellCastTokenOptions): void {
   });
 
   // ---- Troops (facing north, consistent with the map token) ----
+  const alignFlyerFacing = isFlyable && snapshot.currentFormation === 'Scattered';
   for (const pos of positions) {
     const { x: dx, y: dy, isDead, direction } = pos;
     const px = x - width / 2 + dx;
     const py = y - height / 2 + dy;
 
     if (isFlyable) {
+      const baseWidth = dotRadius * config.triangleWidthMultiplier;
       const triHeight = dotRadius * config.triangleHeightMultiplier;
-      const outerR = triHeight / 2;
-      const innerR = outerR * 0.5;
       ctx.save();
       ctx.translate(px, py);
-      if (direction !== undefined) ctx.rotate(direction);
-      traceStarPath(ctx, 0, 0, outerR, innerR);
+      if (direction !== undefined && !alignFlyerFacing) ctx.rotate(direction);
+      traceWingedSpindlePath(ctx, 0, 0, baseWidth, triHeight);
       if (isDead) {
         ctx.strokeStyle = dotColor;
         ctx.lineWidth = 1;
@@ -705,7 +758,7 @@ function drawHeroSquareHpBar(ctx: CanvasRenderingContext2D, cx: number, cy: numb
 
 /**
  * Archer-reaction overlay button: the bow-and-arrow PNG centered on a hex.
- * Drawn by the map (customDraw) as a map overlay — not part of the token art —
+ * Drawn by the map (customDraw) as a map overlay - not part of the token art -
  * so it scales with the hex, not the token. `alpha` carries the blink phase.
  */
 export function drawArcherReactionButton(
@@ -757,7 +810,7 @@ export function drawArcherReactionButton(
 }
 
 /**
- * Concentric amber target rings centered at (cx,cy) — the reaction TARGET
+ * Concentric amber target rings centered at (cx,cy) - the reaction TARGET
  * indicator (drawn on the unit that moved, in the same `#f59e0b` as the reactor's
  * halo). Same map-overlay family as `drawArcherReactionButton` (scales with the
  * hex).
@@ -852,7 +905,7 @@ function drawHeroSquareToken(
   ctx.beginPath();
   if (unit.isCharging) {
     // Charging hero: the badge backs onto a forward triangle (the loose charge
-    // silhouette — a hero has no facing, so it points token-forward/north).
+    // silhouette - a hero has no facing, so it points token-forward/north).
     ctx.moveTo(cx, cy - backingR);
     ctx.lineTo(cx - backingR * 0.9, cy + backingR * 0.7);
     ctx.lineTo(cx + backingR * 0.9, cy + backingR * 0.7);
@@ -1004,7 +1057,7 @@ function drawName(ctx: CanvasRenderingContext2D, name: string, cx: number, cy: n
     nameWidth = ctx.measureText(testName).width;
   }
   if (nameWidth > maxNameWidth) {
-    let ellipsis = '…';
+    let ellipsis = '...';
     while (testName.length > 1) {
       testName = testName.slice(0, -1);
       if (ctx.measureText(testName + ellipsis).width <= maxNameWidth) {
@@ -1012,7 +1065,7 @@ function drawName(ctx: CanvasRenderingContext2D, name: string, cx: number, cy: n
         break;
       }
     }
-    if (testName === '…') testName = '…';
+    if (testName === '...') testName = '...';
   }
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.8)';
@@ -1041,8 +1094,8 @@ function getMoveColor(mp: number, max: number): string {
 
 /**
  * The action + movement-pool badge: `"{actions}:{mp}"` (e.g. `2:4`). The action
- * figure keeps `getActionColor` (white ≥2 / gold 1 / red 0); the movement figure
- * uses `getMoveColor` (white ≥50% / gold <50% / red 0). The box widens to fit the
+ * figure keeps `getActionColor` (white >=2 / gold 1 / red 0); the movement figure
+ * uses `getMoveColor` (white >=50% / gold <50% / red 0). The box widens to fit the
  * text while keeping its right edge anchored to `box.left + box.width`.
  */
 function drawActionMoveBadge(
@@ -1176,7 +1229,7 @@ function drawBottomInfo(
       ctx.font = `${iconSize * 0.5}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('⚔️', cx + width/2 - iconSize/2 - 4, iconY + iconSize/2);
+      ctx.fillText('?', cx + width/2 - iconSize/2 - 4, iconY + iconSize/2);
     }
   } else {
     ctx.fillStyle = '#888';
@@ -1185,7 +1238,7 @@ function drawBottomInfo(
     ctx.font = `${iconSize * 0.5}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('⚔️', cx + width/2 - iconSize/2 - 4, iconY + iconSize/2);
+    ctx.fillText('?', cx + width/2 - iconSize/2 - 4, iconY + iconSize/2);
   }
 
   if (!isHero && !ignoreMoraleChecks && baseMorale !== undefined && moraleModifier !== undefined) {

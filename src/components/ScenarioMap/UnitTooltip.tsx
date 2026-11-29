@@ -37,7 +37,7 @@ function heroColumn(hero: Unit, units: Unit[], alliances: Record<string, Allianc
       <div className="font-bold text-yellow-400 mb-1">{hero.unitName} (Hero)</div>
       {unitInfo(hero, units, alliances, false, formation, zones)}
       {hero.attachedPosition === 'front' && (
-        <div className="text-yellow-400 text-xs mt-0.5">Front hero — host attacks ignore AGR</div>
+        <div className="text-yellow-400 text-xs mt-0.5">Front hero - host attacks ignore AGR</div>
       )}
     </>
   );
@@ -67,7 +67,7 @@ function unitInfo(unit: Unit, units: Unit[], alliances: Record<string, AllianceG
   const shieldPenalty = shieldInfo.penalty;
   const effectiveMaxMovement = computeEffectiveMovement(unit, formationMovMult);
   const flyable = (unit.flySpeed ?? 0) > 0;
-  const moveSuffix = <>{unit.isHero ? ` (${heroMovePerAction(effectiveMaxMovement)} MP/action)` : ''}{showTroops && formationMovMult !== 1 ? ` (base ${unit.movementPoints} × ${formationMovMult})` : ''}</>;
+  const moveSuffix = <>{unit.isHero ? ` (${heroMovePerAction(effectiveMaxMovement)} MP/action)` : ''}{showTroops && formationMovMult !== 1 ? ` (base ${unit.movementPoints} x ${formationMovMult})` : ''}</>;
 
   const weapons = parseWeapons(unit.weaponString || '');
   const activeWeapon = weapons[unit.activeWeaponIndex ?? 0];
@@ -110,7 +110,7 @@ function unitInfo(unit: Unit, units: Unit[], alliances: Record<string, AllianceG
         <span className="text-gray-400">Attacks/rnd:</span><span>{activeWeapon?.numberOfAttacks ?? 1}</span>
         {showTroops && (
           <>
-                  <span className="text-gray-400" title="Aggressiveness: the unit's will to attack. It rolls a d10; roll ≤ AGR to attack.">Aggressiveness:</span><span>{unit.aggressiveness}</span>
+                  <span className="text-gray-400" title="Aggressiveness: the unit's will to attack. It rolls a d10; roll <= AGR to attack.">Aggressiveness:</span><span>{unit.aggressiveness}</span>
           </>
         )}
         {(showTroops || unit.ignoreMoraleChecks) && (
@@ -118,7 +118,7 @@ function unitInfo(unit: Unit, units: Unit[], alliances: Record<string, AllianceG
                   ? <><span className="text-gray-400" title="Morale: will to keep fighting; fearless units never rout.">Morale:</span><span className="text-yellow-400">fearless</span></>
                   : <><span className="text-gray-400" title="Morale: will to keep fighting. At 0 or below after an attack the unit routs.">Morale:</span><span className="text-yellow-400">{morTotal} = {unit.baseMorale} {effectiveMoraleModifier >= 0 ? '+ ' : '- '}{Math.abs(effectiveMoraleModifier)}{formationMorMod !== 0 ? ` (incl. formation ${formationMorMod >= 0 ? '+' : ''}${formationMorMod})` : ''}</span></>
         )}
-        <span className="text-gray-400" title="Threat this unit exerts on others (force strength of its kill zone / loose reach). Hero (≤ Large) and Scattered units exert half.">Threat:</span><span>{isUnitRouted(unit) ? `0 routed, was ${threatRating.toFixed(2)}` : `${threatRating.toFixed(2)}${unit.currentFormation === 'Scattered' || (unit.isHero && (unit.sizeCategory ?? 0) <= HERO_HALF_THREAT_MAX_SIZE) ? ' (halved)' : ''}`}</span>
+        <span className="text-gray-400" title="Threat this unit exerts on others (force strength of its kill zone / loose reach). Hero (<= Large) and Scattered units exert half.">Threat:</span><span>{isUnitRouted(unit) ? `0 routed, was ${threatRating.toFixed(2)}` : `${threatRating.toFixed(2)}${unit.currentFormation === 'Scattered' || (unit.isHero && (unit.sizeCategory ?? 0) <= HERO_HALF_THREAT_MAX_SIZE) ? ' (halved)' : ''}`}</span>
       </div>
 
       <div className="border-t border-gray-600 my-1.5" />
@@ -150,7 +150,7 @@ function unitInfo(unit: Unit, units: Unit[], alliances: Record<string, AllianceG
         {typeof unit.attacksUsed === 'number' && (
           <span className={unit.attacksUsed >= unitAttackCap() ? 'text-red-400' : ''}>{unit.attacksUsed}/{unitAttackCap()} <span className="text-gray-500">(attacks + retaliations)</span></span>
         )}
-        <span className="text-gray-400" title="Armor Class (AC): a d20 attack roll + bonuses must equal or beat this to hit. Cover (formation, structure, wall) never stacks — the best wins; unit effects (e.g. Haste) add on top. Formation cover does NOT apply from the REAR; the shield is 360°.">AC:</span><span>{acMelee === acRanged && acRanged === acRear ? `AC: ${acMelee}` : `melee${fmtAcDelta(acMelee - acBase)}: ${acMelee}, [Range${fmtAcDelta(acRanged - acBase)}: ${acRanged}]. [rear${fmtAcDelta(acRear - acBase)}: ${acRear}]`}</span>
+        <span className="text-gray-400" title="Armor Class (AC): a d20 attack roll + bonuses must equal or beat this to hit. Cover (formation, structure, wall) never stacks - the best wins; unit effects (e.g. Haste) add on top. Formation cover does NOT apply from the REAR; the shield is 360deg.">AC:</span><span>{acMelee === acRanged && acRanged === acRear ? `AC: ${acMelee}` : `melee${fmtAcDelta(acMelee - acBase)}: ${acMelee}, [Range${fmtAcDelta(acRanged - acBase)}: ${acRanged}]. [rear${fmtAcDelta(acRear - acBase)}: ${acRear}]`}</span>
         <span className="text-gray-400" title="War-machine to-hit AC: a siege bolt/rock ignores armour, shield and formation. Only the unarmoured base AC, plus cover and direct AC effects, apply.">AC vs war machine:</span><span>{acVsWm} <span className="text-gray-500">(ignores armour &amp; shield)</span></span>
         {pendingZone && (
           <span className="col-span-2 text-[10px] text-yellow-400">Hex effect will apply at end of turn</span>
@@ -162,7 +162,7 @@ function unitInfo(unit: Unit, units: Unit[], alliances: Record<string, AllianceG
               <span key={e.key} className="col-span-2 flex items-center gap-1.5">
                 <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: e.color }} />
           <span className={isAttackRollEffect(e.kind) ? (e.kind === 'advantage' || e.kind === 'grant_advantage' ? 'text-green-400' : 'text-red-400') : e.kind === 'dot' ? 'text-orange-400' : modifierAmount(e.dice) < 0 ? 'text-red-400' : 'text-green-400'}>{e.name}</span>
-          <span className="text-gray-500">{e.zoneHex ? 'zone' : isAttackRollEffect(e.kind) ? 'attack roll' : e.kind === 'dot' ? `${Math.abs(modifierAmount(e.dice))}/tick` : `${e.dice ?? ''}`} · {e.turnsLeft} turn{e.turnsLeft === 1 ? '' : 's'}</span>
+          <span className="text-gray-500">{e.zoneHex ? 'zone' : isAttackRollEffect(e.kind) ? 'attack roll' : e.kind === 'dot' ? `${Math.abs(modifierAmount(e.dice))}/tick` : `${e.dice ?? ''}`} - {e.turnsLeft} turn{e.turnsLeft === 1 ? '' : 's'}</span>
               </span>
             ))}
           </>
@@ -172,7 +172,7 @@ function unitInfo(unit: Unit, units: Unit[], alliances: Record<string, AllianceG
       <div className="border-t border-gray-600 my-1.5" />
 
       <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
-        <span className="text-gray-400">Shielded:</span><span>{shieldDropped ? <span className="text-red-400">Yes (dropped — {shieldInfo.reason === 'routing' ? 'routing' : 'two-handed'})</span> : (unit.isShielded ? 'Yes' : 'No')}</span>
+        <span className="text-gray-400">Shielded:</span><span>{shieldDropped ? <span className="text-red-400">Yes (dropped - {shieldInfo.reason === 'routing' ? 'routing' : 'two-handed'})</span> : (unit.isShielded ? 'Yes' : 'No')}</span>
         {heroAura > 0 && (
           <>
             <span className="text-gray-400" title="Hero aura: same-alliance units within 7 hexes gain Commanding Presence (Heroic Inspiration after the hero attacks).">Aura:</span>

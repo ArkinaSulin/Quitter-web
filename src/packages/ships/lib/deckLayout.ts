@@ -3,7 +3,7 @@
 // into free slots without disturbing manual placements; a full middle row grows
 // Port/Body/Starboard, with Body keeping its two columns.
 //
-// Body is stored as an explicit array of rows (each row has 1–2 slots) so a row
+// Body is stored as an explicit array of rows (each row has 1-2 slots) so a row
 // can keep a single centered slot without pulling the next row's slots up. The
 // other regions stay flat; `regionSlotAt`/`regionSlotCount` give every caller a
 // linear row-major index so drag/drop and the context menu keep one coordinate.
@@ -387,9 +387,9 @@ export function swapCards(
 export function deckDirection(
   layout: ShipDeckLayout,
   cardKey: string,
-): 'Bow' | 'Body' | 'Port' | 'Starboard' | 'Stern' | '—' {
+): 'Bow' | 'Body' | 'Port' | 'Starboard' | 'Stern' | '-' {
   const found = findCardSlot(layout, cardKey);
-  if (!found) return '—';
+  if (!found) return '-';
   return DECK_REGION_LABELS[found.region] as 'Bow' | 'Body' | 'Port' | 'Starboard' | 'Stern';
 }
 

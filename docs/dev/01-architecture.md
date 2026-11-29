@@ -59,13 +59,22 @@ UI handler ──► execute('ACTION', subSteps, description, {chained})
 Undo/redo are the same shape via RPCs (`undo_commands`/`redo_commands`) and
 `applyDeltas('from')`. **Detail:** `04-command-log-undo-redo.md`.
 
+**Refetch ordering guard.** `refreshUnitsByIds` captures a per-unit local
+revision before its SELECT and only merges a fetched row when that unit's
+revision is unchanged. Optimistic applies and realtime UPDATEs bump the
+revision. This keeps a slow refetch from an older command from overwriting a
+newer command's state - e.g. the AI move assist executing one command at a time
+while the player ends the turn; without the guard the AI's late refetch could
+restore pre-turn `actionsAvailable` (0) over the turn refresh (2). A refetch is
+authoritative only for units that did not change while it was in flight.
+
 ### Key hooks
 
 | Hook | Job |
 |---|---|
 | `src/hooks/useGameEngine.ts` | Command entry point. `execute`, `undo`, `redo`, `endTurn`, all the typed actions (`moveUnitRecorded`, `performAttack` helpers, `rotateUnit`, `changeFormation`, `attachHero`…). Reads `undo_state` for the Undo/Redo buttons. |
 | `src/hooks/useSupabaseSync.ts` | Units ↔ DB. Row↔`Unit` mapping (`mapRowToUnit`/`mapUnitToRow`), `updateUnit`, `placeUnit`, spawn from template, realtime `postgres_changes` handler, `commandSeq` ordering. |
-| `src/hooks/useScenarios.ts` | Scenario CRUD, presence (DM online), join gate (`checkDMOnline`), screenshot upload trigger. |
+| `src/hooks/useScenarios.ts` | Scenario CRUD, presence (DM online via `scenario_heartbeat_tracker`), join gate (`checkDMOnline`), screenshot upload trigger. |
 | `src/hooks/useReplay.ts` | Replay timeline + co-watch (see `12-replay.md`). |
 | `src/hooks/useTeamAlliances.ts` | `scenario_team_alliance` (team → friendly/enemy/neutral) with periodic refresh. |
 | `src/hooks/useParticipants.ts` | `scenario_participants` roster (roles, teams) with periodic refresh. |
@@ -108,11 +117,17 @@ panel auto-scrolls; rows can be copied (copies the displayed variant).
 - **Command log is the timeline.** Units are a projection of `scenario_command_log`
   plus live placements. Realtime publishes `scenario_command_log`, `scenarios`,
   `units`?, `scenario_team_alliance`, `scenario_participants`, and a set of broadcast
-  channels (`messages:`, `replay:`, magic-cast placement, ping).
+  channels (`messages:`, `replay:`, magic-cast placement, ping). Egress rule:
+  keep large JSON (`scenario_runtime_map_data.map_data`, ship snapshots,
+  command `sub_steps`) out of the published-row hot path; publish a small
+  id/version instead and fetch on demand. Command-log rows are merged from
+  Realtime payloads, not refetched.
 - **Soft locks:** dragging locks the unit so other clients don't fight the
-  drag; DM presence (`dm_heartbeat_at`, RPC every ~5s) drives the "GM has
-  left" control lock. Polling fallbacks (10s + window focus) refresh
-  participants/alliances when realtime events are missed.
+  drag; DM presence (`scenario_heartbeat_tracker.dm_heartbeat_at`, RPC every
+  ~5s) drives the "GM has left" control lock. The heartbeat is a tiny polled
+  table, never a write to the realtime-published `scenarios` row. Polling
+  fallbacks (30s + window focus) refresh participants/alliances; hidden tabs
+  pause their polls.
 - See `05-realtime-concurrency.md` for the full channel inventory.
 
 ## Screenshot flow

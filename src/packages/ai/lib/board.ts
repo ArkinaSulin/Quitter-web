@@ -22,6 +22,7 @@ import {
   MapStructures,
   OrgMoveOpts,
   structureSurfaceAt,
+  groundFloorAt,
   unitStandingSurface,
   isAirborne,
   canFly,
@@ -37,6 +38,7 @@ import {
   structureHexBlocked,
   structureEdgeBlocked,
   structureClimbCostBetween,
+  crossedClosedDoorBetween,
 } from '@/packages/movement';
 import { computeOccupiedHexes, computeThreatHexes, makeBlockedEdge, makeCostOfHex, TerrainCosts } from '@/packages/world';
 import { StructureTemplate } from '@/types/structure';
@@ -336,6 +338,21 @@ export function movementContextFor(
   // structure tile owns that crossing. Skip the wall's block but keep the real
   // structure block/mounted rules and all walk/climb costs.
   const pathBlockedEdge = (fq: number, fr: number, tq: number, tr: number): boolean => {
+    // Elevation changes are discrete climb/descent actions, not walk steps. A
+    // ground mover uses the door-aware ground floor; a mover on top uses the top
+    // surface, so same-height roofs stay walkable.
+    if (mode !== 'fly' && structures && isUnitRouted(unit)) {
+      const destSurface = surface === 0
+        ? groundFloorAt({ q: tq, r: tr }, structures, templates)
+        : structureSurfaceAt({ q: tq, r: tr }, structures, templates);
+      if (destSurface !== surface) return true;
+    }
+    // Ground pathing never treats a CLOSED door as a walk. Open/broken doors pass
+    // (base cost); doorless stairs/ladders keep their normal cost and are not
+    // blocked here. Climbing over a closed gate remains a separate climb action.
+    if (mode !== 'fly' && crossedClosedDoorBetween({ q: fq, r: fr }, { q: tq, r: tr }, structures, templates)) {
+      return true;
+    }
     const dir = HEX_DIRS.findIndex(d => d.q === tq - fq && d.r === tr - fr);
     if (dir >= 0) {
       const ref = edgeRef(fq, fr, dir);
@@ -699,7 +716,7 @@ export function maneuversFor(
       mode === 'fly' ? undefined : movement.costOfHex,
       false,
       mode === 'fly' ? undefined : movement.blockedEdge,
-      undefined, movement.passThrough, movement.org, !!ctx.reactiveArchery, true,
+      undefined, movement.passThrough, movement.org, true, true,
     );
     reach.forEach((entry, key) => {
       if (entry.needsTurn) return;

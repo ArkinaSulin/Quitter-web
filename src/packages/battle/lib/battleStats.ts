@@ -1,5 +1,5 @@
 // src/packages/battle/lib/battleStats.ts
-// Scenario battle statistics — DERIVED from the command log + the live unit
+// Scenario battle statistics - DERIVED from the command log + the live unit
 // list (no counters stored), so undo always stays correct.
 //
 // Kill attribution: damaging commands tag their troop-reducing DAMAGE
@@ -32,14 +32,14 @@ export interface UnitStatRow {
   maxTroopCount: number;
   /** Troops at the end of the unit's own alliance turn (fallback: at PLACE / max). */
   introTroopCount: number;
-  /** introTroopCount × this unit's level (starting level-points). */
+  /** introTroopCount x this unit's level (starting level-points). */
   introLevels: number;
   /** Total HP at the same intro snapshot (fallback: HP at PLACE / max HP). */
   introHp: number;
   currentTroopCount: number;
   /** Gross troops this unit lost (from the log). */
   troopLost: number;
-  /** troopLost × this unit's level. */
+  /** troopLost x this unit's level. */
   levelsLost: number;
   /** Gross HP this unit lost (from the log). */
   hpLost: number;
@@ -270,24 +270,23 @@ export function buildStats(rows: CommandLogRow[], units: Unit[], alliances: Reco
 
 /** Plain-text summary used for sharing to the room (mirrors the grouped table). */
 export function formatStatsText(stats: BattleStats): string {
-  const lines: string[] = ['— Scenario Statistics —'];
+  const lines: string[] = ['- Scenario Statistics -'];
   for (const a of stats.alliances) {
     lines.push(
-      `${ALLIANCE_LABEL[a.alliance].toUpperCase()} — deployed ${a.deployed} · survived ${a.survived} | starting ${a.totalTroops} troops / ${a.totalLevels} lv / ${a.totalHp} HP | lost ${a.totalTroopLost} troops / ${a.totalLevelsLost} lv / ${a.totalHpLost} HP | kills ${a.totalKills} troops / ${a.totalKillLevels} lv / ${a.totalKillHp} HP`,
+      `${ALLIANCE_LABEL[a.alliance].toUpperCase()} - deployed ${a.deployed} - survived ${a.survived} | starting ${a.totalTroops} troops / ${a.totalLevels} lv / ${a.totalHp} HP | lost ${a.totalTroopLost} troops / ${a.totalLevelsLost} lv / ${a.totalHpLost} HP | kills ${a.totalKills} troops / ${a.totalKillLevels} lv / ${a.totalKillHp} HP`,
     );
     for (const t of a.teams) {
       lines.push(`  ${t.team}`);
       for (const r of t.rows) {
-        const tag = r.status === 'Killed' ? '✝' : r.status === 'Routed' ? '⚠' : '';
         const hidden = r.hidden ? ' (hidden)' : '';
         lines.push(
-          `    ${r.isHero ? '★ ' : ''}${r.unitName}${hidden}: ${r.status}${tag} — starting ${r.introTroopCount} troops / ${r.introLevels} lv / ${r.introHp} HP (now ${r.currentTroopCount}) · lost ${r.troopLost} troops / ${r.levelsLost} lv / ${r.hpLost} HP · kills ${r.kills} troops / ${r.killLevels} lv / ${r.killHp} HP`,
+          `    ${r.isHero ? 'Hero ' : ''}${r.unitName}${hidden}: ${r.status} - starting ${r.introTroopCount} troops / ${r.introLevels} lv / ${r.introHp} HP (now ${r.currentTroopCount}) - lost ${r.troopLost} troops / ${r.levelsLost} lv / ${r.hpLost} HP - kills ${r.kills} troops / ${r.killLevels} lv / ${r.killHp} HP`,
         );
       }
     }
   }
   lines.push(
-    `Totals: starting ${stats.alliances.reduce((n, a) => n + a.totalTroops, 0)} troops · lost ${stats.totals.troopLost} troops / ${stats.totals.levelsLost} lv / ${stats.totals.hpLost} HP · kills ${stats.totals.kills} troops / ${stats.totals.killLevels} lv / ${stats.totals.killHp} HP`,
+    `Totals: starting ${stats.alliances.reduce((n, a) => n + a.totalTroops, 0)} troops - lost ${stats.totals.troopLost} troops / ${stats.totals.levelsLost} lv / ${stats.totals.hpLost} HP - kills ${stats.totals.kills} troops / ${stats.totals.killLevels} lv / ${stats.totals.killHp} HP`,
   );
   return lines.join('\n');
 }

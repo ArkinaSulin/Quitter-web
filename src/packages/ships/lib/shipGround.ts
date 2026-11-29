@@ -75,7 +75,7 @@ export function shipAtmospherePools(
   };
 }
 
-/** The two pools drain together; the passive pool loses floor(active × ratio). */
+/** The two pools drain together; the passive pool loses floor(active x ratio). */
 export function shipAtmosphereSpend(
   pools: Pick<ShipAtmospherePools, 'mpSpent' | 'fpSpent' | 'mpMax' | 'fpMax'>,
   mode: 'mp' | 'fp',

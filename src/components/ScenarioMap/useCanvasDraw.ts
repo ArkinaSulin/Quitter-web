@@ -2,18 +2,18 @@
 // src/components/ScenarioMap/useCanvasDraw.ts
 // Canvas rendering for the scenario map: live token drawing (customDraw, fed
 // into useHexGrid) and the GM screenshot capture. Both are pure functions of
-// the passed-in state — no handlers, no DB access.
+// the passed-in state - no handlers, no DB access.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
 import { hexToPixel, unitMatchesFilter, type TargetFilter } from '@/hooks/useHexGrid';
 import { Unit, Hex, AllianceGroup, Formation, SizeCategory, GroundEffect, ALLIANCE_COLORS } from '@/types/gameProtocol';
-import { drawToken, loadImage, getLoadedImage, drawArcherReactionButton, drawTargetMarker, traceStarPath, drawTeamShape } from '@/components/TokenRenderer/drawToken';
+import { drawToken, loadImage, getLoadedImage, drawArcherReactionButton, drawTargetMarker, traceWingedSpindlePath, drawTeamShape, getTeamShapeAlpha } from '@/components/TokenRenderer/drawToken';
 import { computeEffectiveMoraleModifier } from '@/packages/morale';
 import { isDeadCorpse } from '@/packages/units';
 import { computeEffectiveMovement, getFormationMultiplier } from '@/packages/units';
 import { corpseDots, corpseDotShape, FallenMap } from '@/packages/battle';
 import { TEAM_COLORS, TEAM_SHAPES, getDotColor, Team } from '@/packages/units';
-import { parseWeapons } from '@/packages/units';
+import { parseWeapons, warMachineWeapon } from '@/packages/units';
 import { DEFAULT_GRID_RADIUS, HEX_SIZE, TOKEN_HEIGHT, TOKEN_WIDTH, tokenDrawOrder, getAttachedHeroPos, elevationOffset, canFly, isAirborne, MapBackgroundConfig, PlacedShip, costShade, hexMpLabelAt, HEX_DIRS } from '@/packages/world';
 import { shipImageHeightPx, shipImageOffsetPx } from '@/components/ShipRenderer/shipImageScale';
 import { shipFacingRadians } from '@/packages/ships';
@@ -34,9 +34,12 @@ function drawDeployedWarMachineCard(
   width: number,
   height: number,
   zoom: number,
+  allianceColor: string,
 ): void {
   const weapons = parseWeapons(unit.weaponString || '');
-  const weapon = weapons[unit.activeWeaponIndex ?? 0] ?? weapons[0];
+  // A deployed war machine always fires its war-machine weapon, never the
+  // unit's selected sidearm.
+  const weapon = warMachineWeapon(weapons) ?? weapons[0];
   const state = unit.warMachineState;
   const stepsUsed = Math.max(0, Math.min(5, Math.floor(state?.stepsUsed ?? 0)));
   const steps = 5 - stepsUsed;
@@ -55,22 +58,35 @@ function drawDeployedWarMachineCard(
   ctx.rotate(facing);
   const w = width;
   const h = height;
-  ctx.fillStyle = teamColor + 'E6';
+  ctx.fillStyle = teamColor + 'BF';
   ctx.strokeStyle = teamColor;
-  ctx.lineWidth = Math.max(1.5, 2 * zoom);
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.rect(-w / 2, -h / 2, w, h);
   ctx.fill();
   ctx.stroke();
+  // Alliance ring, same order as a normal unit token.
+  ctx.strokeStyle = allianceColor;
+  ctx.lineWidth = 4;
+  ctx.stroke();
   // Team symbol watermark, counter-rotated so it stays upright with the card.
+  const overlaySize = Math.min(w, h) * 0.7;
   ctx.save();
   ctx.rotate(-facing);
-  drawTeamShape(ctx, 0, 0, Math.min(w, h) * 0.95, shape, ink, 0.4);
+  drawTeamShape(
+    ctx,
+    -overlaySize * 0.3,
+    -h / 6,
+    overlaySize,
+    shape,
+    '#999999',
+    getTeamShapeAlpha(team),
+  );
   ctx.restore();
   ctx.fillStyle = ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const font = Math.max(7, 9 * zoom);
+  const font = Math.max(1, 9 * zoom);
   ctx.font = `bold ${font}px monospace`;
   ctx.fillText((weapon?.name ?? 'War machine').slice(0, 18), 0, -h * 0.3);
   ctx.fillStyle = ink;
@@ -86,7 +102,7 @@ function drawDeployedWarMachineCard(
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#fff7ed';
-  ctx.font = `bold ${Math.max(7, 8 * zoom)}px monospace`;
+  ctx.font = `bold ${Math.max(1, 8 * zoom)}px monospace`;
   ctx.fillText('Fire', 0, h * 0.42);
   ctx.restore();
 }
@@ -120,7 +136,7 @@ interface CanvasDrawDeps {
   hoveredWallEdge?: EdgeRef | null;
   /** Hex structure highlighted while Shift-dragging a unit over it (drag-to-attack). */
   hoveredStructureHex?: Hex | null;
-  /** Active targeting filter (held Shift/1 → structure, Space/2 → ground, 3 → air;
+  /** Active targeting filter (held Shift/1 -> structure, Space/2 -> ground, 3 -> air;
    *  first pressed wins). Hides the non-targetable unit tokens; air also cancels
    *  the aerial offset so those tokens draw at the hex centre. The dragged unit
    *  (`keepVisibleUnitIdRef`) always stays visible. `null` = normal. */
@@ -137,9 +153,9 @@ interface CanvasDrawDeps {
   corpseCounts?: FallenMap;
   /** AI assist overlay (checkmarks + preview routes). Optional. */
   aiOverlay?: AiOverlayData | null;
-  /** Unit currently hovered on the map — highlights its AI route. */
+  /** Unit currently hovered on the map - highlights its AI route. */
   aiHoveredUnitId?: string | null;
-  /** Leftover-MP text on the boundary of the drag preview (hex key → number). */
+  /** Leftover-MP text on the boundary of the drag preview (hex key -> number). */
   overlayLabels?: Record<string, string>;
 }
 
@@ -306,8 +322,8 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
   }, [effectImageUrls]);
 
   // Per-unit effective morale modifier (incl. formation + current modifier), computed
-  // ONCE per units/alliances/formations change — not per redraw. The token loop
-  // only looks it up, removing O(n²) rule math from the draw hot path.
+  // ONCE per units/alliances/formations change - not per redraw. The token loop
+  // only looks it up, removing O(n2) rule math from the draw hot path.
   const moraleMods = useMemo(() => {
     const m = new Map<string, number>();
     for (const u of displayUnits) {
@@ -321,10 +337,10 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
   const customDraw = useCallback((ctx: CanvasRenderingContext2D, width: number, height: number, currentZoom: number, offsetX: number, offsetY: number) => {
     const tokenWidth = TOKEN_WIDTH * currentZoom;
     const tokenHeight = TOKEN_HEIGHT * currentZoom;
-    // The dragged unit (kept visible in every target-filter mode) — read from the
+    // The dragged unit (kept visible in every target-filter mode) - read from the
     // ref so the hook order (useCanvasDraw before useHexGrid) doesn't matter.
     const keepVisibleUnitId = keepVisibleUnitIdRef?.current ?? null;
-    // Shared board-label styles (screen px) — the single source also used by the
+    // Shared board-label styles (screen px) - the single source also used by the
     // Map Editor + Structure Editor (see mapFeatureDraw.mapTextStyles).
     const ts = mapTextStyles(currentZoom);
 
@@ -494,7 +510,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
         }
       }
     }
-    // MP-cost numbers (foot/mounted) from hex structures + mp_cost zones — the
+    // MP-cost numbers (foot/mounted) from hex structures + mp_cost zones - the
     // "higher of the two" board label. Drawn beneath the hex structures and tokens.
     const mpHexKeys = new Set<string>();
     if (structures) for (const key of Object.keys(structures)) if (isHexStructureKey(key)) mpHexKeys.add(key);
@@ -502,7 +518,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
     if (mpHexKeys.size > 0) {
       ctx.save();
       // Capped at 1/3 of the hex's rendered height so the number never dwarfs a
-      // zoomed-out hex (pointy-top height = 2 × circumradius).
+      // zoomed-out hex (pointy-top height = 2 x circumradius).
       const mpFont = MONO(ts.mp.fontPx);
       for (const key of Array.from(mpHexKeys)) {
         if (isFogHidden(key)) continue;
@@ -520,7 +536,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
 
     // Leftover-MP numbers on the drag-preview boundary: how much MP the mover
     // still has where the preview stops short (a wall / ZoC / elevation / map edge
-    // — or a next step it can't afford), not a running-out-of-MP stop. White with
+    // - or a next step it can't afford), not a running-out-of-MP stop. White with
     // a dark outline to distinguish it from the grey terrain-cost numbers above.
     if (overlayLabels && Object.keys(overlayLabels).length > 0) {
       ctx.save();
@@ -766,7 +782,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
 
     // Decorative fallen-troop piles: dots per hex with deaths (positions seeded
     // by q+r so the scatter is stable as piles grow). Each dot mirrors its dead
-    // unit: team colour, mounted = triangle vs foot = circle, radius from size.
+    // unit: team colour, mounted = pointed rod vs foot = circle, radius from size.
     // Drawn UNDER live tokens; corpses never occupy hexes or interact with rules.
     if (corpseCounts) {
       ctx.save();
@@ -784,17 +800,25 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
           const y = c.cy + dot.dy * HEX_SIZE * currentZoom;
           const color = TEAM_COLORS[dot.team as Team] || '#9e9e9e';
           const shape = corpseDotShape(dot);
-          if (shape === 'star') {
-            traceStarPath(ctx, x, y, cr * ((5 / 3) * 1.3) / 2);
+          // Match the live marker proportions (acute triangle / winged spindle).
+          const baseWidth = cr * 1.3;
+          const triHeight = cr * ((5 / 3) * 1.3);
+          ctx.save();
+          ctx.translate(x, y);
+          // Mounted and flying corpses keep the live shape but face a random,
+          // stable direction (same idea as a routed unit's scattered dots).
+          if (shape !== 'circle') ctx.rotate(dot.direction);
+          if (shape === 'winged') {
+            traceWingedSpindlePath(ctx, 0, 0, baseWidth, triHeight);
           } else if (shape === 'triangle') {
             ctx.beginPath();
-            ctx.moveTo(x, y - cr * 1.15);
-            ctx.lineTo(x - cr * 1.0, y + cr * 0.8);
-            ctx.lineTo(x + cr * 1.0, y + cr * 0.8);
+            ctx.moveTo(0, -triHeight / 2);
+            ctx.lineTo(-baseWidth / 2, triHeight / 2);
+            ctx.lineTo(baseWidth / 2, triHeight / 2);
             ctx.closePath();
           } else {
             ctx.beginPath();
-            ctx.arc(x, y, cr, 0, 2 * Math.PI);
+            ctx.arc(0, 0, cr, 0, 2 * Math.PI);
           }
           ctx.globalAlpha = 0.5;
           ctx.fillStyle = color;
@@ -803,6 +827,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
           ctx.strokeStyle = 'rgba(0,0,0,0.5)';
           ctx.lineWidth = 1;
           ctx.stroke();
+          ctx.restore();
         }
       }
       ctx.restore();
@@ -862,7 +887,16 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
         ctx.restore();
       }
       if (unit.deployedWarMachine) {
-        drawDeployedWarMachineCard(ctx, unit, tokenCx, tokenCy, tokenWidth, tokenHeight, currentZoom);
+        drawDeployedWarMachineCard(
+          ctx,
+          unit,
+          tokenCx,
+          tokenCy,
+          tokenWidth,
+          tokenHeight,
+          currentZoom,
+          ALLIANCE_COLORS[displayAlliances[unit.team] ?? 'friendly'] ?? '#ffffff',
+        );
         if (unit.hidden) ctx.restore();
         continue;
       }
@@ -886,7 +920,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
         console.error('drawToken error:', err);
       }
       // The elevation badge is drawn inside `drawToken` (top-left, rotated with
-      // the token) so every renderer — live canvas, screenshot, preview — agrees.
+      // the token) so every renderer - live canvas, screenshot, preview - agrees.
       if (unit.hidden) ctx.restore();
 
       // Reaction overlay: the acting archer gets a highlight ring; every unit with
@@ -916,7 +950,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       const attachedHero = attachedByHost.get(unit.id);
       if (attachedHero) {
         const heroPos = getAttachedHeroPos(unit.hex, unit.facing, attachedHero.attachedPosition, unit.sizeCategory);
-        // The rider rides the host — reuse the loop's (possibly air-cancelled)
+        // The rider rides the host - reuse the loop's (possibly air-cancelled)
         // offset so a rider's token stays with its host in AIR mode.
         const heroCx = heroPos.x * currentZoom + offsetX + elev.dx * currentZoom;
         const heroCy = heroPos.y * currentZoom + offsetY + elev.dy * currentZoom;
@@ -942,7 +976,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
           console.error('drawToken error (attached hero):', err);
         }
         // Highlight the "active" hero (Switch to Hero) so it's clear it's the
-        // grabbable entity — drag it away to separate, or drag onto a target to
+        // grabbable entity - drag it away to separate, or drag onto a target to
         // attack with the hero.
         if (attachedHero.id === activeHeroId) {
           ctx.save();
@@ -1044,7 +1078,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       }
     }
 
-    // AI assist overlay — drawn last so the DM always reads it. Checkmarks on
+    // AI assist overlay - drawn last so the DM always reads it. Checkmarks on
     // AI-selected units, grey opt-out badges on AI-excluded-but-eligible units,
     // and preview/execute routes (polyline + crossed swords for attacks + a
     // ghost at the final hex). Routes dim unless hovered.

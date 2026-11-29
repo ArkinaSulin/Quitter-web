@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Unit, AllianceGroup, Formation } from '@/types/gameProtocol';
 import { computeThreatHexes } from '@/packages/world';
 
-// Verifies item 7: a neutral team behaves like a full third alliance — it exerts
+// Verifies item 7: a neutral team behaves like a full third alliance - it exerts
 // zone-of-control threat against friendly AND enemy, receives threat from them,
 // and does not threaten its own neutral allies. (Pure functions only.)
 

@@ -45,7 +45,7 @@ export function structureElevation(t: StructureTemplate | null | undefined, inst
 }
 
 /**
- * True when the template has a DISTINCT door pool (0 < door_hp < max_hp) — the
+ * True when the template has a DISTINCT door pool (0 < door_hp < max_hp) - the
  * only case with a visible/meaningful "door" gate. A door equal to max_hp (or
  * null / 0) means "no separate door": passage is governed by destroying the
  * structure (or is already open), so no door badge/field is shown.

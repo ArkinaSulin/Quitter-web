@@ -7,9 +7,9 @@
 // stood on at that moment -> fallen[q,r] gains k in that unit's group.
 //
 // Each death records enough of the dead unit to render the dot like its token:
-// team (colour), flyable (star), mounted (triangle) / foot (circle), and
-// sizeCategory/visualScale (radius) — all taken from the PLACE sub-step payload
-// (the full unit snapshot).
+// team (colour), flyable (winged spindle), mounted (triangle) / foot (circle),
+// and sizeCategory/visualScale (radius) - all taken from the PLACE sub-step
+// payload (the full unit snapshot).
 import { CommandLogRow, parseSubSteps } from '@/packages/infra';
 
 /** One kind of death on a hex (same team + flyable/mounted + size on that hex). */
@@ -43,11 +43,11 @@ const EDITOR_COMMANDS = new Set(['EDIT_UNIT', 'DELETE', 'PLACE', 'TEAM', 'ALLIAN
  *  Positions are returned in hex-local offsets; draw the first `count`.
  *  Random direction, radial density linear in distance (accept w.p. r/R, no
  *  sqrt) out to R = 0.704 of HEX_SIZE (0.88 scaled by 0.8). The centre is
- *  reachable but sparse, and the outer area — where a 60° sector is widest —
+ *  reachable but sparse, and the outer area - where a 60deg sector is widest -
  *  carries proportionally more dots, so piles don't over-clump in the middle.
- *  Cached per (q,r,count) — the layout is deterministic, so the per-frame cost
+ *  Cached per (q,r,count) - the layout is deterministic, so the per-frame cost
  *  is just drawing, not regenerating. */
-const SCATTER_RADIUS = 0.704; // × HEX_SIZE (was 0.88; 80% length)
+const SCATTER_RADIUS = 0.704; // x HEX_SIZE (was 0.88; 80% length)
 const scatterCache = new Map<string, { dx: number; dy: number }[]>();
 const SCATTER_CACHE_MAX = 5000;
 
@@ -68,7 +68,7 @@ export function corpseScatterPositions(q: number, r: number, count: number): { d
   for (let i = 0; i < count; i++) {
     const a = rand() * Math.PI * 2;
     // Continuous linear outward density: accept a candidate radius with
-    // probability r/SCATTER_RADIUS (rejection sampling — no square root).
+    // probability r/SCATTER_RADIUS (rejection sampling - no square root).
     let r2: number;
     do { r2 = rand() * SCATTER_RADIUS; } while (rand() > r2 / SCATTER_RADIUS);
     out.push({ dx: Math.cos(a) * r2, dy: Math.sin(a) * r2 });
@@ -92,19 +92,30 @@ export function flattenFallen(groups: FallenGroup[]): Omit<FallenGroup, 'count'>
 export interface CorpseDot extends Omit<FallenGroup, 'count'> {
   dx: number;
   dy: number;
+  /** Deterministic per-dot facing (radians) for the shaped corpse markers. */
+  direction: number;
 }
 
-export type CorpseDotShape = 'star' | 'triangle' | 'circle';
+export type CorpseDotShape = 'winged' | 'triangle' | 'circle';
 
 /** Flyable wins over mounted, matching the live token troop shapes. */
 export function corpseDotShape(dot: Pick<CorpseDot, 'flyable' | 'mounted'>): CorpseDotShape {
-  if (dot.flyable) return 'star';
+  if (dot.flyable) return 'winged';
   if (dot.mounted) return 'triangle';
   return 'circle';
 }
 
+/** Stable pseudo-random facing for one corpse dot (same hex + slot -> same angle). */
+export function corpseDotAngle(q: number, r: number, index: number): number {
+  let seed = (q * 73856093) ^ (r * 19349663) ^ ((index + 1) * 83492791);
+  seed ^= seed << 13;
+  seed ^= seed >>> 17;
+  seed ^= seed << 5;
+  return ((seed >>> 0) % 1000003) / 1000003 * Math.PI * 2;
+}
+
 // The per-hex dot list (specs + positions) is deterministic given the groups, so
-// cache it too — `useCanvasDraw` calls this every redraw.
+// cache it too - `useCanvasDraw` calls this every redraw.
 const dotCache = new Map<string, CorpseDot[]>();
 const DOT_CACHE_MAX = 5000;
 
@@ -115,7 +126,7 @@ export function corpseDots(q: number, r: number, groups: FallenGroup[]): CorpseD
 
   const specs = flattenFallen(groups);
   const positions = corpseScatterPositions(q, r, specs.length);
-  const dots = specs.map((s, i) => ({ ...s, dx: positions[i].dx, dy: positions[i].dy }));
+  const dots = specs.map((s, i) => ({ ...s, dx: positions[i].dx, dy: positions[i].dy, direction: corpseDotAngle(q, r, i) }));
   if (dotCache.size >= DOT_CACHE_MAX) dotCache.clear();
   dotCache.set(cacheKey, dots);
   return dots;
@@ -135,6 +146,27 @@ export function buildFallen(rows: CommandLogRow[]): FallenMap {
 
   const sorted = [...rows].filter(r => r.deleted_at == null).sort((a, b) => a.seq - b.seq);
   for (const row of sorted) {
+    // New notices carry a compact death summary; only fall back to sub_steps for
+    // legacy rows that predate the summary.
+    if (Array.isArray(row.fallen)) {
+      for (const entry of row.fallen) {
+        const key = hexKey(entry.q, entry.r);
+        const spec = {
+          flyable: !!entry.flyable,
+          mounted: !!entry.mounted,
+          sizeCategory: Number(entry.sizeCategory) || 100,
+          visualScale: Number(entry.visualScale) || 100,
+          team: entry.team ?? '',
+        };
+        const groups = fallen[key] ?? (fallen[key] = []);
+        const gk = groupKey(spec);
+        const existing = groups.find(g => groupKey(g) === gk);
+        if (existing) existing.count += Number(entry.count) || 0;
+        else groups.push({ ...spec, count: Number(entry.count) || 0 });
+      }
+      continue;
+    }
+
     const steps = parseSubSteps(row.sub_steps);
     for (const step of steps) {
       // A PLACE seeds the full unit snapshot (team / flying / mount / size included).

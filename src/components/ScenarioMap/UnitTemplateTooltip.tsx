@@ -51,7 +51,7 @@ export function UnitTemplateTooltip({ template, x, y }: UnitTemplateTooltipProps
       <div className="font-bold mb-1">
         {template.raceName && <span className="capitalize text-gray-400">{template.raceName}</span>}{' '}
         {template.unitName}
-        {template.isHero && <span className="text-yellow-400 ml-1">⭐ Hero</span>}
+        {template.isHero && <span className="text-yellow-400 ml-1">Hero</span>}
       </div>
 
       <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">

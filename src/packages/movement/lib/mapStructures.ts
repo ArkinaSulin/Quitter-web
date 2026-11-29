@@ -121,7 +121,7 @@ export function edgeStructureHeightBetween(
   return structureElevation(templates?.[inst.templateId], inst);
 }
 
-/** Hex keys whose structure TOP is above `elevation` — these block a flyer at that
+/** Hex keys whose structure TOP is above `elevation` - these block a flyer at that
  *  height (it must climb above the top to pass). `excludeKey` keeps a drop
  *  destination reachable so the elevation modal can clear it. */
 export function flightBlockedHexes(
@@ -147,7 +147,7 @@ export function climbStepsFromFeet(feet: number): number {
 
 /**
  * True when an elevated unit is braced against a structure at (or above) its
- * height — a CLIMBING hold, not an unsupported float: an ADJACENT hex structure
+ * height - a CLIMBING hold, not an unsupported float: an ADJACENT hex structure
  * whose top reaches it, or an EDGE structure on one of its own hex edges. Used
  * by `floatingUnits` so a wall-gripping climber (e.g. after a "climb & attack"
  * that leaves it at the top with `climbTo` cleared) is not treated as floating.
@@ -177,7 +177,7 @@ function gripsStructureAtHeight(
  * Non-flying units left FLOATING after their support vanished (e.g. a structure was
  * removed): their elevation exceeds their hex's current walkable surface. Hung
  * climbers (`climbTo`), wall-gripping climbers (braced against a structure at
- * their height), and flyers are excluded — they are still supported. Attached
+ * their height), and flyers are excluded - they are still supported. Attached
  * riders follow their host, so only hosts are returned. Resolved at end of turn.
  */
 export function floatingUnits(
@@ -234,13 +234,80 @@ export function structureClimbPerStep10(
   return Math.max(0, structureClimbAuthored(template, instance, up, !!opts.isMounted));
 }
 
+/**
+ * Is the step from `from` to `to` blocked by a CLOSED door (a real door pool with
+ * `!openOrBroken`), on the crossed edge or the destination hex structure?
+ *
+ * Ground pathing (routed retreat, AI distance maps) must not treat a closed door
+ * as a walkable step: "doors never block" applies to the climb/cost rules, not to
+ * pathfinding that has no climb action. Open/broken doors return false, so they
+ * remain passable; doorless stairs/ladders are unaffected.
+ */
+export function crossedClosedDoorBetween(
+  from: { q: number; r: number },
+  to: { q: number; r: number },
+  structures: MapStructures | undefined,
+  templates: Record<string, StructureTemplate> | undefined,
+): boolean {
+  if (!structures) return false;
+  // Doors are a GROUND-level feature: a unit walking on a structure top is not
+  // blocked by the door below it.
+  if (structureSurfaceAt(from, structures, templates) > 0) return false;
+  const dir = directionBetween(from, to);
+  if (dir >= 0) {
+    const ref = edgeRef(from.q, from.r, dir);
+    const inst = structures[ref.key];
+    const template = inst ? templates?.[inst.templateId] : undefined;
+    if (inst && template) {
+      const state = structureDoorState(inst, template);
+      // A real CLOSED door: a positive door pool that is shut. Missing door
+      // fields (undefined) are not a door; door 0 is broken (openOrBroken).
+      if (state.hasDoor && state.doorNow > 0 && !state.openOrBroken) return true;
+    }
+  }
+  const hexInst = structures[`${to.q},${to.r}`];
+  const hexTemplate = hexInst ? templates?.[hexInst.templateId] : undefined;
+  if (hexInst && hexTemplate) {
+    const state = structureDoorState(hexInst, hexTemplate);
+    if (state.hasDoor && state.doorNow > 0 && !state.openOrBroken) return true;
+  }
+  return false;
+}
+
+/**
+ * Per-10-ft climb cost of a closed EDGE structure crossed from `from` to `to`,
+ * direction-aware via `fromIsOutside`, or `null` when no closed edge structure
+ * crosses that step. Applies to BOTH directions: a ladder's descent is costed
+ * from the same crossed edge as its ascent, not from either hex structure.
+ */
+export function crossedEdgeClimbPerStep10(
+  from: { q: number; r: number },
+  to: { q: number; r: number },
+  structures: MapStructures | undefined,
+  templates: Record<string, StructureTemplate> | undefined,
+  opts: { isMounted?: boolean } = {},
+): number | null {
+  if (!structures) return null;
+  const dir = directionBetween(from, to);
+  if (dir < 0) return null;
+  const ref = edgeRef(from.q, from.r, dir);
+  const inst = structures[ref.key];
+  const template = inst ? templates?.[inst.templateId] : undefined;
+  if (!inst || !template || structureDoorState(inst, template).openOrBroken) return null;
+  const outsideIsA = (inst.outside ?? 'a') === 'a';
+  const fromIsOutside = outsideIsA
+    ? (from.q === ref.aq && from.r === ref.ar)
+    : (from.q === ref.bq && from.r === ref.br);
+  return structureClimbPerStep10(template, inst, { isMounted: !!opts.isMounted, fromIsOutside });
+}
+
 export interface ClimbPlan {
   /** 10-ft steps this move can afford (0 = none). */
   steps: number;
   cost: number;
   /** Total steps after this move (done + paid). */
   newElevSteps: number;
-  /** Reached the top with the target hex free → move onto it. */
+  /** Reached the top with the target hex free -> move onto it. */
   complete: boolean;
   /** Already at the top (no steps remain). */
   atTop: boolean;
@@ -362,8 +429,8 @@ export function structureClimbProfile(
  * destination **hex** structure's surface rise. This value **replaces** the base
  * (terrain) cost of the step.
  *
- * NOTE: a "10-ft ladder" is relative �?" the structure spans elevation 0 (base) �+' X
- * (top), so its 10-ft segments are 0�+'10, 10�+'20, �?�; the door is the exception
+ * NOTE: a "10-ft ladder" is relative - the structure spans elevation 0 (base) to X
+ * (top), so its 10-ft segments are 0-10, 10-20, ...; the door is the exception
  * (always at elevation 0).
  */
 export function structureStepClimb(
@@ -380,7 +447,7 @@ export function structureStepClimb(
 }
 
 /**
- * Climb MP to move between two ADJACENT hexes (0 = no climb / waived) — the
+ * Climb MP to move between two ADJACENT hexes (0 = no climb / waived) - the
  * `structureStepClimb` value, or 0 when the step isn't a structure climb.
  */
 export function structureClimbCostBetween(
@@ -461,7 +528,7 @@ export function parseStructures(raw: any): MapStructures {
  * library map. A snapshot wins for its template id, so a map keeps the rules a
  * structure was placed with even if the library row was edited or deleted.
  *
- * Consumers can keep passing a plain `Record<id, StructureTemplate>` — build it
+ * Consumers can keep passing a plain `Record<id, StructureTemplate>` - build it
  * with this helper and every existing lookup becomes snapshot-aware.
  */
 export function structureTemplatesWithSnapshots(
@@ -483,7 +550,7 @@ export function instanceModifiers(inst: StructureInstance | null | undefined, t:
 
 /** True when an edge structure renders a ladder: the `ladder` decoration flag. The
  *  shared renderer and the re-click flip both key off this. (`ignore_climb` is no
- *  longer a structure concept — a free climb is a `mp_*` of 0.) */
+ *  longer a structure concept - a free climb is a `mp_*` of 0.) */
 export function edgeShowsLadder(inst: StructureInstance | null | undefined, t: StructureTemplate | null | undefined): boolean {
   return structureHasLadder(t, inst);
 }
@@ -505,7 +572,7 @@ export function instanceDoorState(inst: StructureInstance, t: StructureTemplate)
 /**
  * Instance-relative door state. Damage reduces BOTH the door pool and the
  * structure HP together, so "no door" is `doorNow >= hpNow` (equal stays equal
- * through equal damage) — comparing to the template max would falsely turn a
+ * through equal damage) - comparing to the template max would falsely turn a
  * no-door structure into "has a door" once damaged.
  */
 export interface StructureDoorState {
@@ -553,7 +620,7 @@ export function structureDoorHex(key: string, inst: StructureInstance): { q: num
 /**
  * May this viewer toggle the door? Only a structure with an INTACT door, and
  * only the DM or the owner of the unit on the door hex (on that unit's turn,
- * via `canControlUnit`). Dynamic — lost as soon as the unit leaves.
+ * via `canControlUnit`). Dynamic - lost as soon as the unit leaves.
  */
 export function canToggleStructureDoor(
   key: string,
@@ -641,10 +708,10 @@ function rollFlagsEmpty(f: WallRollFlags): boolean {
  *  flags for the unit holding it; the outside face carries only the crossing cost. */
 function faceFromTemplate(t: StructureTemplate, mods: EffectModifier[], which: 'inside' | 'outside', openOrBroken: boolean): WallFace {
   // A door that is open/broken makes the edge a plain passage: it contributes NO
-  // face effects (crossing MP, cover AC, attack-roll flags) — only HP/door pools
+  // face effects (crossing MP, cover AC, attack-roll flags) - only HP/door pools
   // remain (handled on the Wall, not the face).
   if (openOrBroken) return {};
-  // NB: no face `moveCost` — the crossing cost is the structure's CLIMB
+  // NB: no face `moveCost` - the crossing cost is the structure's CLIMB
   // (`structureStepClimb`), not a flat MP. The face carries only cover + roll flags.
   const f: WallFace = {};
   if (which === 'inside') {
@@ -677,7 +744,7 @@ export function structuresToWalls(
     const mods = instanceModifiers(inst, t);
     const outsideIsA = (inst.outside ?? 'a') === 'a';
     const st = structureDoorState(inst, t);
-    // Face A (canonical hex): inside when outsideIsA? No — outsideIsA means the
+    // Face A (canonical hex): inside when outsideIsA? No - outsideIsA means the
     // canonical face IS the outside, so its cost is the `_out` ("enter outside").
     const aFace = outsideIsA ? faceFromTemplate(t, mods, 'outside', st.openOrBroken) : faceFromTemplate(t, mods, 'inside', st.openOrBroken);
     const bFace = outsideIsA ? faceFromTemplate(t, mods, 'inside', st.openOrBroken) : faceFromTemplate(t, mods, 'outside', st.openOrBroken);
@@ -757,7 +824,7 @@ export function orgGatesForEntry(
     const edgeInst = structures[ref.key];
     if (edgeInst) {
       const t = templates?.[edgeInst.templateId];
-      // An open/broken door makes the edge a plain passage — its org gate is bypassed.
+      // An open/broken door makes the edge a plain passage - its org gate is bypassed.
       const doorOpen = !!(t && structureDoorState(edgeInst, t).openOrBroken);
       if (!doorOpen) for (const m of instanceModifiers(edgeInst, t)) if (m.kind === 'max_org_level_allowed') push('edge structure', t?.name ?? edgeInst.templateId, m.dice);
     }
@@ -777,7 +844,7 @@ export function orgGatesForEntry(
  * Explain a move that failed because of an `max_org_level_allowed` gate. Returns null
  * when no gate blocks (the caller falls back to the generic unreachable message).
  * `plain` is the normal-mode line naming the first blocking gate; `verbose` is
- * the per-test breakdown (lines are `✗`/`✓`-prefixed so the messages panel can
+ * the per-test breakdown (lines are `X`/`OK`-prefixed so the messages panel can
  * tint the failing ones).
  */
 export function describeOrgGateBlock(
@@ -792,12 +859,12 @@ export function describeOrgGateBlock(
   if (blocked.length === 0) return null;
   const first = blocked[0];
   const label = first.name || first.source;
-  const plain = `${unitName} cannot ${verb} (${toHex.q}, ${toHex.r}) — ${formation} (org level ${orgLevel}) exceeds the ${label} gate (org ≤ ${first.max})`;
+  const plain = `${unitName} cannot ${verb} (${toHex.q}, ${toHex.r}) - ${formation} (org level ${orgLevel}) exceeds the ${label} gate (org <= ${first.max})`;
   const verbose = [
-    `${unitName} (${formation}, org level ${orgLevel}) — ${verb} (${toHex.q}, ${toHex.r}) blocked by organization gate:`,
+    `${unitName} (${formation}, org level ${orgLevel}) - ${verb} (${toHex.q}, ${toHex.r}) blocked by organization gate:`,
     ...gates.map(g => {
       const tag = g.source + (g.name ? ` "${g.name}"` : '');
-      return `${g.passes ? '✓' : '✗'} ${tag}: org ≤ ${g.max}${g.passes ? '' : ` (level ${orgLevel} exceeds)`}`;
+      return `${g.passes ? 'OK' : 'X'} ${tag}: org <= ${g.max}${g.passes ? '' : ` (level ${orgLevel} exceeds)`}`;
     }),
   ].join('\n');
   return { plain, verbose };
@@ -951,7 +1018,7 @@ export function structureIsOpen(inst: StructureInstance | null | undefined): boo
 /**
  * True only when a hex structure HARD-BLOCKS entry (negative MP for the mover's
  * locomotion). Doors never gate hex entry: "If a unit can pay the structure's MP
- * and the hex is not occupied, it may enter — a closed door (0 < door_hp < max_hp)
+ * and the hex is not occupied, it may enter - a closed door (0 < door_hp < max_hp)
  * is NOT a gate for hex structures; passage is governed by the structure MP, not
  * the base hex MP." Edge structures keep the door gate (see `isBlockedEdge`).
  */

@@ -56,7 +56,7 @@ export function wallAttackKind(
   if (onEdge) {
     if (isUnitRouted(attacker)) return null;
     const [a, b] = edgeHexes(ref);
-    // The wall lies toward the edge's OTHER hex — face it to strike.
+    // The wall lies toward the edge's OTHER hex - face it to strike.
     const far = attacker.hex.q === a.q && attacker.hex.r === a.r ? b : a;
     const arc = determineCombatPosition(far, attacker.hex, attacker.facing);
     if (!canMeleeTarget(form, arc)) return null;
@@ -83,7 +83,7 @@ export interface WallAttackResult extends WallDamageResult {
 
 /**
  * Resolve `attacks` attacks against a wall. Each attack first rolls to-hit
- * (`d20 + attackBonus >= wall.ac`, default AC 10; nat 1 misses, nat 20 hits) —
+ * (`d20 + attackBonus >= wall.ac`, default AC 10; nat 1 misses, nat 20 hits) -
  * a miss deals nothing. Each HIT rolls weapon damage, gated by the wall's Damage
  * Threshold (a blow BELOW DT is shrugged; at/above DT deals full); surviving hits
  * are summed and applied once.

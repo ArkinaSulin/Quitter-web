@@ -82,7 +82,7 @@ describe('isChargeOverEligible', () => {
   });
 
   it('uses the hero conversion rate for a hero charger', () => {
-    // Hero: maxMP 4 → 0.8 MP/action, so 2 MP needs 3 actions.
+    // Hero: maxMP 4 -> 0.8 MP/action, so 2 MP needs 3 actions.
     const hero = { ...charger, isHero: true, movementPointsAvailable: 0, actionsAvailable: 3 } as unknown as Unit;
     expect(isChargeOverEligible(hero, target, ok(), empty, { 'Open Order': openOrder }, 4)).toBe(true);
     const brokeHero = { ...hero, actionsAvailable: 2 } as unknown as Unit;
@@ -100,8 +100,8 @@ describe('isChargeOverEligible', () => {
 
   it('a LOOSE charger (hero) overruns from any direction (front-arc gate skipped)', () => {
     const openTarget = { ...target, currentFormation: 'Open Order' } as unknown as Unit;
-    const footBehind = { ...charger, facing: 3 } as unknown as Unit;             // formed → front arc applies
-    const heroBehind = { ...charger, isHero: true, facing: 3 } as unknown as Unit; // loose → any direction
+    const footBehind = { ...charger, facing: 3 } as unknown as Unit;             // formed -> front arc applies
+    const heroBehind = { ...charger, isHero: true, facing: 3 } as unknown as Unit; // loose -> any direction
     const forms = { 'Open Order': openOrder };
     expect(isChargeOverEligible(footBehind, openTarget, ok(), empty, forms, 4)).toBe(false);
     expect(isChargeOverEligible(heroBehind, openTarget, ok(), empty, forms, 4)).toBe(true);

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { alphaLabel } from '@/packages/units/lib/unitNaming';
 
 describe('alphaLabel', () => {
-  it('maps the first 26 instances to A–Z', () => {
+  it('maps the first 26 instances to A-Z', () => {
     expect(alphaLabel(1)).toBe('A');
     expect(alphaLabel(2)).toBe('B');
     expect(alphaLabel(3)).toBe('C');
@@ -11,7 +11,7 @@ describe('alphaLabel', () => {
     expect(alphaLabel(26)).toBe('Z');
   });
 
-  it('rolls over to AA–AZ', () => {
+  it('rolls over to AA-AZ', () => {
     expect(alphaLabel(27)).toBe('AA');
     expect(alphaLabel(28)).toBe('AB');
     expect(alphaLabel(52)).toBe('AZ');

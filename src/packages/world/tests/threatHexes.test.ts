@@ -5,7 +5,7 @@ import { StructureTemplate } from '@/types/structure';
 import { computeThreatHexes } from '@/packages/world/lib/mapGeometry';
 
 // The universal ZoC rule: front-2 same-elevation for formed units; an
-// actually-airborne formed flyer dominates its own hex ≤10 ft below (only when
+// actually-airborne formed flyer dominates its own hex <=10 ft below (only when
 // a hostile is under it); a flyer ALSO projects the front-2 on its own elevation
 // (air layer); a grounded garrison on a structure is NOT airborne.
 
@@ -29,7 +29,7 @@ const forms: Record<string, Formation> = { 'Open Order': form('Open Order') };
 const structures: MapStructures = { '2,0': { templateId: 'tower' } as never };
 const templates: Record<string, StructureTemplate> = { tower: { elevation: 10 } as StructureTemplate };
 
-describe('computeThreatHexes — destination-space ZoC', () => {
+describe('computeThreatHexes - destination-space ZoC', () => {
   it('marks the front-2 of a formed hostile at the same (ground) elevation', () => {
     const f = unit('f', 'blue', h(0, 0));
     const e = unit('e', 'red', h(3, 0), { facing: 0 }); // front (3,-1) & (4,-1)
@@ -38,7 +38,7 @@ describe('computeThreatHexes — destination-space ZoC', () => {
     expect(t.has('4,-1')).toBe(true);
   });
 
-  it('does not cross elevation (a ground mover ignores a flyer’s ground-level front)', () => {
+  it('does not cross elevation (a ground mover ignores a flyer\'s ground-level front)', () => {
     const f = unit('f', 'blue', h(0, 0));
     const e = unit('e', 'red', h(3, 0), { facing: 0, elevation: 10, flySpeed: 60 });
     const t = computeThreatHexes([f, e], 'f', groups, forms);
@@ -46,12 +46,12 @@ describe('computeThreatHexes — destination-space ZoC', () => {
     expect(t.has('4,-1')).toBe(false);
   });
 
-  it('an airborne flyer’s own hex is threatened only when a hostile is under it', () => {
+  it('an airborne flyer\'s own hex is threatened only when a hostile is under it', () => {
     const f = unit('f', 'blue', h(0, 0));
     const fly = unit('fly', 'red', h(3, 0), { elevation: 10, flySpeed: 60 });
-    // No hostile under the flyer → no vertical threat.
+    // No hostile under the flyer -> no vertical threat.
     expect(computeThreatHexes([f, fly], 'f', groups, forms).has('3,0')).toBe(false);
-    // A friendly unit 10 ft under the flyer → the flyer's hex is threatened.
+    // A friendly unit 10 ft under the flyer -> the flyer's hex is threatened.
     const under = unit('u', 'blue', h(3, 0), { elevation: 0 });
     expect(computeThreatHexes([f, under, fly], 'f', groups, forms).has('3,0')).toBe(true);
   });
@@ -75,11 +75,11 @@ describe('computeThreatHexes — destination-space ZoC', () => {
 
   it('evaluates a grounded mover at the DESTINATION surface (structure edge)', () => {
     const f = unit('f', 'blue', h(0, 0)); // grounded, elevation 0
-    // Enemy at elevation 10, facing so (2,0) — the structure top — is in front.
+    // Enemy at elevation 10, facing so (2,0) - the structure top - is in front.
     const e = unit('e', 'red', h(1, 0), { elevation: 10, facing: 2 });
-    // Without structures, the destination surface is unknown (falls back to 0) → no threat.
+    // Without structures, the destination surface is unknown (falls back to 0) -> no threat.
     expect(computeThreatHexes([f, e], 'f', groups, forms).has('2,0')).toBe(false);
-    // With structures, the destination hex surface (10) matches the enemy → threatened.
+    // With structures, the destination hex surface (10) matches the enemy -> threatened.
     expect(computeThreatHexes([f, e], 'f', groups, forms, structures, templates).has('2,0')).toBe(true);
   });
 

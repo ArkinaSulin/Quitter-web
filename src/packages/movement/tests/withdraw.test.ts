@@ -10,9 +10,9 @@ const mk = (over: Partial<Unit> = {}): Unit => ({
 
 describe('rearHexes', () => {
   it('returns the two rear-arc hexes for a facing', () => {
-    // Facing 0 → dirs 1 (0,1) and 2 (-1,1).
+    // Facing 0 -> dirs 1 (0,1) and 2 (-1,1).
     expect(rearHexes(mk({ hex: h(0, 0), facing: 0 }))).toEqual([h(0, 1), h(-1, 1)]);
-    // Facing 3 → dirs 4 (0,-1) and 5 (1,-1).
+    // Facing 3 -> dirs 4 (0,-1) and 5 (1,-1).
     expect(rearHexes(mk({ hex: h(0, 0), facing: 3 }))).toEqual([h(0, -1), h(1, -1)]);
   });
 });

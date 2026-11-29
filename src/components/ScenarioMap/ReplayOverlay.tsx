@@ -42,7 +42,7 @@ export function ReplayOverlay({
         <span className="text-amber-300 font-bold text-sm tracking-widest">REPLAY</span>
         <span className="text-amber-100 text-xs">
           {step}/{totalSteps}
-          {controllerName ? ` · ${controllerName} is driving` : ''}
+          {controllerName ? ` - ${controllerName} is driving` : ''}
         </span>
       </div>
 
@@ -53,7 +53,7 @@ export function ReplayOverlay({
           title="Previous frame"
           className="px-3 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm"
         >
-          ◀◀
+          &lt;&lt;
         </button>
         {playing ? (
           <button
@@ -77,7 +77,7 @@ export function ReplayOverlay({
           title="Next frame"
           className="px-3 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm"
         >
-          ▶▶
+          &gt;&gt;
         </button>
 
         <div className="relative flex-1 min-w-[16rem]">
@@ -95,7 +95,7 @@ export function ReplayOverlay({
               style={{ left: `calc(${(turnOneIndex / totalSteps) * 100}% - 3px)` }}
               title="Turn 1 begins"
             >
-              ▲
+              ^
             </div>
           )}
         </div>
@@ -106,10 +106,10 @@ export function ReplayOverlay({
           className="px-2 py-1 rounded bg-gray-700 text-white text-sm border border-gray-600"
           title="Playback speed (local to this viewer)"
         >
-          <option value={0.5}>0.5×</option>
-          <option value={1}>1×</option>
-          <option value={2}>2×</option>
-          <option value={4}>4×</option>
+          <option value={0.5}>0.5x</option>
+          <option value={1}>1x</option>
+          <option value={2}>2x</option>
+          <option value={4}>4x</option>
         </select>
       </div>
     </>

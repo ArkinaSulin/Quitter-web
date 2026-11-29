@@ -134,6 +134,17 @@ front; **Scattered** → all sides flank; **Routed** → all sides rear.
   is out of reach (`canWeaponAttack` / `weaponIndicesReaching`), so a siege engine
   can't fire point-blank. A `minCrew` field is stored for later (ships); no rule
   consumes it yet.
+- **War-machine crew targets vs ships** (Weapon Editor **Max crew targets**,
+  derived read-only): a penetrating unit war-machine hit against a ship rolls
+  `1..N` living occupants on the struck card, capped by the crew and heroes
+  there; each takes the full shot damage. `N` comes from the weapon's AoE
+  dimension: 0 ft = 0 (ship HP/components only), up to 5 ft = 1, under 20 ft = 2,
+  20 ft or more = 3. The unit weapon is a separate copy of a ship weapon, so it
+  cannot inherit `ship_weapons.max_targets`; deriving the value keeps one rule
+  for every unit weapon. Huge+ units do not use the derived value and keep their
+  fixed one crew target. Example: a war machine with a 20 ft blast rolls `1d3`
+  and may wound 1–3 crew on the struck card; the same weapon at 0 ft only damages
+  ship HP and components.
 - **War-machine AC (vs units)**: a siege bolt/rock ignores armour, shield and the
   shield-wall formation, so a war machine rolls to-hit against `acVsWarMachine` =
   `unit.baseAc` (the **unarmoured** base AC, carried from the template — migration

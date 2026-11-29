@@ -5,7 +5,7 @@ import { useMessages } from '@/contexts/MessageContext';
 import { Floating } from './Floating';
 
 /** Copy text to the system clipboard (navigator.clipboard with a fallback for
- *  non-secure contexts — the messages panel is select-none, so the context menu
+ *  non-secure contexts - the messages panel is select-none, so the context menu
  *  is the copy path). */
 function copyText(text: string): void {
   if (navigator.clipboard?.writeText) {
@@ -25,7 +25,7 @@ function fallbackCopy(text: string): void {
   try {
     document.execCommand('copy');
   } catch {
-    // ignore — best effort only
+    // ignore - best effort only
   }
   document.body.removeChild(ta);
 }
@@ -105,7 +105,7 @@ export function MessagesPanel({ verboseCombat = false }: { verboseCombat?: boole
           className={`border-b border-gray-800 pb-1 select-none break-words ${msg.tone === 'error' ? 'text-red-400 font-bold' : 'text-gray-300'}`}
         >
           {display(msg).split('\n').map((line, i) => (
-            <div key={i} className={line.startsWith('✗') ? 'text-yellow-300' : undefined}>
+            <div key={i} className={line.startsWith('X') ? 'text-yellow-300' : undefined}>
               {line || '\u00A0'}
             </div>
           ))}

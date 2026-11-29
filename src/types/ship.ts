@@ -35,8 +35,6 @@ export interface ShipComponent {
   /** True = one aggregate card; false = one card per unit. */
   canCombine: boolean;
   ac?: number;
-  /** True for the two ram components (piercing/bludgeoning). */
-  isRam?: boolean;
   /** Terrain-legs component: grants ground movement while grounded. */
   terrainLegs?: boolean;
   /** Ground MP granted by a terrain-legs component (0 = none). */
@@ -46,6 +44,7 @@ export interface ShipComponent {
 
 export type ShipAreaShape = 'circle' | 'cube' | 'cone' | 'line';
 export type ShipSaveChoice = 'Str' | 'Dex' | 'Con' | 'Int' | 'Wis' | 'Cha' | 'none';
+export type ShipRamType = 'none' | 'piercing' | 'bludgeoning';
 
 /** Weapon catalog row (`ship_weapons`). */
 export interface ShipWeapon {
@@ -58,6 +57,12 @@ export interface ShipWeapon {
   maxRange: number;
   /** Steps needed to reload: 0 = fire every step, 4 = fire on step 5. */
   reloadSteps: number;
+  /** Shots fired per fire action (default 1). */
+  numberOfAttacks: number;
+  /** Inactive grapple flag stored for a later feature. */
+  grapple: boolean;
+  /** Ram type; 'none' = ordinary weapon. */
+  ramType: ShipRamType;
   dt: number;
   crew: number;
   cost: number;
@@ -95,12 +100,14 @@ export interface ShipComponentTemplate {
   reloadSteps: number;
   magicDimension: number;
   maxTargets: number;
+  numberOfAttacks: number;
+  grapple: boolean;
+  ramType: ShipRamType;
   shape: ShipAreaShape;
   savingThrow: ShipSaveChoice;
   saveDC: number;
   onSaveHalfOrNeg: boolean;
   ac: number;
-  isRam: boolean;
   terrainLegs?: boolean;
   groundMp?: number;
   /** Melee threat rating while grounded (weapons; claws use 10 each). */
@@ -145,7 +152,7 @@ export interface ShipDeckLayout {
   bow: ShipDeckSlot[];
   stern: ShipDeckSlot[];
   port: ShipDeckSlot[];
-  /** Body rows (1–2 slots each) so a row can hold one centered slot. */
+  /** Body rows (1-2 slots each) so a row can hold one centered slot. */
   body: ShipDeckSlot[][];
   starboard: ShipDeckSlot[];
 }
@@ -219,7 +226,7 @@ export interface ShipTemplate {
   reinforcements: string[];
   /** Per weapon-card firing-arc overrides. */
   weaponArcs: ShipWeaponArcMap;
-  /** Authored atmospheric speed (0–12). */
+  /** Authored atmospheric speed (0-12). */
   atmosphericSpeed: number;
   /** Authored damage threshold (default 15). */
   damageThreshold: number;

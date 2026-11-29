@@ -62,21 +62,21 @@ export function useCastActions(deps: CastActionsDeps) {
     const target = units.find(u => u.id === cast.targetUnitId);
     const caster = units.find(u => u.id === cast.casterUnitId);
     if (!target || !caster) {
-      addError('Spell target or caster is no longer on the map — cast cancelled');
+      addError('Spell target or caster is no longer on the map - cast cancelled');
       magicCast.cancelCast();
       return;
     }
 
     if (overBudget) {
-      addError(`${caster.unitName} cast with no actions left — over budget`);
+      addError(`${caster.unitName} cast with no actions left - over budget`);
     }
 
-    // Hard alliance gate (defense in depth — handleAttackRequest gates cast-open):
+    // Hard alliance gate (defense in depth - handleAttackRequest gates cast-open):
     // healing may only affect the SAME alliance, damage only a DIFFERENT alliance.
     const casterGroup = allianceOf(caster.team, alliances);
     const targetGroup = allianceOf(target.team, alliances);
     if (cast.weapon.isHealing ? casterGroup !== targetGroup : casterGroup === targetGroup) {
-      addError(`${caster.unitName} cannot ${cast.weapon.isHealing ? 'heal' : 'target'} ${target.unitName} — ${cast.weapon.isHealing ? 'different' : 'same'} alliance`);
+      addError(`${caster.unitName} cannot ${cast.weapon.isHealing ? 'heal' : 'target'} ${target.unitName} - ${cast.weapon.isHealing ? 'different' : 'same'} alliance`);
       magicCast.cancelCast();
       return;
     }
@@ -124,7 +124,7 @@ export function useCastActions(deps: CastActionsDeps) {
           ],
         });
       }
-      const healDesc = `${caster.unitName} casts ${cast.weapon.name} on ${target.unitName} — base ${healResult.baseDamage}, ${totalAffected} troop(s) affected — ${healResult.totalDamage} total healing${troopsRecovered > 0 ? ` (${troopsRecovered} troop(s) recovered)` : ''}`;
+      const healDesc = `${caster.unitName} casts ${cast.weapon.name} on ${target.unitName} - base ${healResult.baseDamage}, ${totalAffected} troop(s) affected - ${healResult.totalDamage} total healing${troopsRecovered > 0 ? ` (${troopsRecovered} troop(s) recovered)` : ''}`;
       const healMsg = `${healDesc} ${formatSpellRollLine(healResult, 0)}`;
       await execute('HEAL', healSteps, healDesc, { verboseMessage: healMsg });
       magicCast.sendResolve({ baseDamage: healResult.baseDamage, totalDamage: healResult.totalDamage, troopsKilled: 0, newHp, savedCount: 0, failedCount: 0, description: healDesc });
@@ -201,23 +201,23 @@ export function useCastActions(deps: CastActionsDeps) {
     let desc: string;
     let msg: string;
     if (cast.weapon.warMachine) {
-      // War-machine bombardment: combat-style report — to-hit clause (with the
+      // War-machine bombardment: combat-style report - to-hit clause (with the
       // ignore-armour-&-shield note) + blast markers + damage. No save clause.
       const head = `${caster.unitName} fires ${cast.weapon.name} at ${target.unitName}`;
       const blast = `${markers} blast marker${markers === 1 ? '' : 's'}, ${totalAffected} ${troopWord} caught, ${totalDamage} damage (${troopsKilled} ${killedWord})`;
       const toHitClause = cast.warMachine ? formatWarMachineToHit(cast.warMachine.toHit, cast.warMachine.attackBonus, cast.warMachine.ac) : '';
-      desc = `${head} — ${blast}`;
-      msg = `${head} — ${toHitClause ? `${toHitClause} · ` : ''}${blast}`;
+      desc = `${head} - ${blast}`;
+      msg = `${head} - ${toHitClause ? `${toHitClause} - ` : ''}${blast}`;
     } else {
       const markerNote = markers > 1 ? `${markers} markers, ` : '';
       const saveNote = noSave ? ' (no save)' : `, ${savedCount} saved, ${failedCount} failed`;
-      desc = `${caster.unitName} casts ${cast.weapon.name} on ${target.unitName} — base ${baseDamage}, ${markerNote}${totalAffected} troop(s) affected${saveNote} — ${totalDamage} total damage (${troopsKilled} troop(s))`;
-      msg = `${desc} ${results.map(r => formatSpellRollLine(r, cast.saveDC)).join(' · ')}`;
+      desc = `${caster.unitName} casts ${cast.weapon.name} on ${target.unitName} - base ${baseDamage}, ${markerNote}${totalAffected} troop(s) affected${saveNote} - ${totalDamage} total damage (${troopsKilled} troop(s))`;
+      msg = `${desc} ${results.map(r => formatSpellRollLine(r, cast.saveDC)).join(' - ')}`;
     }
 
     await execute('CAST', subSteps, desc, { verboseMessage: msg });
 
-    // Morale check for the target — a spell that breaks morale routs (only an
+    // Morale check for the target - a spell that breaks morale routs (only an
     // attack can rout; no cascade to nearby units).
     const targetKilled = newHp <= 0;
     const modUnit = { ...target, currentUnitHp: newHp };

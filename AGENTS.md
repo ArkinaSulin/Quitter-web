@@ -1,5 +1,24 @@
 # AGENTS.md
 
+## Agent working agreement
+
+- When the user has agreed a design or plan, implement **that** design. Do not
+  substitute a different approach, table, naming, or rule without explicit
+  approval.
+- Before implementing/building, if there is any unresolved design question,
+  stop and ask. "Build if you have no questions" means there must be no
+  unresolved design decisions.
+- Any deviation from the agreed design — including a shortcut taken to reduce
+  implementation risk — must be stated **before** code is written, with the
+  trade-offs and a request for approval.
+- Never trade correctness or the agreed architecture for lower implementation
+  risk silently. If a proposed shortcut would change the agreed design, stop and
+  ask first.
+- Every new migration ends with `SELECT '<number> success' AS
+  migration_status;` so the SQL editor visibly confirms which migration just ran.
+- Source text is ASCII-only. `npm run check:mojibake` (part of `npm run check`)
+  fails if non-ASCII punctuation or mojibake returns to `src`/`app`.
+
 ## Documentation map
 
 - **Technical reference** (how the system works, per subsystem): `docs/dev/` — start at `docs/dev/README.md`. Code is canonical; chapters cite the module home + migrations.
@@ -30,12 +49,132 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **ZoC stop-before is independent of the archer setting (2026-11-29)**: movement
+  always uses `stopBeforeThreat` - a threat hex is only a first-step (adjacent)
+  destination, otherwise the move stops short. The Reactive archery setting now
+  only enables reaction shots, not pathing.
+- **Walk paths no longer change elevation (2026-11-29)**: `makeBlockedEdge` takes
+  the mover's surface; a path step whose destination surface differs is blocked
+  (door-aware ground floor, or same-height top). Climb/descent remain discrete
+  actions; same-height roofs stay 1 MP walks. Fixes the "climb a platform and walk
+  off the far side" exploit. Adjacent height-change hexes stay highlighted as
+  terminal climb/descent steps (not expanded).
+- **Exit structure placement when its tab closes (2026-11-29)**: the Structure
+  panel clears the armed palette on unmount, so closing/switching tabs re-enables
+  right-click context menus instead of leaving the placement brush active.
+- **Fix pathing through closed doors (all ground paths) (2026-11-29)**: a closed
+  door is not a ground passage; the structure must be climbed at its climb cost.
+  `crossedClosedDoorBetween` is enforced by `makeBlockedEdge` /
+  `makeChargeBlockedEdge` and by routed/AI pathing. Open/broken doors and
+  stairs/ladders are unchanged.
+- **Fix "all actions" drag preview using an extra pool at 0 actions (2026-11-29)**:
+  the preview now budgets leftover MP + remaining actions x maxMP (no pool at
+  0 actions); `computeMoveBudget`'s extra soft-confirm pool stays execution-only.
+- **Climb down from a wall: context menu + drag to adjacent ground (2026-11-29)**:
+  any climbing/hanging unit (`isClimbingUnit`, even without `climbTo`) can Climb
+  down from the context menu or be dragged onto an adjacent empty lower hex.
+  Descents are partial-allowed (whole steps up to the budget; a partial hangs and
+  retargets `climbTo`), priced by `climbDownQuote` (ascent per-step, edge overrides
+  hex), and clear `climbTo` on landing. The in-place context-menu descent also
+  works without a `climbTo` marker.
+- **Clear climb state when a unit lands (2026-11-29)**: Lower to ground and
+  descent drops now clear `climbTo` with the elevation change, so a grounded
+  unit is no longer wall-bound to its old climb target. Recorded in
+  `docs/dev/18-map-structures.md`.
+- **Turn-boundary unit micro-sync (2026-11-29)**: a `current_turn_alliance` /
+  `turn_number` change now refetches only the active alliance's turn-resource
+  columns (`refreshTurnResources`) and merges them. Realtime is lossy under an
+  END_TURN burst (per-change writes, no replay), so this is the guaranteed
+  checkpoint at a few KB per turn; the DB is always the truth.
+- **Fix ladder descent cost (2026-11-28)**: a crossed closed edge structure now
+  costs climbs in BOTH directions from its own direction-relative `mp_*`
+  (`crossedEdgeClimbPerStep10`). A 10-ft ladder descent costs the ladder's 1 MP,
+  not the rampart's 4 MP. Prompt, `handleClimbMove`, climb-over descent and the
+  AI climb-over planner share the helper.
+- **Fix lost turn refresh race + End Turn guard (2026-11-28)**: `refreshUnitsByIds`
+  is revision-guarded (`mergeRefreshedUnits`), so a slow refetch from an older
+  command (AI batch step) cannot overwrite the newer `END_TURN` action refresh.
+  End Turn is disabled and rejected while the AI move assist is executing or
+  previewing.
+- **Corpse markers match live shapes and face randomly (2026-11-28)**: mounted
+  corpses use the live acute triangle, flyer corpses the live winged spindle
+  (no horizontal stretch), and both face a stable pseudo-random angle per dot.
+  Flyers in Scattered formation keep the unit's facing (no per-dot heading);
+  ground mounted Scattered keeps its radial formation.
+- **Flying troops use a winged spindle (2026-11-28)**: flying troop dots now use
+  a vertical spindle (pointed at both ends) with a swept feathered wing on each
+  side (same colour), for both living troops and corpses. Mounted troops keep
+  the acute triangle marker; team-shape stars are unchanged.
+- **Global mojibake cleanup (2026-11-28)**: repaired UTF-8/Windows-1252 mojibake
+  across `src`/`app` and normalized source text to ASCII; user-entered data is
+  untouched. Added `npm run check:mojibake` (part of `npm run check`) to stop
+  non-ASCII text returning.
+- **Fix: restore per-change apply_substeps (2026-11-28, migration 197)**: the
+  194 coalescing helpers did not update units; 197 drops them and restores the
+  proven `apply_substeps_core_perchange` as `apply_substeps_core`. Payload and
+  realtime splits remain. **Apply 197 in Supabase.**
+- **Egress reduction Phase 2e: physical command payload split (2026-11-28,
+  migration 196)**: `scenario_command_log` is the small published header;
+  `scenario_command_substeps` holds the payload and is not published. Execute
+  writes both; undo/redo read payloads server-side; replay/stats fetch them on
+  demand. The temporary notice table/trigger is removed. **Apply 196 in Supabase.**
+- **Egress reduction Phase 2b–2d (2026-11-28, migrations 193–195; 195's notice
+  superseded by 196)**: command payloads left Realtime via a notice + compact
+  `fallen` summary; full command rows are fetched only for stats/replay. Ship
+  snapshots leave Realtime via `ship_spelljammer_runtime` /
+  `ship_campaign_runtime` with `snapshot_version`. `apply_substeps_core` now
+  coalesces all changes for one unit/ship into a single UPDATE.
+- **Egress reduction Phase 2a: scenario map payload split (2026-11-28,
+  migration 192)**: `scenarios.map_data` moved to the unpublished
+  `scenario_runtime_map_data` table with its own `version`; `scenarios` keeps a
+  small `map_data_version`. A trigger bumps the version on map writes, and
+  clients fetch the map only when it changes, so turn/ship-step/settings updates
+  no longer broadcast the map JSON. `apply_substeps_core` writes map changes to
+  the new table; undo/redo/replay are preserved. **Apply 192 in Supabase.**
+- **DM heartbeat tolerates one missed beat (2026-11-28)**: stale threshold
+  raised from 7 s to 12 s (two 5 s intervals + 2 s grace). One missed heartbeat
+  keeps the table online; two consecutive misses lock controls. A fresh beat
+  unlocks immediately.
+- **Egress reduction Phase 1 (2026-11-28, migration 191)**: moved the DM
+  heartbeat to the tiny polled `scenario_heartbeat_tracker` table (a
+  `scenarios` heartbeat broadcast the full `map_data` row to every client every
+  5 s); the lobby list no longer selects `map_data`; command-log rows are merged
+  from Realtime through one shared channel instead of re-fetching the whole
+  history; campaign ships are owner-scoped and merged; SHIP refresh uses only
+  touched ship ids; hidden tabs pause polls. **Apply 191 in Supabase.**
+- **Ship layout rotation setting + hover weapon preview (2026-11-27)**: added a
+  per-device **Rotate ship layout with the ship** toggle (Scenario Settings →
+  This device, `quitter.shipLayoutRotates`, default on). On: the deck, cards,
+  labels and text rotate with ship facing; off: the layout always points up. The
+  firing-arc dial keeps its correct orientation in both modes. Hovering any
+  weapon card in the Ship Window previews its firing area on the scenario map.
+  No migration.
+- **Weapon Workshop reorganisation + ship weapon attacks/ram (2026-11-27,
+  migration 190)**: the unit Weapon Workshop is grouped into header/attack/range/
+  Special/AoE; Reload shows only for War Machine, Reach/Two-Handed only for
+  Personal, and **Max crew targets is derived** from AoE dimension (0 ft = 0,
+  up to 5 = 1, under 20 = 2, 20+ = 3). Migration 190 drops the applied 189
+  `unit_weapons.max_targets`. The ship weapon form gains **# Attacks**, an
+  inactive **Grapple** flag and a **Ram type** dropdown; `max_targets` defaults
+  to 0 (all existing rows reset), and `ship_components.is_ram` is replaced by
+  `ship_weapons.ram_type`. Multiple ship shots resolve independently per fire
+  action; ram-flagged weapon cards expose Ram. **Apply 190 in Supabase.**
+- **Unit war-machine max crew targets (2026-11-27, migration 189)**: superseded
+  by migration 190; the column was dropped and the ceiling is now derived.
+- **War-machine wedge + card scaling + captain autoload (2026-11-27)**: deployed
+  card text now scales with `zoom` (no font floor); the 60° war-machine wedge uses
+  the new inclusive `inFacingSector` so **both** adjacent front hexes are covered
+  (preview and target checks); and a captain on a functional bridge with at least
+  2 living crew (captain included) free-loads every weapon to armed on the
+  captain's turn, ignoring card heroes/weapon crew and spending no card steps
+  (Ship Window Auto follows the same rule). No migration.
 - **Deployed team styling + zero reload for personal/magic (2026-11-27, migration
-  188)**: deployed war-machine cards now use the team colour fill/border and the
-  upright team shape watermark; personal and magic unit weapons force
-  `reloadSteps = 0` (parser, mapper, editor; Warmachine keeps its count), and
-  migration 188 zeroes existing library rows + the column default. **Apply 188 in
-  Supabase.**
+  188)**: deployed war-machine cards now use the team colour fill, team-colour
+  stroke, **alliance ring** and the upright team symbol watermark like unit
+  tokens, and always fire the war-machine weapon (never the active sidearm);
+  personal and magic unit weapons force `reloadSteps = 0` (parser, mapper,
+  editor; Warmachine keeps its count), and migration 188 zeroes existing library
+  rows + the column default. **Apply 188 in Supabase.**
 - **War Machine attack class + ship pool readout (2026-11-27, migration 187)**: the
   Weapon Editor's separate War Machine toggle is merged into **Attack class**
   (Personal / Magic / War Machine); the stored value is now `warmachine`
@@ -223,7 +362,7 @@ reusable maps. Here's the state:
   penetrating hit destroys `floor(damage/10)` tons on the struck card (capped at
   its remaining boxes) and independently rolls `1..max_targets` living occupants,
   each taking the full shot damage. `ship_weapons.max_targets` defaults to 1
-  (Mangonel seeded to 3; migration 180 pending). Cargo packs into
+  (Mangonel seeded to 3; migration 180 pending; changed to 0 by 190). Cargo packs into
   `capacity − destroyed Cargo boxes`, full one-ton groups first with leftovers
   last; each cargo ton rolls a shrinking box pool, lost cargo is named in the
   message, and each non-empty destroyed box leaves a `cargo_debris` ground zone

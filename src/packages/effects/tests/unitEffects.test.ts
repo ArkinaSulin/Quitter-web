@@ -335,7 +335,7 @@ describe('computeEndTurnEffects', () => {
 describe('effect dice + saves', () => {
   const mk = (over: Partial<Unit> = {}) => unit('t', 'red', h(0, 0), { troopHp: 2, currentUnitHp: 10, maxUnitHp: 10, currentTroopCount: 5, maxTroopCount: 5, ...over });
 
-  it('parseDice handles XdY±Z and flat numbers', () => {
+  it('parseDice handles XdY+/-Z and flat numbers', () => {
     expect(parseDice('2d6+2')).toEqual({ count: 2, sides: 6, bonus: 2 });
     expect(parseDice('0d0+4')).toEqual({ count: 0, sides: 0, bonus: 4 });
     expect(parseDice('7')).toEqual({ count: 0, sides: 0, bonus: 7 });
@@ -358,7 +358,7 @@ describe('effect dice + saves', () => {
   });
 
   it('saves halve or negate per troop; a half-save still lands 1', () => {
-    // 1d1 (roll 1), half on save, DC 1 => every troop saves => floor(1/2)=0 → clamped to 1/troop.
+    // 1d1 (roll 1), half on save, DC 1 => every troop saves => floor(1/2)=0 -> clamped to 1/troop.
     const passed = effectDamageChanges(mk(), { dice: '1d1', savingThrow: 'Dex', saveDC: 1, onSaveHalfOrNeg: true }, () => 0.5);
     expect(passed.find(c => c.field === 'currentUnitHp')!.to).toBe(5); // 1 x 5 troops
     // huge DC => all fail => full 1 x 5 = 5.
@@ -395,17 +395,17 @@ describe('effect damage detail + messages', () => {
     expect(plain).not.toContain('1d2');
     const verbose = describeEffectDamage('Goblins', 'Burning', detail, true);
     expect(verbose).toContain('1d2 per troop DC 100');
-    expect(verbose).toContain('2(11→2)');
+    expect(verbose).toContain('2(11->2)');
   });
 
-  it('verbose effect line shows per-troop save total → applied damage', () => {
-    // Four troops, one damage roll each; every troop saves (huge bonus) → half.
+  it('verbose effect line shows per-troop save total -> applied damage', () => {
+    // Four troops, one damage roll each; every troop saves (huge bonus) -> half.
     const u = mk({ dexSav: 100 });
     const { detail } = resolveEffectDamage(u, { dice: '1d6', savingThrow: 'Dex', saveDC: 10, onSaveHalfOrNeg: true }, () => 0.5);
     const line = describeEffectDamage('Goblins', 'Burning', detail, true);
-    // floor(0.5*6)+1 = 4 damage roll; save 111 >= 10 → half floor(4/2)=2 applied.
+    // floor(0.5*6)+1 = 4 damage roll; save 111 >= 10 -> half floor(4/2)=2 applied.
     expect(line).toContain('DC 10');
-    expect(line).toContain('4(111→2)');
+    expect(line).toContain('4(111->2)');
   });
 
   it('computeEndTurnEffects emits a damage event for a ticking DoT', () => {
@@ -507,7 +507,7 @@ describe('attack-roll flag effects', () => {
     expect(effects).toHaveLength(1);
     expect(effects[0].kind).toBe('grant_advantage');
     expect(effects[0].zoneHex).toEqual(h(0, 0));
-    // Only the collapsed effects-list change — no stat delta.
+    // Only the collapsed effects-list change - no stat delta.
     expect(changes).toHaveLength(1);
     expect(changes[0].field).toBe('effects');
   });
@@ -528,7 +528,7 @@ describe('effectAcBonus', () => {
   it('flat ac applies to melee and ranged; mode scopes it', () => {
     const u = unit('u', 'blue', h(0, 0), {
       effects: [
-        ef({ key: 'a', kind: 'ac', dice: '2' }),                                  // flat → both
+        ef({ key: 'a', kind: 'ac', dice: '2' }),                                  // flat -> both
         ef({ key: 'b', kind: 'ac', dice: '1', mode: 'melee' }),
         ef({ key: 'c', kind: 'ac', dice: '3', mode: 'ranged' }),
         ef({ key: 'd', kind: 'morale', dice: '9' }),                              // ignored
@@ -549,7 +549,7 @@ describe('coverAcBonus / directAcBonus', () => {
         ef({ key: 'z3', kind: 'ac', dice: '8', mode: 'ranged', zoneHex: h(0, 0) }),
       ],
     });
-    expect(coverAcBonus(u, false)).toBe(5); // max(2, 5) — ranged-only skipped
+    expect(coverAcBonus(u, false)).toBe(5); // max(2, 5) - ranged-only skipped
     expect(coverAcBonus(u, true)).toBe(8);  // max(2, 5, 8)
   });
 

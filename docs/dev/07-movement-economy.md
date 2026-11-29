@@ -116,13 +116,14 @@ allowBeyondBudget?)` — min-cost Dijkstra over `(hex, facing)` state:
 - **Loose** units (Routed, Scattered, Hero) move any direction at 1 MP/hex —
   always white, no facing.
 - **Threat hexes** are reachable destinations but never passed through;
-  **occupied** hexes are never reachable. **Reactive archery** (the scenario
-  setting): when ON, the `stopBeforeThreat` option is passed everywhere movement
-  destinations are computed (normal move + preview, charges, the reaction
-  reposition, and the AI) — a threat hex is a destination only as the move's
-  **first step** (the mover already adjacent); otherwise the move **stops on the
-  last non-threat hex** and entering is a separate move. When OFF, nothing changes
-  (a threat hex may be stopped on from any distance).
+  **occupied** hexes are never reachable. **ZoC entry always stops before**:
+  `stopBeforeThreat` is passed everywhere movement destinations are computed
+  (normal move + preview, charges, the reaction reposition, and the AI),
+  independent of the Reactive archery setting. A threat hex is a destination only
+  as the move's **first step** (the mover already adjacent); otherwise the move
+  **stops on the last non-threat hex** and entering is a separate move. The
+  archer setting now only controls whether reaction shots are offered, not
+  pathing. The same rule applies when the setting is OFF.
 - **Terrain**: `costOfHex` (painted MP cost, `0..9`) sets entry cost per hex —
   **0 = free**, 1 = clear, 2+ = difficult. Reach is capped by BOTH MP and
   **hex hops ≤ maxMP** so a 0-cost chain can't roam unbounded.
@@ -141,8 +142,11 @@ the executed move matches it (`budget = hopCap`, so distance ↔ MP are consiste
   hero therefore reaches action-funded hexes in one drag; they still label as
   `{actions left}-{MP left}`. A unit's 2nd-action hex is not reachable in one
   drag — drag again.
-- **all** — every remaining action: units `computeMoveBudget`, heroes
-  `computeHeroMoveBudget` (MP + actions × maxMP/5).
+- **all** — every remaining action: units `leftover MP + remaining actions x maxMP`
+  (strict: **no pool at 0 actions**), heroes `computeHeroMoveBudget`
+  (MP + actions × maxMP/5). `computeMoveBudget` is execution-only here: it
+  deliberately counts one extra pool at 0 actions for the soft-confirm, so it
+  must never drive the highlight.
 
 Both use `allowBeyondBudget = false` for the **highlight**, so **over-budget hexes
 are never highlighted**; the *drop* still keeps `allowBeyondBudget = true`, so

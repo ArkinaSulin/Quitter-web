@@ -51,7 +51,7 @@ describe('buildReplayTimeline', () => {
     ],
   });
 
-  it('skips soft-deleted (undone) rows — net timeline', () => {
+  it('skips soft-deleted (undone) rows - net timeline', () => {
     const undone = { ...moveRow, id: 'move-undone', deleted_at: '2026-08-02T00:00:02.000Z' };
     const steps = buildReplayTimeline([placeRow, undone]);
     expect(steps).toHaveLength(1);
@@ -59,7 +59,7 @@ describe('buildReplayTimeline', () => {
     expect(steps[0].state.units.u1?.hex).toEqual({ q: 1, r: 0, s: -1 });
   });
 
-  it('starts from an empty world — PLACE payload seeds the unit, deltas apply on top', () => {
+  it('starts from an empty world - PLACE payload seeds the unit, deltas apply on top', () => {
     const steps = buildReplayTimeline([placeRow, moveRow]);
     expect(steps).toHaveLength(2);
     expect(steps[0].state.units.u1?.hex).toEqual({ q: 1, r: 0, s: -1 });

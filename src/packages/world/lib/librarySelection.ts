@@ -1,7 +1,7 @@
 // src/packages/world/lib/librarySelection.ts
 // Tiny helper for the library editors (Unit/Ship/Effect/Structure/Weapon).
 //
-// After a save, an editor must reselect the saved row from a FRESH list — never
+// After a save, an editor must reselect the saved row from a FRESH list - never
 // from a stale React-state closure. Reading the closed-over list after an
 // `await load()` reverted the draft to the last-loaded values (the effect-editor
 // "save reverts the value" bug). The `load` callback must both set the list state

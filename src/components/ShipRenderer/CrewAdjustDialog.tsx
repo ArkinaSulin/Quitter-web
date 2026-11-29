@@ -124,7 +124,7 @@ export function CrewAdjustDialog({ draft: initial, title = 'Adjust Crew', allowR
             <span>Sail trimming: {signedBonus(crewCheckBonus(draft, 'int'))}</span>
             <span>Sail maxing: {signedBonus(crewCheckBonus(draft, 'con'))}</span>
             <span>Helm: {signedBonus(bestCheckBonus(draft, ['wis', 'int'], true))}</span>
-            <span className="col-span-2">Proficiency: +{proficiencyBonus(draft.level)} · CrewSkill: +{CREW_SKILL_BONUS}</span>
+            <span className="col-span-2">Proficiency: +{proficiencyBonus(draft.level)} - CrewSkill: +{CREW_SKILL_BONUS}</span>
           </div>
         </div>
 

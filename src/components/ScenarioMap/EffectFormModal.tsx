@@ -98,7 +98,7 @@ export function EffectFormModal({
             </label>
           </div>
 
-          <label className="block text-xs text-gray-400">Image size — {value.imageScale}%
+          <label className="block text-xs text-gray-400">Image size - {value.imageScale}%
             <input
               type="range" min={10} max={300} step={5}
               value={value.imageScale}
@@ -117,7 +117,7 @@ export function EffectFormModal({
             Transparent background (no zone hex tint)
           </label>
 
-          <label className="block text-xs text-gray-400">Elevation (ft) — 0 = ground
+          <label className="block text-xs text-gray-400">Elevation (ft) - 0 = ground
             <input
               type="number" min={0} step={10} value={value.elevation}
               onChange={e => patch({ elevation: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
@@ -134,7 +134,7 @@ export function EffectFormModal({
                 className={input + ' w-full'}
               />
             </label>
-            <label className="text-xs text-gray-400">Count on the turn of…
+            <label className="text-xs text-gray-400">Count on the turn of...
               <select className={input + ' w-full'} value={value.casterTeam} onChange={e => patch({ casterTeam: e.target.value })}>
                 <option value="">Every alliance activation (DM)</option>
                 {teamOptions.map(t => <option key={t} value={t}>{t} team</option>)}
@@ -149,7 +149,7 @@ export function EffectFormModal({
               onChange={e => patch({ permanent: e.target.checked })}
               className="h-3.5 w-3.5 accent-amber-400"
             />
-            Permanent — never ticks or expires
+            Permanent - never ticks or expires
           </label>
 
           <div>

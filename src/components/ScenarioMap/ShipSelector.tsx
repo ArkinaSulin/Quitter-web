@@ -149,7 +149,7 @@ export function ShipSelector({
                         </span>
                       </div>
                       <div className="truncate text-[10px] text-gray-400">
-                        {root.scenarioLabel || 'No scenario'} · {mass}t
+                        {root.scenarioLabel || 'No scenario'} - {mass}t
                       </div>
                     </div>
                   </div>
@@ -202,9 +202,9 @@ export function ShipSelector({
                   </div>
                   <div className="text-xs text-gray-400 flex items-center gap-2">
                     <span className="truncate">{entry.template.role || 'No role'}</span>
-                    <span>•</span>
+                    <span>-</span>
                     <span>{entry.template.totalMass}t</span>
-                    <span>•</span>
+                    <span>-</span>
                     <span>{(entry.stats?.buildCost ?? 0).toLocaleString()}gp</span>
                   </div>
                 </div>

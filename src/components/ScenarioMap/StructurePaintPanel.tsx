@@ -6,7 +6,7 @@
 // (or, for a stairs edge, the ladder direction); right-click removes. Hover a
 // template for its full info (Unit-Selector style); placed instances are edited
 // with Shift + double-click on the canvas.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MapStructures } from '@/packages/movement';
 import { StructureTemplate } from '@/types/structure';
 import { modifierAmount, modifierSummary } from '@/packages/effects';
@@ -32,7 +32,7 @@ function StructureTooltip({ t, x, y }: { t: StructureTemplate; x: number; y: num
   return (
     <Floating x={x} y={y} z={200} className="bg-black/95 border border-gray-600 rounded shadow-xl p-2.5 text-[11px] text-white w-64">
       <div className="font-semibold text-amber-300 mb-1">{t.name}</div>
-      <div className="text-gray-300 capitalize">{t.anchor}{t.battlement ? ' · battlement' : ''}{t.barricade ? ' · barricade' : ''}{t.sinWave ? ' · sin wave' : ''}{t.ladder ? ' · ladder' : ''}</div>
+      <div className="text-gray-300 capitalize">{t.anchor}{t.battlement ? ' - battlement' : ''}{t.barricade ? ' - barricade' : ''}{t.sinWave ? ' - sin wave' : ''}{t.ladder ? ' - ladder' : ''}</div>
       {t.anchor === 'edge' ? (
         <>
           <div className="text-gray-400 mt-1">Climb up: {mpPairText(t.mpClimbUp, t.mpMountedUp)} MP per 10 ft</div>
@@ -41,8 +41,8 @@ function StructureTooltip({ t, x, y }: { t: StructureTemplate; x: number; y: num
       ) : (
         <div className="text-gray-400 mt-1">Climb {mpPairText(t.mpClimbUp, t.mpMountedUp)} up / {mpPairText(t.mpClimbDown, t.mpMountedDown)} down MP per 10 ft</div>
       )}
-      <div className="text-gray-400 mt-1">HP {t.maxHp} · DT {t.dt} · door {door === 0 ? 'none' : door}</div>
-      {(melee || ranged) ? <div className="text-gray-400">Cover AC melee {melee} · ranged {ranged}</div> : null}
+      <div className="text-gray-400 mt-1">HP {t.maxHp} - DT {t.dt} - door {door === 0 ? 'none' : door}</div>
+      {(melee || ranged) ? <div className="text-gray-400">Cover AC melee {melee} - ranged {ranged}</div> : null}
       {rest.length > 0 && <div className="text-gray-400">Effects: {rest.map(modifierSummary).join(', ')}</div>}
       {t.description && <div className="text-gray-500 mt-1">{t.description}</div>}
     </Floating>
@@ -55,6 +55,13 @@ export function StructurePaintPanel({
   const [hover, setHover] = useState<{ t: StructureTemplate; x: number; y: number } | null>(null);
   const list = Object.values(templates).sort((a, b) => a.name.localeCompare(b.name));
   const armedTemplate = paletteId ? templates[paletteId] ?? null : null;
+
+  // Leaving this tab must also exit structure-placement mode. The brush lives in
+  // ScenarioMap, so without this the canvas keeps intercepting right-clicks
+  // (context menu dead) after the panel is closed or another tab is opened.
+  const setPaletteRef = useRef(onSetPaletteId);
+  setPaletteRef.current = onSetPaletteId;
+  useEffect(() => () => { setPaletteRef.current(null); }, []);
 
   return (
     <div className="h-full flex flex-col gap-2 min-h-0">
@@ -78,7 +85,7 @@ export function StructurePaintPanel({
           >
             <span className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style={{ background: t.color }} />
             {t.name}
-            <span className="block text-[10px] text-gray-400">{t.anchor}{t.battlement ? ' · battlement' : ''}{t.barricade ? ' · barricade' : ''}{t.sinWave ? ' · sin wave' : ''}{t.ladder ? ' · ladder' : ''} · {t.maxHp}hp</span>
+            <span className="block text-[10px] text-gray-400">{t.anchor}{t.battlement ? ' - battlement' : ''}{t.barricade ? ' - barricade' : ''}{t.sinWave ? ' - sin wave' : ''}{t.ladder ? ' - ladder' : ''} - {t.maxHp}hp</span>
           </button>
         ))}
       </div>

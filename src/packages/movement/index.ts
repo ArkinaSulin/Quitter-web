@@ -11,3 +11,4 @@ export * from './lib/structureTemplates';
 export * from './lib/structureDraw';
 export * from './lib/withdraw';
 export * from './lib/freePlacement';
+export * from './lib/climbDown';

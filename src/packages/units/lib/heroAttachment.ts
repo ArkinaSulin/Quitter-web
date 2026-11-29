@@ -3,7 +3,7 @@
 // its host whenever the host's hex changes through a path that is NOT the normal
 // drag-move (`moveUnitRecorded` / `moveUnitFree`). The hero is drawn at the host's
 // hex (`getAttachedHeroPos`), but grab/visibility/reachability all key off the
-// hero's own `hex` — so every hex change must propagate, or the hero becomes
+// hero's own `hex` - so every hex change must propagate, or the hero becomes
 // un-grabbable at its rendered position (the "can't detach" bug).
 
 import { Hex, Unit } from '@/types/gameProtocol';

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Unit } from '@/types/gameProtocol';
 import type { ShipBuild } from '@/packages/ships/lib/shipStats';
 import type { ShipRuntime } from '@/packages/ships/lib/shipRuntime';
-import { shipCardFunctionHeroes, shipCardLeaderTeam, shipCommandHero, shipHasPilot, shipHelmOwner, shipViewerAccess } from '@/packages/ships/lib/shipAccess';
+import { shipCardFunctionHeroes, shipCardLeaderTeam, shipCaptainBridgeAutoload, shipCommandHero, shipHasPilot, shipHelmOwner, shipViewerAccess } from '@/packages/ships/lib/shipAccess';
 
 const COMPONENTS = [
   { id: 'helm', name: 'Helm', mass: 1, crew: 1, cost: 0, hittable: true, builtIn: true, canCombine: false, dt: 15 },
@@ -14,7 +14,7 @@ const COMPONENTS = [
 const WEAPON = {
   id: 'w1', name: 'Ballista', mass: 1, damage: '2d10',
   minRange: 0, range: 3, maxRange: 10, reloadSteps: 2,
-    maxTargets: 1, magicDimension: 0,
+    maxTargets: 1, numberOfAttacks: 1, grapple: false, ramType: 'none' as const, magicDimension: 0,
   shape: 'circle', savingThrow: 'Dex', saveDC: 10, onSaveHalfOrNeg: true,
   dt: 15, crew: 2, cost: 500, ammoCost: 1,
 } as any;
@@ -221,6 +221,28 @@ describe('shipCommandHero', () => {
       ship({ [HELM]: { heroId: 'helm' } }, { [HELM]: 1 }),
       units,
     )).toBeNull();
+  });
+});
+
+describe('shipCaptainBridgeAutoload', () => {
+  it('enables free autoload for a captain on a full, functional bridge', () => {
+    const runtime = ship({ [BRIDGE]: { heroId: 'captain', crewIds: ['c1', 'c2', 'c3', 'c4'] } });
+    expect(shipCaptainBridgeAutoload(runtime, [hero('captain', BRIDGE)])).toBe(true);
+  });
+
+  it('needs a captain and a functional bridge', () => {
+    // No captain hero.
+    expect(shipCaptainBridgeAutoload(
+      ship({ [BRIDGE]: { crewIds: ['c1', 'c2', 'c3', 'c4', 'c5'] } }),
+      [],
+    )).toBe(false);
+    // Destroyed bridge (crewRequired drops to 0 and the captain is not valid).
+    expect(shipCaptainBridgeAutoload(
+      ship({ [BRIDGE]: { heroId: 'captain', crewIds: ['c1', 'c2', 'c3', 'c4'] } }, { [BRIDGE]: 3 }),
+      [hero('captain', BRIDGE)],
+    )).toBe(false);
+    // Empty bridge.
+    expect(shipCaptainBridgeAutoload(ship({}), [hero('captain', BRIDGE)])).toBe(false);
   });
 });
 

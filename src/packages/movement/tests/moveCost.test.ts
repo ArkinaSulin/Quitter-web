@@ -12,7 +12,7 @@ const formedUnit = {
 
 // Facing 0 front dirs are HEX_DIRS[4]=(0,-1) and HEX_DIRS[5]=(1,-1).
 
-describe('computeReachableMap — threat hexes: stop, not pass-through', () => {
+describe('computeReachableMap - threat hexes: stop, not pass-through', () => {
   it('the origin is not an entry: a unit may always leave a ZoC it starts in', () => {
     const map = computeReachableMap(formedUnit, 3, new Set(), new Set(['0,0']));
     expect(map.get('0,-1')).toMatchObject({ cost: 1, needsTurn: false });
@@ -40,7 +40,7 @@ describe('computeReachableMap — threat hexes: stop, not pass-through', () => {
   });
 });
 
-describe('computeReachableMap — formed units', () => {
+describe('computeReachableMap - formed units', () => {
   it('costs 1 MP per front-arc step, straight ahead (no turn)', () => {
     const map = computeReachableMap(formedUnit, 3, new Set(), new Set());
     expect(map.get('0,-1')).toMatchObject({ cost: 1, needsTurn: false });
@@ -49,7 +49,7 @@ describe('computeReachableMap — formed units', () => {
   });
 
   it('marks off-axis hexes as needsTurn, costing steps + turns (cone)', () => {
-    // (1,0) is not in the front arc of facing 0 — reachable only by one 60° turn
+    // (1,0) is not in the front arc of facing 0 - reachable only by one 60deg turn
     // (1 MP) then one step (1 MP) = cost 2. Hint only; never droppable.
     const map = computeReachableMap(formedUnit, 3, new Set(), new Set());
     const entry = map.get('1,0');
@@ -66,15 +66,15 @@ describe('computeReachableMap — formed units', () => {
   });
 
   it('fills the interior of the front wedge white (zig-zag straight movement)', () => {
-    // (1,-2) is reached by stepping (0,-1) then (1,-1) — both front-arc moves, no
-    // turn — so it must be white (droppable), not grey.
+    // (1,-2) is reached by stepping (0,-1) then (1,-1) - both front-arc moves, no
+    // turn - so it must be white (droppable), not grey.
     const map = computeReachableMap(formedUnit, 3, new Set(), new Set());
     expect(map.get('1,-2')).toMatchObject({ cost: 2, needsTurn: false });
     expect(map.get('1,-3')).toMatchObject({ cost: 3, needsTurn: false });
   });
 
   it('charges the about-turn as a single maneuver (foot: 1 MP, default)', () => {
-    // Reaching a rear hex needs a 180° about-turn; the foot cost is 1 MP by
+    // Reaching a rear hex needs a 180deg about-turn; the foot cost is 1 MP by
     // default, so (0,1) shows a grey hint at cost 2 (about-turn + 1 step).
     const map = computeReachableMap(formedUnit, 4, new Set(), new Set());
     const entry = map.get('0,1');
@@ -85,8 +85,8 @@ describe('computeReachableMap — formed units', () => {
 
   it('mounted Close Order cannot about-turn: rear hex costs 3 (no about-turn discount)', () => {
     // A foot unit reaches the rear hex in 2 (about-turn 1 MP + 1 step). A mounted
-    // Close Order unit is "unable to turn around" — no about-turn edge — so the
-    // rear hex costs 3 (two 60° turns + 1 step), and the unit can never end a
+    // Close Order unit is "unable to turn around" - no about-turn edge - so the
+    // rear hex costs 3 (two 60deg turns + 1 step), and the unit can never end a
     // move facing directly rearward.
     const mountedClose = { ...formedUnit, mountId: 'mount-1', mountName: 'Horse' };
     const map = computeReachableMap(mountedClose, 4, new Set(), new Set());
@@ -133,7 +133,7 @@ describe('computeReachableMap — formed units', () => {
   });
 });
 
-describe('computeReachableMap — routed / scattered', () => {
+describe('computeReachableMap - routed / scattered', () => {
   const looseUnit = { ...formedUnit, currentFormation: 'Routed' };
 
   it('moves in any direction at 1 MP per hex (no facing)', () => {
@@ -151,12 +151,12 @@ describe('computeReachableMap — routed / scattered', () => {
   });
 });
 
-describe('computeReachableMap — heroes move like Scattered (omnidirectional)', () => {
+describe('computeReachableMap - heroes move like Scattered (omnidirectional)', () => {
   const heroUnit = { ...formedUnit, currentFormation: 'Hero', isHero: true };
 
   it('moves in any direction at 1 MP per hex, no turning cost', () => {
     const map = computeReachableMap(heroUnit, 3, new Set(), new Set());
-    expect(map.get('1,0')).toMatchObject({ cost: 1, needsTurn: false }); // behind the facing — no turn needed
+    expect(map.get('1,0')).toMatchObject({ cost: 1, needsTurn: false }); // behind the facing - no turn needed
     expect(map.get('0,1')).toMatchObject({ cost: 1, needsTurn: false });
     expect(map.get('0,-1')).toMatchObject({ cost: 1, needsTurn: false }); // front arc
     expect(map.get('0,-2')?.cost).toBe(2);
@@ -168,8 +168,8 @@ describe('computeReachableMap — heroes move like Scattered (omnidirectional)',
   });
 });
 
-describe('computeMoveBudget — 1 action = 1 full MP pool', () => {
-  it('budget = leftover MP + actions × maxMP when actions ≥ 1', () => {
+describe('computeMoveBudget - 1 action = 1 full MP pool', () => {
+  it('budget = leftover MP + actions x maxMP when actions >= 1', () => {
     expect(computeMoveBudget({ movementPointsAvailable: 0, actionsAvailable: 2 }, 5)).toBe(10);
     expect(computeMoveBudget({ movementPointsAvailable: 0, actionsAvailable: 1 }, 5)).toBe(5);
     expect(computeMoveBudget({ movementPointsAvailable: 3, actionsAvailable: 1 }, 5)).toBe(8);
@@ -181,7 +181,7 @@ describe('computeMoveBudget — 1 action = 1 full MP pool', () => {
   });
 });
 
-describe('computeMovePool — pool available for the current move', () => {
+describe('computeMovePool - pool available for the current move', () => {
   it('is a full pool only when MP is exhausted and an action remains', () => {
     expect(computeMovePool({ movementPointsAvailable: 0, actionsAvailable: 2 }, 5)).toBe(5);
     expect(computeMovePool({ movementPointsAvailable: 0, actionsAvailable: 1 }, 5)).toBe(5);
@@ -203,7 +203,7 @@ describe('computeMovePool — pool available for the current move', () => {
   });
 });
 
-describe('computeMoveCapacity — true remaining capacity (no soft-enforcement fudge)', () => {
+describe('computeMoveCapacity - true remaining capacity (no soft-enforcement fudge)', () => {
   it('sums leftover MP plus every remaining action as a full pool', () => {
     expect(computeMoveCapacity({ movementPointsAvailable: 0, actionsAvailable: 2 }, 5)).toBe(10);
     expect(computeMoveCapacity({ movementPointsAvailable: 3, actionsAvailable: 1 }, 5)).toBe(8);
@@ -219,7 +219,7 @@ describe('computeMoveCapacity — true remaining capacity (no soft-enforcement f
   });
 });
 
-describe('applyMoveCost — MP spent first, actions convert pools on demand', () => {
+describe('applyMoveCost - MP spent first, actions convert pools on demand', () => {
   it('spends an action to create a pool from a 0-MP start, keeping the remainder', () => {
     const res = applyMoveCost({ movementPointsAvailable: 0, actionsAvailable: 2 }, 1, 3);
     expect(res).toEqual({ movementPointsAvailable: 2, actionsAvailable: 1 });
@@ -257,7 +257,7 @@ describe('applyMoveCost — MP spent first, actions convert pools on demand', ()
   });
 });
 
-describe('applyMpSpend — single-MP spends with refill', () => {
+describe('applyMpSpend - single-MP spends with refill', () => {
   it('deducts MP when sufficient, no action spent', () => {
     expect(applyMpSpend({ movementPointsAvailable: 3, actionsAvailable: 2 }, 1, 5))
       .toEqual({ movementPointsAvailable: 2, actionsAvailable: 2 });
@@ -287,7 +287,7 @@ describe('isMoveAffordable', () => {
   });
 });
 
-describe('hero movement — 5 actions = 1 full movement, prorated with fraction carry', () => {
+describe('hero movement - 5 actions = 1 full movement, prorated with fraction carry', () => {
   it('heroMovePerAction: maxMP/5 rounded to 1 decimal', () => {
     expect(heroMovePerAction(3)).toBe(0.6);   // user example: 1 action = 0.6 MP
     expect(heroMovePerAction(6)).toBe(1.2);   // horse example: 1 action = 1.2 MP
@@ -298,39 +298,39 @@ describe('hero movement — 5 actions = 1 full movement, prorated with fraction 
 
   it('computeHeroMoveBudget: materialized MP + actions at the prorated rate', () => {
     expect(computeHeroMoveBudget({ movementPointsAvailable: 0, actionsAvailable: 5 }, 3)).toBe(3);   // 5 actions = full move
-    expect(computeHeroMoveBudget({ movementPointsAvailable: 0.6, actionsAvailable: 4 }, 3)).toBe(3);  // 0.6 + 4×0.6 = 3
+    expect(computeHeroMoveBudget({ movementPointsAvailable: 0.6, actionsAvailable: 4 }, 3)).toBe(3);  // 0.6 + 4x0.6 = 3
     expect(computeHeroMoveBudget({ movementPointsAvailable: 0, actionsAvailable: 0 }, 3)).toBe(0);
   });
 
-  it('computeHeroMovePool: floor of payable MP — a token moves only when it can pay the full 1 MP per hex', () => {
+  it('computeHeroMovePool: floor of payable MP - a token moves only when it can pay the full 1 MP per hex', () => {
     // Fresh hero with FULL MP + 5 actions: the shading is ONE full move, not MP + all
-    // conversions (that was the double-reach bug: 6 MP + 5×1.2 = 12).
+    // conversions (that was the double-reach bug: 6 MP + 5x1.2 = 12).
     expect(computeHeroMovePool({ movementPointsAvailable: 6, actionsAvailable: 5 }, 6)).toBe(6);
     // Full pool stays exact.
     expect(computeHeroMovePool({ movementPointsAvailable: 0, actionsAvailable: 5 }, 5)).toBe(5);
     expect(computeHeroMovePool({ movementPointsAvailable: 0, actionsAvailable: 5 }, 3)).toBe(3);
-    // No MP/actions → 0.
+    // No MP/actions -> 0.
     expect(computeHeroMovePool({ movementPointsAvailable: 0, actionsAvailable: 0 }, 3)).toBe(0);
-    // Leftover MP ≥ 1 hex drives the shade — floored, actions are NOT shown (units rule).
+    // Leftover MP >= 1 hex drives the shade - floored, actions are NOT shown (units rule).
     expect(computeHeroMovePool({ movementPointsAvailable: 1.2, actionsAvailable: 4 }, 5)).toBe(1);   // 1.2 pays 1 hex
     expect(computeHeroMovePool({ movementPointsAvailable: 3, actionsAvailable: 5 }, 3)).toBe(3);     // capped at pool
-    expect(computeHeroMovePool({ movementPointsAvailable: 1, actionsAvailable: 5 }, 3)).toBe(1);     // 1.0 is a full hex → MP branch
-    // The bug case: 0 MP + 1 action converts to 1.2 MP — the shade is floor(1.2) = 1 hex,
+    expect(computeHeroMovePool({ movementPointsAvailable: 1, actionsAvailable: 5 }, 3)).toBe(1);     // 1.0 is a full hex -> MP branch
+    // The bug case: 0 MP + 1 action converts to 1.2 MP - the shade is floor(1.2) = 1 hex,
     // NOT ceil = 2 (a hex costs a full 1 MP).
     expect(computeHeroMovePool({ movementPointsAvailable: 0, actionsAvailable: 1 }, 6)).toBe(1);
-    // 0.6 MP can't pay a hex → nothing movable.
+    // 0.6 MP can't pay a hex -> nothing movable.
     expect(computeHeroMovePool({ movementPointsAvailable: 0, actionsAvailable: 1 }, 3)).toBe(0);
     expect(computeHeroMovePool({ movementPointsAvailable: 0, actionsAvailable: 2 }, 6)).toBe(2);     // floor(2.4)
-    // Fractional MP below one hex does NOT dominate — it CARRIES into the conversion total,
+    // Fractional MP below one hex does NOT dominate - it CARRIES into the conversion total,
     // floored at the end (the Davi rule; the old ceil(mp) branch collapsed the ring to 1 hex).
-    expect(computeHeroMovePool({ movementPointsAvailable: 0.6, actionsAvailable: 5 }, 3)).toBe(3);   // floor(3.6) → 3
-    expect(computeHeroMovePool({ movementPointsAvailable: 0.2, actionsAvailable: 4 }, 3)).toBe(2);   // floor(2.6) → 2, 0.6 can't pay
+    expect(computeHeroMovePool({ movementPointsAvailable: 0.6, actionsAvailable: 5 }, 3)).toBe(3);   // floor(3.6) -> 3
+    expect(computeHeroMovePool({ movementPointsAvailable: 0.2, actionsAvailable: 4 }, 3)).toBe(2);   // floor(2.6) -> 2, 0.6 can't pay
     expect(computeHeroMovePool({ movementPointsAvailable: 0.8, actionsAvailable: 1 }, 6)).toBe(2);   // floor(2.0)
-    expect(computeHeroMovePool({ movementPointsAvailable: 0, actionsAvailable: 2 }, 5)).toBe(2);     // 2×1.0
+    expect(computeHeroMovePool({ movementPointsAvailable: 0, actionsAvailable: 2 }, 5)).toBe(2);     // 2x1.0
     expect(computeHeroMovePool({ movementPointsAvailable: 0.5, actionsAvailable: 4 }, 6)).toBe(5);   // floor(5.3), 0.3 can't pay
     expect(computeHeroMovePool({ movementPointsAvailable: 0.4, actionsAvailable: 3 }, 5)).toBe(3);   // floor(3.4)
-    expect(computeHeroMovePool({ movementPointsAvailable: 0.5, actionsAvailable: 5 }, 6)).toBe(6);   // floor(6.5) → 6, capped at one move
-    // Tiny MP with no actions left → nothing to convert, no shade.
+    expect(computeHeroMovePool({ movementPointsAvailable: 0.5, actionsAvailable: 5 }, 6)).toBe(6);   // floor(6.5) -> 6, capped at one move
+    // Tiny MP with no actions left -> nothing to convert, no shade.
     expect(computeHeroMovePool({ movementPointsAvailable: 0.8, actionsAvailable: 0 }, 3)).toBe(0);
   });
 
@@ -342,40 +342,40 @@ describe('hero movement — 5 actions = 1 full movement, prorated with fraction 
   it('applyHeroMoveCost: converts ceil(need/per) actions, fraction carries (user example)', () => {
     // maxMP 3: converting 1 action grants 0.6 MP (display +0), a 2nd grants 1.2 (display +1).
     const one = applyHeroMoveCost({ movementPointsAvailable: 0, actionsAvailable: 5 }, 1, 3);
-    expect(one.movementPointsAvailable).toBe(0.2); // 2 actions → 1.2 − 1
+    expect(one.movementPointsAvailable).toBe(0.2); // 2 actions -> 1.2 - 1
     expect(one.actionsAvailable).toBe(3);
   });
 
   it('applyHeroMoveCost: converts enough actions to cover the cost', () => {
-    // cost 1, maxMP 3: ceil(1 / 0.6) = 2 actions → 1.2 MP − 1 = 0.2 left
+    // cost 1, maxMP 3: ceil(1 / 0.6) = 2 actions -> 1.2 MP - 1 = 0.2 left
     expect(applyHeroMoveCost({ movementPointsAvailable: 0, actionsAvailable: 5 }, 1, 3))
       .toEqual({ movementPointsAvailable: 0.2, actionsAvailable: 3 });
-    // cost 2, maxMP 3: ceil(2 / 0.6) = 4 actions → 2.4 − 2 = 0.4 left
+    // cost 2, maxMP 3: ceil(2 / 0.6) = 4 actions -> 2.4 - 2 = 0.4 left
     expect(applyHeroMoveCost({ movementPointsAvailable: 0, actionsAvailable: 5 }, 2, 3))
       .toEqual({ movementPointsAvailable: 0.4, actionsAvailable: 1 });
-    // cost 3, maxMP 3: 5 actions → exactly 3.0 MP, 0 left
+    // cost 3, maxMP 3: 5 actions -> exactly 3.0 MP, 0 left
     expect(applyHeroMoveCost({ movementPointsAvailable: 0, actionsAvailable: 5 }, 3, 3))
       .toEqual({ movementPointsAvailable: 0, actionsAvailable: 0 });
   });
 
   it('applyHeroMoveCost: combines leftover MP with conversions', () => {
-    // 0.6 on hand, cost 2, maxMP 3: ceil(1.4 / 0.6) = 3 actions → 0.6+1.8−2 = 0.4
+    // 0.6 on hand, cost 2, maxMP 3: ceil(1.4 / 0.6) = 3 actions -> 0.6+1.8-2 = 0.4
     expect(applyHeroMoveCost({ movementPointsAvailable: 0.6, actionsAvailable: 5 }, 2, 3))
       .toEqual({ movementPointsAvailable: 0.4, actionsAvailable: 2 });
   });
 
   it('applyHeroMoveCost: may go negative on actions (soft enforcement)', () => {
-    // cost 3 needs ceil(3/0.6) = 5 actions; only 1 on hand → −4, MP exact 0
+    // cost 3 needs ceil(3/0.6) = 5 actions; only 1 on hand -> -4, MP exact 0
     expect(applyHeroMoveCost({ movementPointsAvailable: 0, actionsAvailable: 1 }, 3, 3))
       .toEqual({ movementPointsAvailable: 0, actionsAvailable: -4 });
   });
 
   it('isHeroMoveAffordable: false when conversions would go negative', () => {
-    // 2 actions × 0.6 = 1.2 < 2 → cannot afford
+    // 2 actions x 0.6 = 1.2 < 2 -> cannot afford
     expect(isHeroMoveAffordable({ movementPointsAvailable: 0, actionsAvailable: 2 }, 2, 3)).toBe(false);
-    // 4 actions × 0.6 = 2.4 ≥ 2 → affordable
+    // 4 actions x 0.6 = 2.4 >= 2 -> affordable
     expect(isHeroMoveAffordable({ movementPointsAvailable: 0, actionsAvailable: 4 }, 2, 3)).toBe(true);
-    // 3 actions × 0.6 = 1.8 < 2 → cannot afford
+    // 3 actions x 0.6 = 1.8 < 2 -> cannot afford
     expect(isHeroMoveAffordable({ movementPointsAvailable: 0, actionsAvailable: 3 }, 2, 3)).toBe(false);
     // materialized MP counts first: 1.2 on hand covers a 1-MP move
     expect(isHeroMoveAffordable({ movementPointsAvailable: 1.2, actionsAvailable: 0 }, 1, 3)).toBe(true);
@@ -387,30 +387,30 @@ describe('hero movement — 5 actions = 1 full movement, prorated with fraction 
   });
 
   it('applyHeroMpSpend: converts ceil(need/per) actions to make up the spend', () => {
-    // 0.6 on hand, spend 1: ceil(0.4/0.6) = 1 action → 0.6+0.6−1 = 0.2
+    // 0.6 on hand, spend 1: ceil(0.4/0.6) = 1 action -> 0.6+0.6-1 = 0.2
     expect(applyHeroMpSpend({ movementPointsAvailable: 0.6, actionsAvailable: 5 }, 1, 3))
       .toEqual({ movementPointsAvailable: 0.2, actionsAvailable: 4 });
-    // 0 on hand, spend 1: ceil(1/0.6) = 2 actions → 1.2−1 = 0.2
+    // 0 on hand, spend 1: ceil(1/0.6) = 2 actions -> 1.2-1 = 0.2
     expect(applyHeroMpSpend({ movementPointsAvailable: 0, actionsAvailable: 5 }, 1, 3))
       .toEqual({ movementPointsAvailable: 0.2, actionsAvailable: 3 });
   });
 
-  it('applyHeroMpSpend: converts even past 0 actions (soft — the UI asked first)', () => {
-    // 0 MP, 0 actions, spend 1: converts ceil(1/0.6) = 2 actions → 1.2 − 1 = 0.2, actions −2
+  it('applyHeroMpSpend: converts even past 0 actions (soft - the UI asked first)', () => {
+    // 0 MP, 0 actions, spend 1: converts ceil(1/0.6) = 2 actions -> 1.2 - 1 = 0.2, actions -2
     expect(applyHeroMpSpend({ movementPointsAvailable: 0, actionsAvailable: 0 }, 1, 3))
       .toEqual({ movementPointsAvailable: 0.2, actionsAvailable: -2 });
   });
 
-  it('horse example: 4 actions → 4.8 (display +4), 5th → 6.0 (display +6)', () => {
+  it('horse example: 4 actions -> 4.8 (display +4), 5th -> 6.0 (display +6)', () => {
     // maxMP 6 (mounted): converting 4 actions then moving 4 MP
     const four = applyHeroMoveCost({ movementPointsAvailable: 0, actionsAvailable: 5 }, 4, 6);
-    expect(four.movementPointsAvailable).toBe(0.8); // 4×1.2 − 4
+    expect(four.movementPointsAvailable).toBe(0.8); // 4x1.2 - 4
     const fifth = applyHeroMoveCost({ movementPointsAvailable: 0.8, actionsAvailable: 1 }, 2, 6);
-    expect(fifth).toEqual({ movementPointsAvailable: 0, actionsAvailable: 0 }); // 0.8 + 1.2 − 2 = 0
+    expect(fifth).toEqual({ movementPointsAvailable: 0, actionsAvailable: 0 }); // 0.8 + 1.2 - 2 = 0
   });
 });
 
-describe('computeReachableMap — per-hex terrain entry costs', () => {
+describe('computeReachableMap - per-hex terrain entry costs', () => {
   // costOfHex: default 1 everywhere; painted hexes pay extra on ENTRY.
   const costs = (c: Record<string, number>) => (q: number, r: number) => c[`${q},${r}`] ?? 1;
 
@@ -502,13 +502,13 @@ describe('computeReachableMap — per-hex terrain entry costs', () => {
     // Straight into (1,0) costs 3, but looping through the untouched east face is
     // 1 + 1 + 1 = 3 too; a 5-MP straight wall forces a cheap roundabout.
     const map = computeReachableMap(looseUnit, 8, new Set(), new Set(), costs({ '1,0': 5, '1,-1': 5, '0,-1': 5 }));
-    // (2,0) reachable via (1,1)? No — (2,0)'s neighbours include (1,0),(1,1),(2,-1),…
+    // (2,0) reachable via (1,1)? No - (2,0)'s neighbours include (1,0),(1,1),(2,-1),...
     // So Dijkstra must find the route through the cheap north-east wedge.
     expect(map.get('2,0')?.cost ?? Infinity).toBeLessThanOrEqual(5);
   });
 });
 
-describe('computeChargeReachable — front-arc BFS wedge', () => {
+describe('computeChargeReachable - front-arc BFS wedge', () => {
   it('fans out a wedge: 1 step -> 2 hexes, 2 steps -> 3, 3 steps -> 4', () => {
     const map = computeChargeReachable({ hex: h(0, 0), facing: 0 }, new Set(), 3);
     // facing 0 front dirs: (0,-1) and (1,-1)
@@ -552,7 +552,7 @@ describe('computeChargeReachable — front-arc BFS wedge', () => {
   it('cannot enter or pass through broken terrain (painted MP cost > 1)', () => {
     const costs = (c: Record<string, number>) => (q: number, r: number) => c[`${q},${r}`] ?? 1;
     const map = computeChargeReachable({ hex: h(0, 0), facing: 0 }, new Set(), 3, costs({ '0,-1': 2 }));
-    expect(map.has('0,-1')).toBe(false); // mud at the front — no entry
+    expect(map.has('0,-1')).toBe(false); // mud at the front - no entry
     // Only reachable through (0,-1): gone. (1,-1) normal -> the rest of the wedge lives.
     expect(map.has('0,-2')).toBe(false);
     expect(map.has('0,-3')).toBe(false);
@@ -615,7 +615,7 @@ describe('computeReachableMap - pass-through (open-door hex structure)', () => {
     const occupied = new Set(['0,-1']);
     const pass = new Set(['0,-1']);
     const withPass = computeReachableMap(formedUnit, 3, occupied, new Set(), undefined, false, undefined, undefined, pass);
-    expect(withPass.has('0,-1')).toBe(false); // occupied → never a destination
+    expect(withPass.has('0,-1')).toBe(false); // occupied -> never a destination
     expect(withPass.has('0,-2')).toBe(true);  // reachable by walking through it
     // Without the pass-through set the occupied front hex blocks the corridor.
     const without = computeReachableMap(formedUnit, 3, occupied, new Set());
@@ -629,9 +629,9 @@ describe('computeReachableMap - max_org_level_allowed break (org-aware)', () => 
   const breakAt = (tq: number, tr: number, to: string) =>
     (fq: number, fr: number, q: number, r: number) => (q === tq && r === tr ? to : null);
 
-  it('breaks formation at the crossing hex and rescales the budget (Phalanx → Open Order)', () => {
-    // Phalanx (×0.5) has maxMP floor(4×0.5)=2; after breaking to Open Order (×1)
-    // the pool doubles, so (0,-4) — 4 hexes out — becomes reachable.
+  it('breaks formation at the crossing hex and rescales the budget (Phalanx -> Open Order)', () => {
+    // Phalanx (x0.5) has maxMP floor(4x0.5)=2; after breaking to Open Order (x1)
+    // the pool doubles, so (0,-4) - 4 hexes out - becomes reachable.
     const unit = { hex: h(0, 0), facing: 0, currentFormation: 'Phalanx', movementPoints: 4 };
     const map = computeReachableMap(unit, 2, new Set(), new Set(), undefined, false, undefined, undefined, undefined, {
       movementMultipliers: multipliers,

@@ -30,7 +30,7 @@ export interface PendingAttack {
   damageDice?: string;
   /** A war-machine firing: resume by re-entering the bombard path, not performAttack. */
   bombard?: boolean;
-  /** Why the prompt fired (e.g. a Hero operating a war machine — illegal). */
+  /** Why the prompt fired (e.g. a Hero operating a war machine - illegal). */
   reason?: 'hero-war-machine';
 }
 
@@ -65,15 +65,15 @@ export interface PendingAttachOverBudget {
 export interface PendingFormation {
   unit: Unit;
   formation: string;
-  /** Which pool the change draws from — airborne units pay from the fly pool. */
+  /** Which pool the change draws from - airborne units pay from the fly pool. */
   mode: 'ground' | 'fly';
 }
 
-/** A rotate / about-turn with no MP and no convertible action — confirm first. */
+/** A rotate / about-turn with no MP and no convertible action - confirm first. */
 export interface PendingRotate {
   unit: Unit;
   direction: 'left' | 'right';
-  /** 1 = a 60° rotate; 3 = a 180° about-turn. */
+  /** 1 = a 60deg rotate; 3 = a 180deg about-turn. */
   steps: number;
   /** The MP/FP/actions the rotate costs. */
   cost: number;
@@ -100,7 +100,7 @@ export interface PendingChargeThrough {
 
 /**
  * The active weapon can't reach, and MORE THAN ONE weapon can: confirm a switch
- * to the first reaching weapon before attacking (single button — a caster with
+ * to the first reaching weapon before attacking (single button - a caster with
  * many spells would otherwise flood the screen). Cancel leaves the weapon as-is.
  */
 export interface PendingWeaponSwitch {
@@ -123,7 +123,7 @@ export interface PendingWallAttack {
   ref?: EdgeRef;
   /** Hex structure target (gates/towers). */
   hex?: Hex;
-  /** Human label for the target, e.g. "(0,0) ⇄ (1,0)" or "(2,1)". */
+  /** Human label for the target, e.g. "(0,0) <-> (1,0)" or "(2,1)". */
   label: string;
   overBudget: boolean;
   overCap: boolean;
@@ -206,7 +206,7 @@ export function SoftEnforcementModals({ pending, actions, cancels, unitMaxMP }: 
             onCancel={cancels.attack}
           >
             {heroWm
-              ? `${p.attack.attacker.unitName} is a Hero — it cannot operate a war machine alone. Firing uses all 5 actions${under ? ` (only ${p.attack.attacker.actionsAvailable} left — over budget)` : ''}. Fire anyway?`
+              ? `${p.attack.attacker.unitName} is a Hero - it cannot operate a war machine alone. Firing uses all 5 actions${under ? ` (only ${p.attack.attacker.actionsAvailable} left - over budget)` : ''}. Fire anyway?`
               : `${p.attack.attacker.unitName} has no actions left, but can still attack ${p.attack.target.unitName}.`}
           </ConfirmModal>
         );
@@ -273,7 +273,7 @@ export function SoftEnforcementModals({ pending, actions, cancels, unitMaxMP }: 
         >
           {p.rotate.kind === 'actions'
             ? `${p.rotate.unit.unitName} needs ${p.rotate.cost} actions to turn but has ${p.rotate.unit.actionsAvailable} left. Rotate anyway (actions may go negative)?`
-            : `${p.rotate.unit.unitName} has no ${p.rotate.poolLabel} or actions left — ${p.rotate.steps === 3 ? 'about-turning 180°' : 'rotating 60°'} costs ${p.rotate.cost} ${p.rotate.poolLabel}. Rotate anyway (${p.rotate.poolLabel}/actions may go negative)?`}
+            : `${p.rotate.unit.unitName} has no ${p.rotate.poolLabel} or actions left - ${p.rotate.steps === 3 ? 'about-turning 180deg' : 'rotating 60deg'} costs ${p.rotate.cost} ${p.rotate.poolLabel}. Rotate anyway (${p.rotate.poolLabel}/actions may go negative)?`}
         </ConfirmModal>
       )}
 
@@ -295,7 +295,7 @@ export function SoftEnforcementModals({ pending, actions, cancels, unitMaxMP }: 
           buttons={[{ label: 'Yes, attack normally', variant: 'amber', onClick: actions.confirmChargeAttack }]}
           onCancel={cancels.chargeAttack}
         >
-          {p.chargeAttack.attacker.unitName} attacks before completing its 2-hex charge — this loses the free charge attack. Attack as normal instead (costs 1 action)?
+          {p.chargeAttack.attacker.unitName} attacks before completing its 2-hex charge - this loses the free charge attack. Attack as normal instead (costs 1 action)?
         </ConfirmModal>
       )}
 

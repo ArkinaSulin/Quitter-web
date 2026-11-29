@@ -23,43 +23,43 @@ export function ShipTemplateTooltip({
   const foodWaterDays = supplyDays(template.manifest, stats?.fullCrew ?? 0);
   const optional = (build?.templateComponents ?? []).map(row => {
     const component = componentById(build!.components, row.componentId);
-    return `${component.name || humanize(row.componentId)}${row.count > 1 ? ` ×${row.count}` : ''}`;
+    return `${component.name || humanize(row.componentId)}${row.count > 1 ? ` x${row.count}` : ''}`;
   });
   const weapons = (build?.templateWeapons ?? []).map(row => {
     const weapon = weaponById(build!.weaponsCatalog, row.weaponId);
-    return `${weapon?.name || 'Weapon'}${row.count > 1 ? ` ×${row.count}` : ''}`;
+    return `${weapon?.name || 'Weapon'}${row.count > 1 ? ` x${row.count}` : ''}`;
   });
 
   return (
     <Floating x={x} y={y} z={200} className="bg-black/90 border border-gray-600 rounded shadow-xl p-3 text-xs text-white max-w-[min(440px,calc(100vw-16px))]">
       <div className="font-bold mb-1">
         {template.name}
-        {template.role && <span className="text-gray-400 font-normal"> — {template.role}</span>}
+        {template.role && <span className="text-gray-400 font-normal"> - {template.role}</span>}
       </div>
 
       <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
         <span className="text-gray-400">Mass:</span><span>{template.totalMass}t</span>
         <span className="text-gray-400">Cost:</span><span className="text-yellow-400">{(stats?.buildCost ?? 0).toLocaleString()}gp</span>
-        <span className="text-gray-400">AC:</span><span>{stats?.ac ?? '—'}</span>
-        <span className="text-gray-400">HP:</span><span>{stats?.shipHp ?? '—'}</span>
+        <span className="text-gray-400">AC:</span><span>{stats?.ac ?? '-'}</span>
+        <span className="text-gray-400">HP:</span><span>{stats?.shipHp ?? '-'}</span>
         <span className="text-gray-400">Damage threshold:</span><span>{stats?.damageThreshold ?? template.damageThreshold}</span>
-        <span className="text-gray-400">Crew min / full:</span><span>{stats ? `${stats.minCrew} / ${stats.fullCrew}` : '—'}</span>
-        <span className="text-gray-400">Food &amp; water:</span><span>{foodWaterDays == null ? '—' : `${foodWaterDays} days`}</span>
+        <span className="text-gray-400">Crew min / full:</span><span>{stats ? `${stats.minCrew} / ${stats.fullCrew}` : '-'}</span>
+        <span className="text-gray-400">Food &amp; water:</span><span>{foodWaterDays == null ? '-' : `${foodWaterDays} days`}</span>
         <span className="text-gray-400">Cargo:</span><span>{template.cargoArea}t</span>
         <span className="text-gray-400">Atmo speed:</span><span>{template.atmosphericSpeed}</span>
-        <span className="text-gray-400">Acceleration:</span><span>{stats ? Math.max(0, Math.floor(stats.accel)) : '—'}</span>
-        <span className="text-gray-400">MC:</span><span>{stats ? (Number.isFinite(stats.mcRaw) ? Math.ceil(stats.mcRaw) : '—') : '—'}</span>
-        <span className="text-gray-400">Armor:</span><span>{build ? humanize(build.armor.name) : '—'}</span>
+        <span className="text-gray-400">Acceleration:</span><span>{stats ? Math.max(0, Math.floor(stats.accel)) : '-'}</span>
+        <span className="text-gray-400">MC:</span><span>{stats ? (Number.isFinite(stats.mcRaw) ? Math.ceil(stats.mcRaw) : '-') : '-'}</span>
+        <span className="text-gray-400">Armor:</span><span>{build ? humanize(build.armor.name) : '-'}</span>
       </div>
 
       <div className="mt-2 pt-2 border-t border-gray-700">
         <div className="text-gray-400 mb-0.5">Ship configuration</div>
         <div className="text-gray-300">
-          Helm ×{template.helm}
-          {template.commandBridge > 0 ? ` · Bridge ×${template.commandBridge}` : ''}
-          {template.sails > 0 ? ` · Sails ×${template.sails}` : ''}
-          {template.rudders > 0 ? ` · Rudders ×${template.rudders}` : ''}
-          {template.reinforcement > 0 ? ` · Reinforcement ×${template.reinforcement}` : ''}
+          Helm x{template.helm}
+          {template.commandBridge > 0 ? ` - Bridge x${template.commandBridge}` : ''}
+          {template.sails > 0 ? ` - Sails x${template.sails}` : ''}
+          {template.rudders > 0 ? ` - Rudders x${template.rudders}` : ''}
+          {template.reinforcement > 0 ? ` - Reinforcement x${template.reinforcement}` : ''}
         </div>
         {weapons.length > 0 && (
           <div className="mt-0.5"><span className="text-gray-400">Weapons:</span> {weapons.join(', ')}</div>

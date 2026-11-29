@@ -3,8 +3,8 @@
 //
 // When a unit leaves a hostile kill zone it drops to Scattered (a formed
 // non-hero; see `pursuitScatters`) and one pursuer may chase it: candidates are
-// ordered attacker → most MaxMP → most available MP → random, and each rolls
-// `d10 ≤ aggressiveness` in turn until one passes (single pursuer). A candidate
+// ordered attacker -> most MaxMP -> most available MP -> random, and each rolls
+// `d10 <= aggressiveness` in turn until one passes (single pursuer). A candidate
 // inside a hero's Commanding Presence is HELD unless that hero's owner has
 // permitted pursuit (`commandPursuitPermit`); a suppressible candidate is
 // reported so the caller can annotate why no chase happened.
@@ -56,8 +56,8 @@ function effectiveMaxMP(u: Unit, formationsMap: Record<string, Formation>): numb
 
 /**
  * Pick the pursuer. Candidates are ordered ATTACKER (the unit that caused a rout,
- * when given) → most MaxMP → most available MP → random; each candidate rolls
- * `d10 ≤ aggressiveness` in turn and the first to pass chases. A candidate held
+ * when given) -> most MaxMP -> most available MP -> random; each candidate rolls
+ * `d10 <= aggressiveness` in turn and the first to pass chases. A candidate held
  * by a hero's Commanding Presence is skipped and reported in `suppressed`.
  */
 export function selectPursuer(

@@ -1,6 +1,6 @@
 'use client';
 
-// Campaign Ship Manager — every campaign version owned by the signed-in DM, with
+// Campaign Ship Manager - every campaign version owned by the signed-in DM, with
 // the derived status (rule 11):
 //   active  used by a live scenario instance
 //   frozen  not on a map, but it has a child
@@ -56,7 +56,7 @@ export function CampaignShipManager({ ownerId }: { ownerId: string }) {
     void loadLive();
     const channel = supabase
       .channel(`campaign-manager:${ownerId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'ship_spelljammer' }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ship_spelljammer_runtime' }, () => {
         void loadLive();
       })
       .subscribe();
@@ -129,7 +129,7 @@ export function CampaignShipManager({ ownerId }: { ownerId: string }) {
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {store.loading ? (
-          <div className="text-sm text-gray-400">Loading campaign ships…</div>
+          <div className="text-sm text-gray-400">Loading campaign ships...</div>
         ) : roots.length === 0 ? (
           <div className="text-sm text-gray-400">
             No campaign ships yet. Convert a placed ship in a scenario to create one.
@@ -163,7 +163,7 @@ export function CampaignShipManager({ ownerId }: { ownerId: string }) {
                             {campaignFamilyLabel(root)}
                           </div>
                           <div className="text-[10px] text-gray-500">
-                            {family.length} version{family.length === 1 ? '' : 's'} · serial {root.serialNumber || '—'}
+                            {family.length} version{family.length === 1 ? '' : 's'} - serial {root.serialNumber || '-'}
                           </div>
                         </>
                       )}

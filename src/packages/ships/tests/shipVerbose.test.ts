@@ -13,7 +13,7 @@ describe('formatShipAttackDetail', () => {
 
   it('shows both dice and the chosen lower roll on disadvantage', () => {
     expect(formatShipAttackDetail([17, 9], 6, 15, true))
-      .toBe('{D20+6 vs AC 15 (disadvantage): 17,9 → 9}');
+      .toBe('{D20+6 vs AC 15 (disadvantage): 17,9 -> 9}');
   });
 });
 
@@ -39,11 +39,11 @@ describe('formatShipDamageDetail', () => {
 
 describe('formatShipMaxTargetDetail', () => {
   it('shows the max-target die and the capped hit count', () => {
-    expect(formatShipMaxTargetDetail(3, 2, 2, 5)).toBe('{1d3: 2} → 2 crew hit');
+    expect(formatShipMaxTargetDetail(3, 2, 2, 5)).toBe('{1d3: 2} -> 2 crew hit');
   });
 
   it('calls out an empty card', () => {
     expect(formatShipMaxTargetDetail(1, 1, 0, 0))
-      .toBe('{1d1: 1} → 0 crew hit (no crew available)');
+      .toBe('{1d1: 1} -> 0 crew hit (no crew available)');
   });
 });

@@ -17,10 +17,17 @@ Undo/Redo → RPC undo_commands / redo_commands → inverse apply → refetch
 
 ## Vocabulary
 
-- **Command row** (`scenario_command_log`): one logical action. Columns:
+- **Command row** (`scenario_command_log`): one logical action header. Columns:
   `id`, `scenario_id`, `player_id`, `player_name`, `action_type`,
-  `description`, `sub_steps jsonb`, `chained bool`, `created_at`,
-  `deleted_at` (soft delete = undone), `seq BIGSERIAL` (total order).
+  `description`, `fallen jsonb`, `chained bool`, `created_at`,
+  `deleted_at` (soft delete = undone), `seq BIGSERIAL` (total order). It is
+  realtime-published and does **not** contain the payload.
+- **Payload row** (`scenario_command_substeps`): `command_id` → command header,
+  `sub_steps jsonb`. Not published. Undo/redo read it server-side; replay and
+  statistics fetch it on demand.
+- **`fallen`**: compact corpse delta for the command — one entry per death group
+  (`q`, `r`, `count`, `team`, `flyable`, `mounted`, `sizeCategory`,
+  `visualScale`). An `units` trigger records it from the troop-count delta.
 - **Sub-step** (`SubStep` in `src/packages/infra/lib/commandLog.ts`): `{ type, description,
   unitId, changes: UnitChange[], payload? }`. A command usually has 1–N
   sub-steps (e.g. ATTACK may carry `ATTACK` action/attack-cap deltas,
@@ -40,7 +47,10 @@ Undo/Redo → RPC undo_commands / redo_commands → inverse apply → refetch
   `scenario_team_alliance` / `scenarios`).
 - `apply_substeps` writes unit deltas + the log row **in one transaction**;
   unknown fields `RAISE` (never silently dropped). Undoing replays `from`
-  deltas in **reverse order**.
+  deltas in **reverse order**. Unit and ship changes currently use the proven
+  per-change path; migration 194's coalescing helper did not update units and
+  was reverted by migration 197. `ALLIANCE` / `ZONE` / `WALL` / `STRUCTURE` /
+  `SCENARIO` are unchanged.
 - `created_at`/`updated_at` are maintained on target tables (keeps Lobby
   recency ordering).
 
@@ -77,6 +87,12 @@ MOVE → MOVE → ROUT(true): 1st undo reverts ROUT+MOVE; 2nd undo reverts the
   returned/refetched; refreshes `undoState` (mount + each scenario_command_log realtime
   INSERT/UPDATE + after every action). `undo`/`redo` mirror this with
   `applyDeltas('from')`.
+- `refreshUnitsByIds` is revision-guarded: it snapshots each unit's local
+  revision before the SELECT and only merges units that did not change while the
+  query was in flight (`mergeRefreshedUnits`, `units/lib/unitRefresh.ts`). This
+  prevents an older command's slow refetch (e.g. an AI batch step) from
+  overwriting the newer End Turn refresh. Optimistic applies and realtime
+  updates bump the revision.
 - Command-log realtime subscription appends remote rows so every client tracks
   the same global timeline (which enforces sequential LIFO undo).
 - `UndoDebugPanel` (left-panel tab) renders the log oldest→newest with

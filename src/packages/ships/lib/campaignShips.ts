@@ -19,7 +19,7 @@ export interface CampaignShip {
   parentId: string | null;
   /** Base name, without the numeral and without the scenario label. */
   name: string;
-  /** 1 = no suffix; 2 = II, 3 = III, … */
+  /** 1 = no suffix; 2 = II, 3 = III, ... */
   numeral: number;
   scenarioId: string | null;
   /** Scenario name recorded when the version was created. */
@@ -162,7 +162,7 @@ export function campaignFamilyOf(row: CampaignShip, rows: CampaignShip[]): Campa
   return campaignFamily(campaignRootId(row, byId), rows);
 }
 
-/** Family label: the root's base name only — never a scenario. */
+/** Family label: the root's base name only - never a scenario. */
 export function campaignFamilyLabel(root: CampaignShip): string {
   return (root.name || 'Ship').trim() || 'Ship';
 }

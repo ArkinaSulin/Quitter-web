@@ -94,11 +94,11 @@ export function UnitSelector({ onUnitDragStart }: UnitSelectorProps) {
                   </div>
                   <div className="text-xs text-gray-400 flex items-center gap-2">
                     <span>{template.raceName || 'No Race'}</span>
-                    <span>•</span>
+                    <span>-</span>
                     <span>{template.equipCostGp || 0}gp</span>
                     {template.isHero && (
                       <>
-                        <span>•</span>
+                        <span>-</span>
                         <span className="text-yellow-400">Star Hero</span>
                       </>
                     )}

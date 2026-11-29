@@ -1,4 +1,4 @@
-// Scenario-placed ship markers. Stored in `scenarios.map_data.ships`; this is
+// Scenario-placed ship markers. Stored in `scenario_runtime_map_data.ships`; this is
 // the placement layer only (no ship engine/combat state yet).
 
 import { Hex } from '@/types/gameProtocol';
@@ -18,7 +18,7 @@ export interface PlacedShip {
   crewAlliance?: 'friendly' | 'enemy' | 'neutral' | null;
   /** DM-hidden (players do not see or interact with it). */
   hidden?: boolean;
-  /** Ship facing (0 = nose north; +1 = 60° clockwise). */
+  /** Ship facing (0 = nose north; +1 = 60deg clockwise). */
   facing?: number;
   /** Whole-turn remaining movement (current + later steps, or atmosphere pool). */
   movementRemaining?: number;
@@ -30,7 +30,7 @@ export interface PlacedShip {
   airborne?: boolean;
   /** Hexes travelled since the last facing change. */
   turnsSinceFacing?: number;
-  /** Effective MC turn gate (base MC − rudder trim). */
+  /** Effective MC turn gate (base MC - rudder trim). */
   turnDistance?: number;
 }
 

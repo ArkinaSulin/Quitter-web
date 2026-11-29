@@ -8,7 +8,7 @@ import { Hex } from '@/types/gameProtocol';
 export const HEX_SIZE = 100;
 
 /** The six cube-coordinate neighbour directions, indices 0..5 (clockwise). The
- *  ONE canonical copy — import this instead of redeclaring the array. */
+ *  ONE canonical copy - import this instead of redeclaring the array. */
 export const HEX_DIRS: Hex[] = [
   { q: 1, r: 0, s: -1 },
   { q: 0, r: 1, s: -1 },
@@ -48,9 +48,9 @@ export function rearVertex(facing: number): number {
 }
 
 /**
- * The vertex FACING (0..5) whose 60° front sector contains `target`, seen from
- * `origin` — i.e. the facing you'd need for `target` to be dead ahead. Uses the
- * map bearing (front normal `-90 + facing·60` on screen, y down). Lets a loose
+ * The vertex FACING (0..5) whose 60deg front sector contains `target`, seen from
+ * `origin` - i.e. the facing you'd need for `target` to be dead ahead. Uses the
+ * map bearing (front normal `-90 + facing-60` on screen, y down). Lets a loose
  * (facing-less) charger aim its front wedge at a target hex.
  */
 export function facingToward(origin: Hex, target: Hex): number {
@@ -60,12 +60,30 @@ export function facingToward(origin: Hex, target: Hex): number {
   return ((Math.round((bearing + 90) / 60) % 6) + 6) % 6;
 }
 
-/** Rotate a facing 60° left (one `HEX_DIRS` step). */
+/**
+ * True when `target` lies inside the 60deg front sector (by default +/-30deg) of a
+ * unit whose facing points at a hex vertex. Edges are inclusive, so both
+ * adjacent hexes directly in front are covered - unlike `facingToward`, whose
+ * rounding assigns each boundary hex to only one of the two neighbouring facings.
+ */
+export function inFacingSector(origin: Hex, facing: number, target: Hex, halfAngleDeg = 30): boolean {
+  const o = hexToPixel(origin, 1);
+  const t = hexToPixel(target, 1);
+  const dx = t.x - o.x;
+  const dy = t.y - o.y;
+  if (dx === 0 && dy === 0) return false;
+  const bearing = (Math.atan2(dy, dx) * 180) / Math.PI; // -180..180
+  const frontNormal = -90 + (((facing % 6) + 6) % 6) * 60;
+  const diff = ((bearing - frontNormal + 540) % 360) - 180; // -180..180
+  return Math.abs(diff) <= halfAngleDeg + 1e-6;
+}
+
+/** Rotate a facing 60deg left (one `HEX_DIRS` step). */
 export function rotateLeft(facing: number): number {
   return (facing + 5) % 6;
 }
 
-/** Rotate a facing 60° right (one `HEX_DIRS` step). */
+/** Rotate a facing 60deg right (one `HEX_DIRS` step). */
 export function rotateRight(facing: number): number {
   return (facing + 1) % 6;
 }

@@ -78,6 +78,10 @@ export interface ShipWindowProps {
   grounded?: boolean;
   /** False when the viewer's alliance does not hold the current turn. */
   weaponActionsAllowed: boolean;
+  /** Rotate the deck/cards with ship facing; false = always north-up. */
+  shipLayoutRotates?: boolean;
+  /** Hover a weapon card to preview its firing area on the scenario map. */
+  onHoverWeaponCard?: (cardKey: string | null) => void;
   /** True when the viewer controls this ship (helmsman/captain/DM). */
   canRam: boolean;
   /** True when a hostile ship is in the two forward hexes. */
@@ -93,7 +97,7 @@ export interface ShipWindowProps {
   canManageCrew: boolean;
   /** Viewer may use the Bridge Command bonus control (captain or DM). */
   canAwardCommandBonus?: boolean;
-  /** Int + PB − 5 for the current captain (may be negative). */
+  /** Int + PB - 5 for the current captain (may be negative). */
   commandBonusValue?: number;
   onAwardCommandBonus?: (cardKey: string, approvedNegative?: boolean) => void;
   onSetCrewTeam: (team: string | null) => void;
@@ -136,6 +140,8 @@ export function ShipWindow({
   turnNumber,
   grounded = false,
   weaponActionsAllowed,
+  shipLayoutRotates = true,
+  onHoverWeaponCard,
   canRam,
   ramTargetAvailable,
   canEditSpeed,
@@ -351,7 +357,7 @@ export function ShipWindow({
     if (best) {
       cardChecks[card.key] = {
         ...best,
-        // Bridge / Captaincy is Int + PB − 5 (crew keep CrewSkill).
+        // Bridge / Captaincy is Int + PB - 5 (crew keep CrewSkill).
         bonus: card.kind === 'bridge' ? best.bonus - 5 : best.bonus,
         label: shipStationCheckLabel(card.kind),
       };
@@ -438,7 +444,7 @@ export function ShipWindow({
       : readOnly
         ? 'Read only.'
         : !weaponActionsAllowed
-          ? 'Not your alliance’s turn.'
+          ? 'Not your alliance\'s turn.'
           : !authorized
             ? 'Only a hero on the card, the captain, a helmsman (when no captain exists), or the DM can operate this weapon.'
             : remainingTons <= 0
@@ -484,9 +490,9 @@ export function ShipWindow({
     if (pending !== undefined) commandBonusByCard[key] = pending;
   }
   const hullKeyForCommands = build ? findCardKeyForComponent(build, 'Hull') : null;
-  const ramCardKeys = build
-    ? build.components.filter(c => c.isRam).flatMap(c => findCardKeysForComponent(build, c.name))
-    : [];
+  const ramCardKeys = weaponCards
+    .filter(c => c.weapon.ramType !== 'none')
+    .map(c => c.key);
   const commandTargetKeys = Array.from(new Set([
     ...stationCards.filter(card => card.kind !== 'bridge').map(card => card.key),
     ...(hullKeyForCommands ? [hullKeyForCommands] : []),
@@ -609,7 +615,7 @@ export function ShipWindow({
           : shipActionTitle(turnNumber > 0 && ship.sailMaxStep === turnNumber, 'Sail maxing already succeeded this turn.');
         cardFunctions[key] = [
           { label: 'Speed +', enabled: canUse && !title, title, onClick: () => requestSail(1) },
-          { label: 'Speed −', enabled: canUse && !title, title, onClick: () => requestSail(-1) },
+          { label: 'Speed -', enabled: canUse && !title, title, onClick: () => requestSail(-1) },
         ];
       } else if (component.name === 'Rudder') {
         const title = grounded
@@ -660,27 +666,6 @@ export function ShipWindow({
             },
           },
         ];
-      } else if (component.isRam) {
-        const ramPayerReady = (commandHero?.actionsAvailable ?? 0) >= 1;
-        const ramTitle = readOnly
-          ? undefined
-          : !canRam
-            ? 'Only the ship’s helmsman or controller can ram.'
-            : !ramPayerReady
-              ? 'No helm or bridge hero has an action available.'
-              : !ramTargetAvailable
-                ? 'No hostile ship in the two forward hexes.'
-                : !stepsAvailable
-                  ? 'No card steps left on that card this turn.'
-                  : undefined;
-        cardFunctions[key] = [
-          {
-            label: 'Ram',
-            enabled: !readOnly && canRam && ramPayerReady && ramTargetAvailable && stepsAvailable,
-            title: ramTitle,
-            onClick: () => onRam(key),
-          },
-        ];
       } else if (component.name === 'Helm') {
         cardFunctions[key] = [
           {
@@ -694,7 +679,7 @@ export function ShipWindow({
         const canStart = !!canAwardCommandBonus && bridgeFull && !readOnly && stepsAvailable
           && commandTargetKeys.length > 0;
         const title = !canAwardCommandBonus
-          ? 'Only the captain’s player or the DM can award a command bonus.'
+          ? 'Only the captain\'s player or the DM can award a command bonus.'
           : !bridgeFull
             ? 'Bridge needs its full crew complement'
             : readOnly
@@ -705,7 +690,7 @@ export function ShipWindow({
                   ? 'Every eligible card already has a pending command bonus.'
                   : commandTargetMode
                     ? 'Click a card to award the command bonus (click the button again to cancel).'
-                    : `Award ${commandBonusLabel} to one card’s next d20 card roll (costs one Bridge card step + ${commandCaptainHasAction ? 'one captain action' : 'a negative captain action (approval required)'}).`;
+                    : `Award ${commandBonusLabel} to one card's next d20 card roll (costs one Bridge card step + ${commandCaptainHasAction ? 'one captain action' : 'a negative captain action (approval required)'}).`;
         cardFunctions[key] = [
           {
             label: commandTargetMode ? 'Cancel bonus' : 'Command bonus',
@@ -715,6 +700,29 @@ export function ShipWindow({
           },
         ];
       }
+    }
+    for (const key of ramCardKeys) {
+      const ramPayerReady = (commandHero?.actionsAvailable ?? 0) >= 1;
+      const stepsAvailable = canSpendCardStep(ship.cardState, key, turnNumber, shipStep, shipMode);
+      const ramTitle = readOnly
+        ? undefined
+        : !canRam
+          ? 'Only the ship\'s helmsman or controller can ram.'
+          : !ramPayerReady
+            ? 'No helm or bridge hero has an action available.'
+            : !ramTargetAvailable
+              ? 'No hostile ship in the two forward hexes.'
+              : !stepsAvailable
+                ? 'No card steps left on that card this turn.'
+                : undefined;
+      cardFunctions[key] = [
+        {
+          label: 'Ram',
+          enabled: !readOnly && canRam && ramPayerReady && ramTargetAvailable && stepsAvailable,
+          title: ramTitle,
+          onClick: () => onRam(key),
+        },
+      ];
     }
   }
 
@@ -738,7 +746,7 @@ export function ShipWindow({
     <>
     <DraggablePanel
       title={`${ship.name}${ship.serialNumber > 0 ? ` ${alphaLabel(ship.serialNumber)}` : ''}`}
-      subtitle={`${template?.role || 'No role'}${readOnly ? ' · read only' : ''} · Helm: ${helmLabel}`}
+      subtitle={`${template?.role || 'No role'}${readOnly ? ' - read only' : ''} - Helm: ${helmLabel}`}
       onClose={onClose}
       z={100}
       className="max-w-[96vw]"
@@ -758,23 +766,23 @@ export function ShipWindow({
                 <div className="flex justify-between"><span className="text-gray-400">Mass</span><span>{stats.totalMass}t</span></div>
                 <div className="flex justify-between pl-3 text-[10px]"><span className="text-gray-500">Current</span><span className="text-gray-300">{stats.performanceMass}t</span></div>
                 <div className="flex justify-between"><span className="text-gray-400">Crew</span><span>{livingCrew}</span></div>
-                <div className="flex justify-between"><span className="text-gray-400">Food &amp; water</span><span className={foodWaterDays === 0 ? 'text-red-300' : foodWaterDays != null && foodWaterDays <= 7 ? 'text-amber-300' : 'text-gray-200'}>{foodWaterDays == null ? '—' : `${foodWaterDays} days`}</span></div>
+                <div className="flex justify-between"><span className="text-gray-400">Food &amp; water</span><span className={foodWaterDays === 0 ? 'text-red-300' : foodWaterDays != null && foodWaterDays <= 7 ? 'text-amber-300' : 'text-gray-200'}>{foodWaterDays == null ? '-' : `${foodWaterDays} days`}</span></div>
                 <div className="flex justify-between pl-3 text-[10px]"><span className="text-gray-500">Min</span><span className="text-gray-300">{stats.minCrew}</span></div>
                 <div className="flex justify-between pl-3 text-[10px]"><span className="text-gray-500">Full</span><span className="text-gray-300">{stats.fullCrew}</span></div>
                 <div className="flex justify-between"><span className="text-gray-400">Acceleration</span><span>{Math.max(0, Math.floor(stats.accel))}</span></div>
                 <div className="flex justify-between"><span className="text-gray-400">MC</span><span>{shipMode === 'atmosphere'
                   ? (() => {
                       const mc = shipMC(stats, stats.atmosphericSpeed, 'atmosphere');
-                      return Number.isFinite(mc) ? mc : '—';
+                      return Number.isFinite(mc) ? mc : '-';
                     })()
                   : stats.mcBands.map((b, i) => {
                       const band = i === stats.mcBands.length - 1 ? `${b.speedMin}+` : `${b.speedMin}-${b.speedMax}`;
-                      const value = Number.isFinite(b.mc) ? `(${Math.ceil(b.mc)})` : '—';
+                      const value = Number.isFinite(b.mc) ? `(${Math.ceil(b.mc)})` : '-';
                       return `${band}: ${value}`;
                     }).join(' / ')}</span></div>
                 {manning?.undermanned && (
                   <div className="rounded border border-amber-700/60 bg-amber-950/30 px-1.5 py-1 text-[10px] text-amber-200">
-                    Undermanned — sails {manning.effectiveSails}/{manning.survivingSails}, rudders {manning.effectiveRudders}/{manning.survivingRudders}
+                    Undermanned - sails {manning.effectiveSails}/{manning.survivingSails}, rudders {manning.effectiveRudders}/{manning.survivingRudders}
                   </div>
                 )}
                 {shipMode === 'atmosphere' ? (() => {
@@ -884,6 +892,8 @@ export function ShipWindow({
               build={build}
               stats={stats}
               facing={ship.facing}
+              rotateWithShip={shipLayoutRotates}
+              onHoverWeaponCard={onHoverWeaponCard}
               readOnly
               hideEmpty
               heroesByCard={heroesByCard}

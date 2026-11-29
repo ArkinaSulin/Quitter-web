@@ -141,7 +141,10 @@ otherwise the destination hex structure's rise is used. `currentElevation` lets 
 hanging unit pay only the remaining steps at the wall's per-step rate. The AI
 ignores an edge wall that shares an edge with a hex structure for **pathfinding**
 (the structure owns the crossing), but the profile still uses that wall's stats
-when the climb actually crosses the edge.
+when the climb actually crosses the edge. The AI **climb-over** plan budgets the
+ascending leg plus the far-side descent, each costed direction-relative via
+`crossedEdgeClimbPerStep10` (so a ladder's descent is never charged the rampart's
+rate).
 
 > **Key note.** A structure spans elevation **0 (base) → X (top)**, so a "10-ft
 > ladder" is **relative** — its 10-ft segments are 0→10, 10→20, … and the height
@@ -171,6 +174,14 @@ branches on the **surface difference** (`handleUnitMove`):
   Cancel), its per-step likewise edge-overridden. Climb down costs `steps × mp_*` and may
   hang midway; Drop is a fall (`perTroopFallDamage`, `feather_fall` negates, refused on
   an occupied hex).
+
+> **The crossed edge overrides in BOTH directions** (`crossedEdgeClimbPerStep10`).
+> A ladder edge is costed from its own direction-relative `mp_*`, not from either
+> hex structure. Example: a rampart authored at 4 MP / 10 ft with a 1 MP / 10 ft
+> ladder edge - climbing down that 10-ft edge costs **1 MP**, not 4. The prompt,
+> `handleClimbMove`, the climb-over descent and the AI planner all use this one
+> helper; before it existed the prompt said 1 MP while the executor charged the
+> rampart's 4 MP.
 - **`dest == origin` + a freestanding edge wall** → the **climb-over** prompt (Climb over
   & climb down / Climb over & drop); crossing at `origin + edgeHeight`, fall distance
   `origin + edgeHeight − dest`. An unaffordable climb-down **holds at the top on the far
@@ -178,6 +189,49 @@ branches on the **surface difference** (`handleUnitMove`):
   the **remaining** up steps, and the descent charges only `newElevation − destSurface`
   (never the full wall twice).
 - **`dest == origin`, no wall** → a plain move.
+
+> **Landing clears the climb state.** Any action that lands a hanging/climbing
+> unit - the GM **Lower to ground**, a **Drop**, a completed descent, a rout fall
+> - must set `climbTo: null` together with the new elevation. `isClimbingUnit`
+> reads `climbTo`, so a grounded unit that keeps it is still treated as on the
+> wall and can only move to its old climb target. Example: Gnoll S was lowered
+> to elevation 0 but stayed wall-bound because `climbTo` was not cleared.
+
+**Walk paths never change elevation.** `makeBlockedEdge` takes the mover's
+`surface`: a step whose destination surface (door-aware ground floor at ground, or
+the structure top for a mover already on top) differs is **blocked** for that
+path. Elevation changes are only the discrete climb/descent/fall actions. Two
+same-height structure tops still form a normal 1 MP walk; a taller platform or a
+drop to the ground is not a path step. This closes the "climb up a platform and
+walk off the far side for 1 MP" exploit - the far ground hex is simply not
+reachable through the platform. The drag preview still **highlights the adjacent
+height-change hexes** as terminal steps (climb-up / climb-down cost, bounded by
+all remaining actions), so the climb/descent affordance remains visible; those
+terminal entries are never expanded, so nothing beyond the transition becomes
+reachable.
+
+**Leaving a wall (climb down).** While `climbTo` is set, the legal interactions
+are:
+
+- drop on the recorded climb target -> continue climbing up;
+- the context menu **Climb down (N MP)** -> descend on its own hex (hovers one
+  step short when the base is occupied by a friendly);
+- drop on an **adjacent, empty hex whose surface is lower** -> climb down onto
+  that hex, so a climber can get past a friendly standing directly under it;
+- any other hex -> rejected as a horizontal wall move.
+
+Both climb-down paths are priced from the same `climbDownQuote`: remaining
+10-ft steps x the **ascent's** per-step rate (the crossed edge overrides the hex,
+so a ladder stays 1 MP). A descent is **partial-allowed**: spend as many whole
+steps as MP + convertible actions can buy, hang at the height reached, and set
+`climbTo` to the destination so the next action finishes the descent. Only when
+not even one 10-ft step is affordable is the action refused (menu disabled /
+message with required vs available). No negative resources.
+
+The climb-down action is offered for any **climbing/hanging** unit
+(`isClimbingUnit`: `climbTo` set OR elevation above the hex surface), because a
+unit can be elevated without a mid-climb marker - e.g. Air free placement, or a
+structure destroyed under it. `climbTo` means "mid-climb", not "elevated".
 
 `pass` (through a door at ground) requires a **real** door (`structureHasDoor`). Both the
 ascent and the descent provoke archer reactions on completion and run the pursue gate (a
@@ -364,16 +418,21 @@ faces and `hex_move_cost` are gone:
   (`<= 0` = destroyed → the instance is removed) and `door_hp` is a second
   damageable pool. `0 <= door_hp <= max_hp`; `door_hp` defaults to `max_hp`. DT
   still gates each blow.
-- **Passage — doors NEVER gate movement, on hex OR edge.** *"If a unit can pay the
-  structure's MP and the hex is not occupied, it may enter — a closed door
-  (`0 < door_hp < max_hp`) is NOT a gate for hex structures; passage is governed by
-  the structure MP, not the base hex MP. Nothing blocks an enemy from climbing
-  on/in to an unguarded structure."* The unified decision tree = **a negative
-  `mp_*` (per locomotion) is the only movement gate** (hex: `structureHexBlocked`;
-  edge: `isBlockedEdge`), plus a `block` face for magic walls and occupancy. Doors
-  are only a second **damageable** pool (combat/badges) and no longer block cross-
-  ing, entering, or charges. Charges are gated by a 2+ MP crossing and by enemy
-  threat hexes (`07`).
+- **Passage - a closed door is not a ground passage.** An **open/broken** door
+  (`open` or `door_hp <= 0`) lets a unit walk through at the destination's ground
+  cost. A **closed** door (`0 < door_hp < max_hp`, `open=false`) does not: the
+  only crossing is to **climb** the structure at its per-10-ft climb cost (up and
+  down for a climb-over). A door is not an extra lock/HP gate on the climb: the
+  structure can always be climbed at climb MP and destroyed normally. Ground
+  pathfinding (manual drag preview/execution, AI, rout) must therefore not treat a
+  closed door as a walkable step (`crossedClosedDoorBetween`); open/broken doors
+  and doorless stairs/ladders remain passable. The unified decision tree = **a
+  negative `mp_*` (per locomotion) is the only hard movement gate** (hex:
+  `structureHexBlocked`; edge: `isBlockedEdge`), plus a `block` face for magic
+  walls and occupancy; the `door_hp` pool determines whether the doorway is open.
+  Charges are gated by a 2+ MP crossing, a closed door, and enemy threat hexes
+  (`07`).
+
 - **Door state is INSTANCE-relative** (`structureDoorState`): damage reduces BOTH
   `door_hp` and `hp` together, so `noDoor = doorNow >= hpNow` (equality survives
   equal damage — comparing to the *template* max would falsely create a door once a

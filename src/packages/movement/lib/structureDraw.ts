@@ -11,7 +11,7 @@ export function battlementDepth(len: number, teeth = 8): number {
 }
 
 /**
- * SVG/canvas path `d` for a battlement square-wave along segment a→b, offset by
+ * SVG/canvas path `d` for a battlement square-wave along segment a->b, offset by
  * `depth` in the unit direction `outward` (the outside face), with `teeth` tabs.
  */
 export function battlementPath(a: Pt, b: Pt, outward: Pt, depth: number, teeth = 8): string {
@@ -37,8 +37,8 @@ export function battlementPath(a: Pt, b: Pt, outward: Pt, depth: number, teeth =
 }
 
 /**
- * SVG/canvas path `d` for a triangle (sawtooth) wave along a→b whose minima sit
- * ON the edge and whose peaks point `outward` — a row of triangles growing out of
+ * SVG/canvas path `d` for a triangle (sawtooth) wave along a->b whose minima sit
+ * ON the edge and whose peaks point `outward` - a row of triangles growing out of
  * the hex edge (e.g. Archer's Stake). `depth` matches the battlement amplitude so
  * the two decorations read at the same size.
  */
@@ -91,9 +91,9 @@ export function crossMarksPath(a: Pt, b: Pt, depth: number, teeth = 8): string {
 }
 
 /**
- * SVG/canvas paths for a trapezoid LADDER along segment a→b, leaning toward
+ * SVG/canvas paths for a trapezoid LADDER along segment a->b, leaning toward
  * `higher` (the higher surface / hex centre): 3 rungs parallel to the edge
- * (short → long as they climb away from the edge) plus two rails connecting the
+ * (short -> long as they climb away from the edge) plus two rails connecting the
  * rung ends, extruded past them. Split into rungs and rails so callers can stroke
  * them at different widths (as the live canvas does).
  */

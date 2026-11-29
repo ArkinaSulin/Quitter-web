@@ -21,7 +21,7 @@ export { hexToPixel, pixelToHex } from '@/packages/primitives';
  *  - `'air'` (3): only `elevation > 0` units (with the aerial offset cancelled).
  *  - `null`: normal (units + structures).
  * In structure mode NO unit passes; ground/air split by RAW elevation (a
- * structure-top garrison / climber counts as air). Pure — shared with the renderer.
+ * structure-top garrison / climber counts as air). Pure - shared with the renderer.
  */
 export type TargetFilter = 'structure' | 'ground' | 'air' | null;
 
@@ -31,7 +31,7 @@ export interface GrabbableShip {
   hex: Hex;
   keelLength: number;
   imageOffsetY?: number;
-  /** Ship facing (0 = nose north; +1 = 60° clockwise). */
+  /** Ship facing (0 = nose north; +1 = 60deg clockwise). */
   facing?: number;
   /** Ship altitude + whether the atmosphere elevation offset applies. */
   elevation?: number;
@@ -68,19 +68,19 @@ export interface UseHexGridProps {
   onAttackWall?: (unitId: string, edge: EdgeRef) => void;
   /** Whether the dragged unit may attack this wall edge (reach gate, overlay hint). */
   canAttackWallEdge?: (unitId: string, edge: EdgeRef) => boolean;
-  /** Whether a wall edge EXISTS here for a Shift-drop to attempt (no reach gate —
+  /** Whether a wall edge EXISTS here for a Shift-drop to attempt (no reach gate -
    *  the attack itself reports "cannot reach"). */
   canAttemptWallEdge?: (unitId: string, edge: EdgeRef) => boolean;
   /** Dropped onto a hex with an attackable structure (gate/tower): attack it. */
   onAttackStructure?: (unitId: string, hex: Hex) => void;
   /** Whether a structure EXISTS on this hex for a Shift-drop to attempt (no reach
-   *  gate — the attack itself reports "cannot reach"). */
+   *  gate - the attack itself reports "cannot reach"). */
   canAttemptStructure?: (unitId: string, hex: Hex) => boolean;
   /** Wall edge under the pointer while dragging (for the overlay hint). */
   onHoverWallEdge?: (edge: EdgeRef | null) => void;
   /** Structure hex under the pointer while dragging with Shift (the drop target). */
   onHoverStructureHex?: (hex: Hex | null) => void;
-  /** Active targeting filter (held Shift/1 / Space/2 / 3 — first pressed wins).
+  /** Active targeting filter (held Shift/1 / Space/2 / 3 - first pressed wins).
    *  Structure mode skips ALL unit hit-testing; ground/air skip by elevation; air
    *  also cancels the aerial offset. `null` = normal. */
   targetFilter?: TargetFilter;
@@ -92,7 +92,7 @@ export interface UseHexGridProps {
   onEdgeLeave?: () => void;
   /** Permission gate for grabbing a token (drag-move/attack). Return false to silently not grab. */
   canGrabUnit?: (unit: Unit) => boolean;
-  /** Fired when a token starts being grabbed — lets callers auto-activate an
+  /** Fired when a token starts being grabbed - lets callers auto-activate an
    *  attached hero so its token (not the host) is the one dragged. */
   onGrabUnit?: (unit: Unit) => void;
   /** Ctrl/meta + left-click handler (attention ping). */
@@ -192,7 +192,7 @@ export function useHexGrid({
   const bgImageRef = useRef<HTMLImageElement | null>(null);
   const [bgLoaded, setBgLoaded] = useState(false);
   // Offscreen canvas holding the STATIC layer (background image + hex grid) so
-  // the per-frame redraw only blits it instead of re-drawing ~gridRadius² hexes.
+  // the per-frame redraw only blits it instead of re-drawing ~gridRadius2 hexes.
   const staticCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const staticKeyRef = useRef('');
 
@@ -289,7 +289,7 @@ export function useHexGrid({
 
     // Static layer (background image + hex grid) is pre-rendered to an offscreen
     // canvas and only re-drawn when geometry/background change, so hover/overlay/
-    // unit updates just blit it instead of re-drawing ~gridRadius² hexes.
+    // unit updates just blit it instead of re-drawing ~gridRadius2 hexes.
     const staticKey = [width, height, zoom, offsetX, offsetY, gridRadius, backgroundImage?.url, backgroundImage?.offsetX, backgroundImage?.offsetY, backgroundImage?.scale, bgLoaded].join('|');
     if (staticKey !== staticKeyRef.current) {
       staticKeyRef.current = staticKey;
@@ -440,10 +440,10 @@ export function useHexGrid({
 
   /**
    * Point-based hit test: the token's ACTUAL drawn location (hex centre plus its
-   * elevation offset, NE 45°), not just its hex. This is what lets an elevated
+   * elevation offset, NE 45deg), not just its hex. This is what lets an elevated
    * token be grabbed/hovered where it is rendered, and lets a flyer stacked with a
    * ground unit be selected (the nearest token centre wins). The active
-   * `targetFilter` skips non-targetable units (structure → all; ground/air → by
+   * `targetFilter` skips non-targetable units (structure -> all; ground/air -> by
    * elevation, air also cancelling the offset so the centred token is hit).
    */
   const getUnitAtScreen = useCallback((screenX: number, screenY: number): Unit | undefined => {
@@ -454,7 +454,7 @@ export function useHexGrid({
     const halfW = size * 0.8;  // TOKEN_WIDTH / 2  (HEX_SIZE * 1.6 / 2)
     const halfH = size * 0.6;  // TOKEN_HEIGHT / 2 (HEX_SIZE * 1.2 / 2)
     // The context-menu-switched active hero is grabbable at its DISPLAYED token
-    // (attached offset + the host's elevation offset), not the whole hex — so a
+    // (attached offset + the host's elevation offset), not the whole hex - so a
     // rider / front / back hero of a flying host can be grabbed where it's drawn.
     if (activeHeroId) {
       const hero = units.find(u => u.id === activeHeroId && !u.isDeleted);
@@ -470,9 +470,9 @@ export function useHexGrid({
           const off = cancelOffset ? { dx: 0, dy: 0 } : elevationOffset(hostElev, size, host ? (canFly(host) && !hostClimb) : false, host && hostClimb ? hexDirection(host.hex, hostClimb, size) : undefined);
           const hostCx = hostPos.x + off.dx;
           const hostCy = hostPos.y + off.dy;
-          // Host token box (the combined pair is the hero's grabbable entity)…
+          // Host token box (the combined pair is the hero's grabbable entity)...
           if (Math.abs(world.x - hostCx) <= halfW && Math.abs(world.y - hostCy) <= halfH) return hero;
-          // …or the hero's own square at its attached position.
+          // ...or the hero's own square at its attached position.
           const hPos = getAttachedHeroPos(hostHex, hostFacing, hero.attachedPosition, hostSize);
           const heroHalf = getHeroSquareSize(TOKEN_HEIGHT, hero.sizeCategory) / 2;
           if (Math.abs(world.x - (hPos.x + off.dx)) <= heroHalf && Math.abs(world.y - (hPos.y + off.dy)) <= heroHalf) return hero;
@@ -541,7 +541,7 @@ export function useHexGrid({
     const unit = getUnitAtScreen(e.clientX, e.clientY);
     // The active target filter already skips non-targetable units (structure mode
     // skips every unit), so the unit hover simply follows the hit test.
-    // NOTE: hover still fires while dragging — the drag overlay needs the hovered
+    // NOTE: hover still fires while dragging - the drag overlay needs the hovered
     // target (range rings, melee/swoop target). The unit TOOLTIP is hidden during
     // a drag in ScenarioMap instead (it never blocks a drag).
     const hoverUnit = unit;
@@ -551,7 +551,7 @@ export function useHexGrid({
         setLastHoveredShip(null);
         onShipLeave?.();
       }
-      // Viewport (client) coords — the tooltips are portal/fixed, browser-bound.
+      // Viewport (client) coords - the tooltips are portal/fixed, browser-bound.
       if (onUnitHover) onUnitHover(hoverUnit, e.clientX, e.clientY);
     } else if (!hoverUnit && lastHoveredUnit) {
       setLastHoveredUnit(null);
@@ -582,7 +582,7 @@ export function useHexGrid({
       onHexLeave?.();
       onEdgeLeave?.();
       if (infoKey && hex && rect) {
-        // Viewport (client) coords — the info tooltip is portal/fixed.
+        // Viewport (client) coords - the info tooltip is portal/fixed.
         if (infoKey.startsWith('e:')) {
           const edge = getWallEdgeAt(e.clientX, e.clientY);
           if (edge) onEdgeHover?.(edge, e.clientX, e.clientY);
@@ -603,7 +603,7 @@ export function useHexGrid({
 
     // Drag-onto-the-edge: while dragging, report the wall edge under the pointer
     // (only when the dragged unit may actually attack it) for the overlay hint.
-    // Structure mode only — structures are only targetable there.
+    // Structure mode only - structures are only targetable there.
     const rawEdge = draggingUnitId && targetFilter === 'structure' ? getWallEdgeAt(e.clientX, e.clientY) : null;
     const nextEdge = rawEdge && draggingUnitId && (!canAttackWallEdge || canAttackWallEdge(draggingUnitId, rawEdge)) ? rawEdge : null;
     if (nextEdge?.key !== hoveredEdgeKeyRef.current) {
@@ -672,7 +672,7 @@ export function useHexGrid({
 
     const unit = getUnitAtScreen(e.clientX, e.clientY);
     // Record which unit (if any) the press started on, regardless of whether it
-    // can be grabbed — lets clicks on tokens (e.g. the archer-reaction button)
+    // can be grabbed - lets clicks on tokens (e.g. the archer-reaction button)
     // be detected even for units the turn gate won't let you drag.
     pointerDownRef.current = unit ? { unitId: unit.id, x: e.clientX, y: e.clientY } : null;
     if (unit && (canGrabUnit ? canGrabUnit(unit) : true)) {
@@ -697,7 +697,7 @@ export function useHexGrid({
   const handleMouseUp = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const targetHex = getHexFromScreen(e.clientX, e.clientY);
     // A click (release within ~4px of the press, on the same unit) is distinct
-    // from a drag. Route it to onUnitClick — but keep the rest of the flow so a
+    // from a drag. Route it to onUnitClick - but keep the rest of the flow so a
     // click on a non-grabbable unit still selects its hex exactly as before.
     const pd = pointerDownRef.current;
     const upUnit = getUnitAtScreen(e.clientX, e.clientY);
@@ -747,8 +747,9 @@ export function useHexGrid({
         } else if (targetUnit && targetUnit.id !== draggingUnitId) {
           if (onAttack) onAttack(draggingUnitId, targetUnit.id);
         } else if (!targetUnit) {
-          // A climbing unit may also "move" within its own hex — that drop means
-          // climb DOWN (any other hex is up toward its target).
+          // Climbing units: an adjacent lower empty hex means climb down onto it;
+          // the climb target means continue up. Same-hex drops are inert (the
+          // context menu has Climb down).
           if (unit.hex.q !== targetHex.q || unit.hex.r !== targetHex.r || unit.climbTo) {
             onUnitMove(draggingUnitId, targetHex);
           }
@@ -779,7 +780,7 @@ export function useHexGrid({
   const handleRightClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     e.preventDefault();
     if (readOnly) return;
-    // On macOS, ctrl+click fires a contextmenu event — it's a ping here, not a menu.
+    // On macOS, ctrl+click fires a contextmenu event - it's a ping here, not a menu.
     if (e.ctrlKey || e.metaKey) return;
     const hex = getHexFromScreen(e.clientX, e.clientY);
     if (!hex) return;
@@ -809,7 +810,7 @@ export function useHexGrid({
     handleMouseDown,
     handleMouseUp,
     handleRightClick,
-    // No handleWheel – it's internal now
+    // No handleWheel - it's internal now
     hoveredHex,
     draggingUnitId,
     draggingShipId,

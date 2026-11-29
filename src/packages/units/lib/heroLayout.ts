@@ -1,7 +1,7 @@
 // src/packages/units/lib/heroLayout.ts
 // Token footprint + attached-hero layout, shared by the renderer (drawToken /
 // useCanvasDraw) and the hit-tester (useHexGrid) so the drawn token and its
-// grabbable box always agree. Pure — depends only on hex geometry.
+// grabbable box always agree. Pure - depends only on hex geometry.
 import { HEX_SIZE, hexToPixel, frontVertex, rearVertex } from '@/packages/primitives';
 
 export const TOKEN_WIDTH = HEX_SIZE * 1.6;

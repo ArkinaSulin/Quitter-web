@@ -1,7 +1,7 @@
 'use client';
 // src/components/StructureEditor/StructureEditor.tsx
 // Map Structure Editor (arranged like the Effect Editor): author reusable map
-// features — walls, stakes, gates, towers. A template is an anchor (edge or hex),
+// features - walls, stakes, gates, towers. A template is an anchor (edge or hex),
 // direction-relative movement (mp foot/mounted in/out; negative = hard block),
 // an optional battlement/stakes decoration, two durability pools (door gates
 // passage, HP gates modifiers), a Damage Threshold and a mode-scoped modifier list.
@@ -52,7 +52,7 @@ function MoveInput({ value, onChange, readOnly, placeholder = '4' }: {
 }
 
 /** Nullable non-negative integer field (door HP). Blank = null (no explicit door). */
-function NumInput({ value, onChange, readOnly, max = 999, placeholder = '—', step }: {
+function NumInput({ value, onChange, readOnly, max = 999, placeholder = '-', step }: {
   value: number | null;
   onChange: (v: number | null) => void;
   readOnly: boolean;
@@ -175,7 +175,7 @@ export default function StructureEditor({ readOnly: capabilityReadOnly }: { read
       }
       if (res.error) throw res.error;
       id = id ?? res.newId;
-      setStatus(droppedLadder ? 'Saved — apply migration 114 in Supabase to store the ladder decoration.' : 'Saved.');
+      setStatus(droppedLadder ? 'Saved - apply migration 114 in Supabase to store the ladder decoration.' : 'Saved.');
       if (id) {
         const { selected } = await refreshAndReselect(load, id, t => t.id);
         if (selected) {
@@ -226,7 +226,7 @@ export default function StructureEditor({ readOnly: capabilityReadOnly }: { read
   const summary = useMemo(
     () =>
       draft
-        ? draft.modifiers.map(m => modifierSummary(m)).join(' · ') || '(no modifiers)'
+        ? draft.modifiers.map(m => modifierSummary(m)).join(' - ') || '(no modifiers)'
         : '',
     [draft],
   );
@@ -255,7 +255,7 @@ export default function StructureEditor({ readOnly: capabilityReadOnly }: { read
       </header>
 
       <div className="flex flex-1 min-h-0">
-        {/* LEFT — template selector */}
+        {/* LEFT - template selector */}
         <div className="w-56 lg:w-64 shrink-0 border-r border-gray-700 p-2 space-y-1 overflow-y-auto">
           {!readOnly && (
             <button onClick={fresh} className="w-full py-1.5 rounded bg-emerald-800 hover:bg-emerald-700 text-sm mb-2">
@@ -264,7 +264,7 @@ export default function StructureEditor({ readOnly: capabilityReadOnly }: { read
           )}
           <input
             className="w-full bg-gray-800 text-white text-xs rounded px-2 py-1 border border-gray-700 focus:border-amber-400 outline-none mb-2"
-            placeholder="Search…"
+            placeholder="Search..."
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
@@ -284,7 +284,7 @@ export default function StructureEditor({ readOnly: capabilityReadOnly }: { read
               <span className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style={{ background: t.color }} />
               {t.name}
               <span className="block text-[10px] text-gray-400">
-                {t.anchor}{t.battlement ? ' · battlement' : ''}{t.barricade ? ' · barricade' : ''}{t.sinWave ? ' · sin wave' : ''}{t.ladder ? ' · ladder' : ''} · {t.maxHp}hp
+                {t.anchor}{t.battlement ? ' - battlement' : ''}{t.barricade ? ' - barricade' : ''}{t.sinWave ? ' - sin wave' : ''}{t.ladder ? ' - ladder' : ''} - {t.maxHp}hp
               </span>
               <span className="mt-0.5 block">
                 <OwnerChip ownership={ownership} ownerId={t.ownerId} />
@@ -293,7 +293,7 @@ export default function StructureEditor({ readOnly: capabilityReadOnly }: { read
           ))}
         </div>
 
-        {/* MIDDLE — editor */}
+        {/* MIDDLE - editor */}
         <div className="flex-1 min-w-0 p-4 overflow-y-auto">
           {!draft ? (
             <p className="text-gray-500 text-sm">Select a structure from the list (or create one) to edit it.</p>
@@ -370,7 +370,7 @@ export default function StructureEditor({ readOnly: capabilityReadOnly }: { read
                     <p className="text-[10px] uppercase tracking-wide text-gray-500">Climb MP per 10 ft (blank = default 4; direction-relative)</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
                       <div className="space-y-1">
-                        <p className="text-gray-400">Ascend (outside → inside)</p>
+                        <p className="text-gray-400">Ascend (outside {'->'} inside)</p>
                         <label className="flex items-center gap-1">Foot
                           <MoveInput value={draft.mpClimbUp} readOnly={readOnly} onChange={v => patch({ mpClimbUp: v })} />
                         </label>
@@ -379,7 +379,7 @@ export default function StructureEditor({ readOnly: capabilityReadOnly }: { read
                         </label>
                       </div>
                       <div className="space-y-1">
-                        <p className="text-gray-400">Descend (inside → outside)</p>
+                        <p className="text-gray-400">Descend (inside {'->'} outside)</p>
                         <label className="flex items-center gap-1">Foot
                           <MoveInput value={draft.mpClimbDown} readOnly={readOnly} onChange={v => patch({ mpClimbDown: v })} />
                         </label>
@@ -497,7 +497,7 @@ export default function StructureEditor({ readOnly: capabilityReadOnly }: { read
           )}
         </div>
 
-        {/* RIGHT — preview */}
+        {/* RIGHT - preview */}
         <div className="w-64 lg:w-80 shrink-0 border-l border-gray-700 p-4 space-y-3 overflow-y-auto">
           <p className="text-[10px] uppercase tracking-wide text-gray-500">Preview</p>
           {!draft ? (

@@ -10,6 +10,7 @@ import {
   ReplayStep,
 } from '@/packages/infra';
 import { Unit, AllianceGroup } from '@/types/gameProtocol';
+import { fetchCommandRowsWithSubSteps } from '@/hooks/useCommandLogRows';
 
 const REPLAY_EVENT = 'replay';
 
@@ -83,7 +84,7 @@ function getReplaySync(scenarioId: string, dispatchIncoming: (event: ReplayContr
 interface UseReplayOptions {
   /** Initial mode. Mode 1 (standalone replay) passes 'replay'; Mode 2 passes 'play'. */
   initialMode?: ReplayMode;
-  /** Current user id — used as the co-watch controller identity. */
+  /** Current user id - used as the co-watch controller identity. */
   playerId?: string;
 }
 
@@ -132,7 +133,7 @@ export function useReplay(scenarioId: string, { initialMode = 'play', playerId =
           setModeState(event.mode);
           if (event.mode === 'replay') {
             // Entering replay via another player must load the same timeline and
-            // reset playback, mirroring local setMode — otherwise a player present
+            // reset playback, mirroring local setMode - otherwise a player present
             // at the toggle lands on an empty 0/0 timeline.
             setPlaying(false);
             setCursor(0);
@@ -179,18 +180,9 @@ export function useReplay(scenarioId: string, { initialMode = 'play', playerId =
     setLoaded(false);
     setSteps([]);
     setCursor(0);
-    supabase
-        .from('scenario_command_log')
-      .select('id, scenario_id, player_id, player_name, action_type, description, sub_steps, chained, created_at, deleted_at')
-      .eq('scenario_id', scenarioId)
-      .order('created_at', { ascending: true })
-      .then(({ data, error }) => {
+    fetchCommandRowsWithSubSteps(scenarioId).then(timelineRows => {
         if (cancelled) return;
-        if (error) {
-          console.error('[Replay] Load failed:', error);
-          return;
-        }
-        const timeline = buildReplayTimeline((data ?? []) as CommandLogRow[]);
+        const timeline = buildReplayTimeline(timelineRows);
         setSteps(timeline);
         setLoaded(true);
         // Late-joiner catch-up: apply the persisted cursor once the timeline lands.
@@ -309,7 +301,7 @@ export function useReplay(scenarioId: string, { initialMode = 'play', playerId =
       : null;
 
   // Slider marker: the cursor value (1-based step count) of the first frame where
-  // turn 1 begins — i.e. the first step whose state has turn_number >= 1. Returns
+  // turn 1 begins - i.e. the first step whose state has turn_number >= 1. Returns
   // -1 when the timeline never leaves turn 0 (no marker to draw).
   const turnOneIndex = useMemo(() => {
     for (let i = 0; i < steps.length; i++) {

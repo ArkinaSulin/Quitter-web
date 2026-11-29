@@ -56,7 +56,7 @@ export function PlayerPanel({
         <div>
           <div className="text-sm text-white font-semibold">Scenario Room</div>
           <div className={`text-xs ${roomOpen ? 'text-emerald-400' : 'text-red-400'}`}>
-            {roomOpen ? 'Open — new players can join' : 'Closed — no new players can join'}
+            {roomOpen ? 'Open - new players can join' : 'Closed - no new players can join'}
           </div>
         </div>
         <button
@@ -71,7 +71,7 @@ export function PlayerPanel({
         </button>
       </div>
 
-      {/* Game Master (creator — fixed role, but may pick a team to play as a player) */}
+      {/* Game Master (creator - fixed role, but may pick a team to play as a player) */}
       {gm.map(p => (
         <div key={p.id} className="px-3 py-2 bg-amber-900/20 border border-amber-700/40 rounded-lg space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -93,7 +93,7 @@ export function PlayerPanel({
           </div>
           {!p.team && (
             <div className="text-[11px] text-amber-200/70">
-              No team — the DM must pick a team before playing as a player.
+              No team - the DM must pick a team before playing as a player.
             </div>
           )}
         </div>
@@ -148,7 +148,7 @@ export function PlayerPanel({
 
           {!p.team && (
             <div className="text-[11px] text-gray-500">
-              Unassigned — this player is read-only until assigned a team.
+              Unassigned - this player is read-only until assigned a team.
             </div>
           )}
         </div>

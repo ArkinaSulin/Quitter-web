@@ -71,7 +71,7 @@ describe('effectiveAc', () => {
     expect(effectiveAc(unit(), f(2, 4), 'flank', true)).toBe(20);
     expect(effectiveAc(unit(), f(2, 4), 'rear', true)).toBe(16);  // rear loses it
     expect(effectiveAc(unit(), f(2, 4), 'front', false)).toBe(18); // melee uses the melee term
-    // range defaults to 0 (data-driven) → no formation term vs ranged
+    // range defaults to 0 (data-driven) -> no formation term vs ranged
     expect(effectiveAc(unit(), f(2), 'front', true)).toBe(16);
   });
 
@@ -85,10 +85,10 @@ describe('effectiveAc', () => {
     expect(effectiveAc(meleeOnly, f(0), 'front', true)).toBe(16); // ranged ignores melee-only
   });
 
-  it('cover (zone ac) maxes with formation cover, never stacks, and stays 360°', () => {
+  it('cover (zone ac) maxes with formation cover, never stacks, and stays 360deg', () => {
     const zoned = unit({ effects: [{ kind: 'ac', dice: '5', zoneHex: { q: 0, r: 0, s: 0 } }] as any });
-    expect(effectiveAc(zoned, f(2), 'front', false)).toBe(21); // max(2, 5) = 5 → 16 + 5
-    expect(effectiveAc(zoned, f(2), 'rear', false)).toBe(21);  // zone cover is 360°, formation rear = 0
+    expect(effectiveAc(zoned, f(2), 'front', false)).toBe(21); // max(2, 5) = 5 -> 16 + 5
+    expect(effectiveAc(zoned, f(2), 'rear', false)).toBe(21);  // zone cover is 360deg, formation rear = 0
   });
 
   it('direct unit ac (buff) stacks on top of cover', () => {
@@ -155,13 +155,13 @@ describe('heroAuraBonus', () => {
   it('honours the radius (0 = own hex only)', () => {
     setHeroMoraleBoostEnabled(true);
     const inspired = (over: Record<string, unknown> = {}) => hero({ heroicInspirationActive: true, ...over });
-    // radius 0 → only the hero's own hex.
+    // radius 0 -> only the hero's own hex.
     expect(heroAuraBonus(ally(), [inspired({ effects: [auraMod('attack', '1', 0)] })], alliances).attack).toBe(0);
-    // radius 1 → the adjacent ally is covered.
+    // radius 1 -> the adjacent ally is covered.
     expect(heroAuraBonus(ally(), [inspired({ effects: [auraMod('attack', '1', 1)] })], alliances).attack).toBe(1);
   });
 
-  it('uses the elevation band: not a 10-ft-higher adjacent hex, but the same hex ±10 ft', () => {
+  it('uses the elevation band: not a 10-ft-higher adjacent hex, but the same hex +/-10 ft', () => {
     setHeroMoraleBoostEnabled(true);
     const inspired = (over: Record<string, unknown> = {}) => hero({ heroicInspirationActive: true, effects: [auraMod('attack', '1')], ...over });
     expect(heroAuraBonus(ally({ elevation: 0 }), [inspired({ hex: { q: 0, r: 0, s: 0 }, elevation: 10 })], alliances).attack).toBe(0);
@@ -192,7 +192,7 @@ describe('acVsWarMachine', () => {
 
   it('takes the best of wall vs hex-structure/zone cover (cover never stacks)', () => {
     const zoned = u({ baseAc: 10, effects: [{ kind: 'ac', dice: '5', zoneHex: { q: 0, r: 0, s: 0 } }] });
-    expect(acVsWarMachine(zoned, false, 3)).toBe(15); // max(3, 5) = 5 → 10 + 5
+    expect(acVsWarMachine(zoned, false, 3)).toBe(15); // max(3, 5) = 5 -> 10 + 5
   });
 
   it('adds direct `ac` effects (buffs), ignores the hero aura', () => {

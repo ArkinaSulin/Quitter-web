@@ -9,7 +9,7 @@ import { ShipWeapon } from '@/types/ship';
 export function resolveShipWeaponDamage(
   weapon: Pick<ShipWeapon, 'damage'>,
 ): string {
-  return weapon.damage || '—';
+  return weapon.damage || '-';
 }
 
 export const RAM_DICE_MIN = 1;
@@ -18,9 +18,9 @@ export const RAM_FACES_MIN = 1;
 export const RAM_FACES_MAX = 12;
 
 export interface RamDamageDice {
-  /** Number of dice: floor(effective mass / 10), clamped 1–16. */
+  /** Number of dice: floor(effective mass / 10), clamped 1-16. */
   count: number;
-  /** Die faces: hexes travelled without turning, clamped 1–12. */
+  /** Die faces: hexes travelled without turning, clamped 1-12. */
   faces: number;
   /** `NdF` expression. */
   dice: string;

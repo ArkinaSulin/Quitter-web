@@ -66,7 +66,7 @@ function functionalStationCards(
 }
 
 /**
- * Canonical helm ownership (docs/dev/21 §7): the first functional helm card with
+ * Canonical helm ownership (docs/dev/21 section 7): the first functional helm card with
  * a hero wins; otherwise the first functional helm card with crew uses the ship's
  * crew team; otherwise the ship has no owner. Functional = at least one box left.
  */
@@ -112,9 +112,24 @@ export function shipCaptainHero(ship: ShipRuntime, units: Unit[]): Unit | null {
   ) ?? null;
 }
 
-/** The helmsman: a hero on a Helm card. */
-export function shipHelmsmanHero(ship: ShipRuntime, units: Unit[]): Unit | null {
+/**
+ * Captain bridge autoload: a captain on a functional bridge card with at least
+ * two living crew (captain included) may have every weapon loaded for free at
+ * the start of the captain's turn, regardless of card heroes or weapon crew.
+ */
+export function shipCaptainBridgeAutoload(ship: ShipRuntime, units: Unit[]): boolean {
+  const captain = shipCaptainHero(ship, units);
+  if (!captain?.shipStationKey) return false;
   const build = ship.snapshot?.build;
+  if (!build) return false;
+  const card = shipStationCards(build, { boxState: ship.boxState })
+    .find(c => c.key === captain.shipStationKey && c.kind === 'bridge');
+  if (!card) return false;
+  return shipCardCrewCount(ship, units, card.key) >= 2;
+}
+
+/** The helmsman: a hero on a Helm card. */
+export function shipHelmsmanHero(ship: ShipRuntime, units: Unit[]): Unit | null {  const build = ship.snapshot?.build;
   if (!build) return null;
   const helmKeys = new Set(
     functionalStationCards(

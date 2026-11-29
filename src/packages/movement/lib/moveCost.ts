@@ -9,7 +9,7 @@ export interface MovePathEntry {
   /**
    * True when every path to this hex requires a facing change. Movement only
    * pays distance; turning is a separate paid ROTATE, so a turn-required hex is
-   * not droppable — it's a hint that the unit must rotate first.
+   * not droppable - it's a hint that the unit must rotate first.
    */
   needsTurn?: boolean;
   /** Formation after reaching this hex (present only when a max_org_level_allowed
@@ -55,7 +55,7 @@ export function computeMoveBudget(unit: MpBudget, maxMP: number): number {
  * The cost is spent from already-materialized MP first; each full pool beyond
  * that converts one action into a fresh pool. Final MP is the remainder of the
  * last pool (0 when a pool is exactly consumed), final actions is how many
- * unconverted pools remain. Values may go negative — soft enforcement.
+ * unconverted pools remain. Values may go negative - soft enforcement.
  */
 export function applyMoveCost(
   unit: MpBudget,
@@ -134,8 +134,8 @@ export function isRotationAffordable(pool: number, actions: number, cost: number
 // ---------------------------------------------------------------------------
 // Hero movement: 5 actions = 1 full movement, prorated.
 // Each converted action grants maxMP/5 MP (1 decimal). Fractions carry across
-// conversions (e.g. maxMP 3 → 0.6 → 1.2 → 1.8 → 2.4 → 3.0) and the display
-// floors them. All hero movement MP comes from conversion — heroes never get
+// conversions (e.g. maxMP 3 -> 0.6 -> 1.2 -> 1.8 -> 2.4 -> 3.0) and the display
+// floors them. All hero movement MP comes from conversion - heroes never get
 // the unit rule's "1 action = 1 full pool".
 // ---------------------------------------------------------------------------
 
@@ -158,11 +158,11 @@ export function computeHeroMoveBudget(unit: MpBudget, maxMP: number): number {
 /**
  * Hero pool for the drag overlay = the CURRENT move's budget, mirroring the
  * unit rule (`computeMovePool`): a token can only enter a hex it can pay the
- * full 1 MP for — same rule for units, heroes, and ships. So the shade is
+ * full 1 MP for - same rule for units, heroes, and ships. So the shade is
  * FLOORED payable MP: leftover MP that can pay whole hexes drives it (capped
  * at one full move); a leftover fraction below one hex doesn't dominate, but
- * still CARRIES into the conversion total (mp + actions × maxMP/5), floored
- * at the end. With no actions left a fraction can't pay a hex → 0. Always
+ * still CARRIES into the conversion total (mp + actions x maxMP/5), floored
+ * at the end. With no actions left a fraction can't pay a hex -> 0. Always
  * capped at one full move (never a second move's worth); converting actions
  * beyond the current move flows through the soft-enforcement confirm, not the
  * highlight.
@@ -178,8 +178,8 @@ export function computeHeroMovePool(unit: MpBudget, maxMP: number): number {
 
 /**
  * Executed MP/action accounting for a hero move of the given path cost.
- * Spends materialized MP first; each shortfall converts ceil((cost − MP)/per)
- * actions at the prorated rate (may go negative — soft enforcement). The
+ * Spends materialized MP first; each shortfall converts ceil((cost - MP)/per)
+ * actions at the prorated rate (may go negative - soft enforcement). The
  * unconverted fraction carries over (rounded to 1 decimal).
  */
 export function applyHeroMoveCost(
@@ -210,8 +210,8 @@ export function computeHeroMoveCapacity(unit: MpBudget, maxMP: number): number {
 
 /**
  * Single-MP spend for a hero (attach/detach/swap). Spends materialized MP;
- * when insufficient, converts ceil((spend − MP)/per) actions at the prorated
- * rate to cover it (may go negative — the UI asks first).
+ * when insufficient, converts ceil((spend - MP)/per) actions at the prorated
+ * rate to cover it (may go negative - the UI asks first).
  */
 export function applyHeroMpSpend(
   unit: MpBudget,
@@ -247,7 +247,7 @@ export function computeMovePool(unit: MpBudget, maxMP: number): number {
 /**
  * True remaining move capacity: materialized MP plus every unconverted action
  * as a full pool. Unlike `computeMoveBudget`, this does NOT fudge a spare pool
- * when actions are 0 — a unit with 0 MP and 0 actions has zero capacity. Used
+ * when actions are 0 - a unit with 0 MP and 0 actions has zero capacity. Used
  * to bound a combined host+attached-hero move by the lower of the two.
  */
 export function computeMoveCapacity(unit: MpBudget, maxMP: number): number {
@@ -263,12 +263,12 @@ function key(q: number, r: number): string {
  * Charge corridor for a charging unit, up to `maxHexes` (the unit's one-action MP
  * pool). An occupied hex blocks the lane (cannot be entered or passed through). A
  * threat/zone-of-control hex may be ENTERED (the charge ends there) but never passed
- * through — a charge is stopped by an enemy's kill zone. With `stopBeforeThreat`
+ * through - a charge is stopped by an enemy's kill zone. With `stopBeforeThreat`
  * (Reactive archery on) a threat hex is only enterable as the charge's FIRST step.
  *
- * Geometry: a charge is a front-arc BFS wedge, **no turning** — from the origin into
+ * Geometry: a charge is a front-arc BFS wedge, **no turning** - from the origin into
  * a fixed facing's 2 front hexes, then from each into its 2 front hexes, etc.
- * (facing 0: 1 hex -> 2, 2 -> 3, …). Every step moves strictly outward from the
+ * (facing 0: 1 hex -> 2, 2 -> 3, ...). Every step moves strictly outward from the
  * origin. A loose (facing-less) unit passes `facing = facingToward(origin, target)`
  * so its wedge points at the target; a formed unit passes its own `facing`.
  */
@@ -281,7 +281,7 @@ export function computeChargeReachable(
   /** ZoC / kill-zone hexes: enterable as a destination, never passed through. */
   threatHexes?: Set<string>,
   /** Reactive-archery: a threat hex is a destination only as the FIRST step
-   *  (the charger already adjacent) — a multi-step charge stops short of it. */
+   *  (the charger already adjacent) - a multi-step charge stops short of it. */
   stopBeforeThreat = false,
 ): Map<string, number> {
   const result = new Map<string, number>();
@@ -320,17 +320,17 @@ export function computeChargeReachable(
 /**
  * Reachable map for one move.
  *
- * Movement costs MP per hex ENTERED — normally 1 MP per hex, but a hex may cost
+ * Movement costs MP per hex ENTERED - normally 1 MP per hex, but a hex may cost
  * more via `costOfHex` (painted terrain, e.g. difficult ground at 2+ MP). Turning
  * is paid separately when the unit actually rotates (a ROTATE command). So:
  *   - WHITE entries (needsTurn false): reachable straight ahead from the current
  *     facing, cost = cheapest entry-cost path. These are droppable.
  *   - GREY entries (needsTurn true): reachable only if the unit could turn for
- *     free — a hint that it must rotate first, then move. Not droppable.
+ *     free - a hint that it must rotate first, then move. Not droppable.
  *
  * Threat hexes are reachable but cannot be passed through. Occupied hexes are
  * never reachable. Routed / Scattered / Hero units move in any direction (no
- * facing) — always white.
+ * facing) - always white.
  *
  * When `org` is supplied, a `max_org_level_allowed` gate (edge/hex structure or
  * ground zone) BREAKS the formation mid-move at the exact crossing point: the
@@ -357,12 +357,12 @@ export function computeReachableMap(
    *  extending normal one-move distance. */
   hopCap?: number,
   /** Occupied hexes that may be TRAVERSED (entered for pathing, but never
-   *  returned as a result) — an open-door hex structure underfoot. */
+   *  returned as a result) - an open-door hex structure underfoot. */
   passThrough?: Set<string>,
   /** Optional org-gate context (breaks + budget rescale). */
   org?: OrgMoveOpts,
   /** Reaction-only: a threat/ZoC hex is a destination only as the FIRST step
-   *  (the mover already stands adjacent) — otherwise the move stops on the last
+   *  (the mover already stands adjacent) - otherwise the move stops on the last
    *  non-threat hex and the entry is a separate move (`hops <= 1`). Normal moves
    *  leave this false (you may stop ON a threat hex). */
   stopBeforeThreat = false,
@@ -377,7 +377,7 @@ export function computeReachableMap(
   const baseMove = unit.movementPoints ?? maxMP;
 
   // The movement multiplier rescales the pool per formation (a break only ever
-  // raises the multiplier — ×0.5 → ×1 → ×1.5 — so the budget only grows).
+  // raises the multiplier - x0.5 -> x1 -> x1.5 - so the budget only grows).
   const maxMpOf = (f: string): number => Math.max(1, Math.floor(baseMove * (multipliers?.[f] ?? 1)));
   const initialMax = maxMpOf(unit.currentFormation);
   const scaleOf = (f: string): number => (initialMax > 0 ? maxMpOf(f) / initialMax : 1);
@@ -482,7 +482,7 @@ export function computeReachableMap(
       push({ q: nq, r: nr, facing: cur.facing, formation: nf, turned: cur.turned, d: nc, hops: nh, path: [...cur.path, { q: nq, r: nr, s: -nq - nr }] });
     }
 
-    // Turns: 60° ±1 (1 MP each) and a 180° about-turn (setting cost). Formed
+    // Turns: 60deg +/-1 (1 MP each) and a 180deg about-turn (setting cost). Formed
     // units only; loose move omnidirectionally and never turn.
     if (!looseHere && !forwardOnly) {
       const blockedFacing = aboutTurnBlocked(cur.formation) ? (unit.facing + 3) % 6 : -1;

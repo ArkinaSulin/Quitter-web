@@ -3,7 +3,7 @@
 // directional AC rules (formation AC never applies from the REAR).
 //
 // Facing is a vertex direction (0-5) drawn facing north at 0 and rotated clockwise
-// 60° per step, so the front normal is -90° + facing·60° in screen coords (y down).
+// 60deg per step, so the front normal is -90deg + facing-60deg in screen coords (y down).
 // For adjacent attackers this matches determineCombatPosition exactly; for ranged
 // attackers it gives a coarse bearing (front/flank/rear).
 import { Hex } from '@/types/gameProtocol';

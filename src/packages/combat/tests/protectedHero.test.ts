@@ -89,11 +89,11 @@ describe('inHostRearCone', () => {
     expect(inHostRearCone(hostFacing0, h(0, -1), false)).toBe(false);
     expect(inHostRearCone(hostFacing0, h(1, -1), false)).toBe(false);
     expect(inHostRearCone(hostFacing0, h(1, 0), false)).toBe(false);
-    // Same hex resolves to 'front' → not the rear cone.
+    // Same hex resolves to 'front' -> not the rear cone.
     expect(inHostRearCone(hostFacing0, h(0, 0), false)).toBe(false);
   });
 
-  it('ranged: the 120° rear bearing sector is in the cone', () => {
+  it('ranged: the 120deg rear bearing sector is in the cone', () => {
     expect(inHostRearCone(hostFacing0, h(0, 3), true)).toBe(true);   // due "south" = behind
     expect(inHostRearCone(hostFacing0, h(-2, 3), true)).toBe(true);
     expect(inHostRearCone(hostFacing0, h(0, -3), true)).toBe(false); // due "north" = front

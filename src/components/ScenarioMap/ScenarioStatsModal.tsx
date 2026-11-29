@@ -5,8 +5,8 @@
 // the exact table to every player, who sees the same modal (hidden units
 // revealed fully).
 //
-// Rows are grouped by alliance (Friendly → Enemy → Neutral) with an alliance
-// summary line, then by team (color chip) — empty teams and an empty Neutral
+// Rows are grouped by alliance (Friendly -> Enemy -> Neutral) with an alliance
+// summary line, then by team (color chip) - empty teams and an empty Neutral
 // alliance are hidden.
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Unit, AllianceGroup, ALLIANCE_COLORS } from '@/types/gameProtocol';
@@ -150,7 +150,7 @@ export function ScenarioStatsModal({ rows, units, ships = [], alliances, stats, 
                       {ALLIANCE_LABEL[a.alliance]}
                     </td>
                     <td className="py-1 pr-2 text-gray-300">
-                      {a.deployed} deployed · {a.survived} survived
+                      {a.deployed} deployed - {a.survived} survived
                     </td>
                     <td className={`${num} font-semibold border-l border-gray-800`}>{a.totalTroops}</td>
                     <td className={`${num} font-semibold`}>{a.totalLevels}</td>
@@ -175,7 +175,7 @@ export function ScenarioStatsModal({ rows, units, ships = [], alliances, stats, 
                       {t.rows.map(r => (
                         <tr key={r.unitId} className="border-b border-gray-800">
                           <td className="py-1 pr-2 pl-4">
-                            {r.isHero ? '★ ' : ''}
+                            {r.isHero ? 'Hero ' : ''}
                             {r.unitName}
                             {r.hidden ? <span className="text-gray-500"> (hidden)</span> : null}
                           </td>
@@ -189,13 +189,13 @@ export function ScenarioStatsModal({ rows, units, ships = [], alliances, stats, 
                             </span>
                           </td>
                           <td className={`${num} border-l border-gray-800`}>{r.introTroopCount}</td>
-                          <td className={num}>{shipIds.has(r.unitId) ? '—' : r.introLevels}</td>
+                          <td className={num}>{shipIds.has(r.unitId) ? '-' : r.introLevels}</td>
                           <td className={num}>{r.introHp ?? 0}</td>
                           <td className={`${num} border-l border-gray-800`}>{r.troopLost}</td>
-                          <td className={num}>{shipIds.has(r.unitId) ? '—' : r.levelsLost}</td>
+                          <td className={num}>{shipIds.has(r.unitId) ? '-' : r.levelsLost}</td>
                           <td className={num}>{r.hpLost ?? 0}</td>
                           <td className={`${num} border-l border-gray-800`}>{r.kills}</td>
-                          <td className={num}>{shipIds.has(r.unitId) ? '—' : r.killLevels}</td>
+                          <td className={num}>{shipIds.has(r.unitId) ? '-' : r.killLevels}</td>
                           <td className={num}>{r.killHp ?? 0}</td>
                         </tr>
                       ))}

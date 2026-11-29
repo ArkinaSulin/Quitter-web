@@ -1,6 +1,6 @@
 'use client';
 // src/components/WeaponEditor/WeaponEditor.tsx
-// Weapon Editor — author the reusable weapons library (2 panels: list + form).
+// Weapon Editor - author the reusable weapons library (2 panels: list + form).
 // The form body is the same `WeaponFields` the Add/Edit Weapon modal uses.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/packages/infra/supabase';
@@ -133,7 +133,7 @@ export default function WeaponEditor({ readOnly: capabilityReadOnly }: { readOnl
       </header>
 
       <div className="flex flex-1 min-h-0">
-        {/* LEFT — weapon list */}
+        {/* LEFT - weapon list */}
         <div className="w-64 lg:w-72 shrink-0 border-r border-gray-700 p-2 space-y-1 overflow-y-auto">
           {!readOnly && (
             <button onClick={fresh} className="w-full py-1.5 rounded bg-emerald-800 hover:bg-emerald-700 text-sm mb-2">
@@ -143,7 +143,7 @@ export default function WeaponEditor({ readOnly: capabilityReadOnly }: { readOnl
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search weapons…"
+            placeholder="Search weapons..."
             className="w-full bg-gray-800 text-white text-xs rounded px-2 py-1.5 border border-gray-700 focus:border-amber-400 outline-none mb-1"
           />
           <OwnerFilterSelect
@@ -161,7 +161,7 @@ export default function WeaponEditor({ readOnly: capabilityReadOnly }: { readOnl
             >
               {w.name || '(unnamed)'}
               <span className="block text-[10px] text-gray-400">
-                {w.damageDice}{w.isHealing ? ' heal' : ''} · {w.range}hex{w.magicDimension > 0 ? ` · ${w.magicDimension}ft` : ''}
+                {w.damageDice}{w.isHealing ? ' heal' : ''} - {w.range}hex{w.magicDimension > 0 ? ` - ${w.magicDimension}ft` : ''}
               </span>
               <span className="mt-0.5 block">
                 <OwnerChip ownership={ownership} ownerId={w.ownerId} />
@@ -170,7 +170,7 @@ export default function WeaponEditor({ readOnly: capabilityReadOnly }: { readOnl
           ))}
         </div>
 
-        {/* MIDDLE — form */}
+        {/* MIDDLE - form */}
         <div className="flex-1 min-w-0 p-4 overflow-y-auto">
           {!draft ? (
             <p className="text-gray-500 text-sm">Select a weapon from the list (or create one) to edit it.</p>

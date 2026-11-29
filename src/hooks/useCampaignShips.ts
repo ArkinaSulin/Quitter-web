@@ -5,7 +5,7 @@
 // back into these rows (database trigger), so the client only reads them and
 // calls the version RPCs.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/packages/infra/supabase';
 import {
   CampaignShip,
@@ -33,36 +33,98 @@ export function useCampaignShips(scenarioId: string, ownerId: string | null) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [channelId] = useState(() => crypto.randomUUID());
+  const snapshotVersions = useRef<Record<string, number>>({});
+
+  const fetchSnapshot = useCallback(async (campaignId: string, version: number) => {
+    const { data } = await supabase
+      .from('ship_campaign')
+      .select('snapshot')
+      .eq('id', campaignId)
+      .maybeSingle();
+    if (!data) return;
+    if ((snapshotVersions.current[campaignId] ?? 0) !== version) return;
+    setShips(prev => prev.map(ship => (
+      ship.id === campaignId ? { ...ship, snapshot: data.snapshot ?? ship.snapshot } : ship
+    )));
+  }, []);
 
   const reload = useCallback(async () => {
+    if (!ownerId) {
+      setShips([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     setLoading(true);
-    const { data, error: loadError } = await supabase
-      .from('ship_campaign')
-      .select('*')
-      .order('created_at');
-    if (loadError) {
-      setError(loadError.message);
+    const [rowsRes, versionsRes] = await Promise.all([
+      supabase
+        .from('ship_campaign')
+        .select('*')
+        .eq('owner_id', ownerId)
+        .order('created_at'),
+      supabase
+        .from('ship_campaign_runtime')
+        .select('campaign_id, snapshot_version')
+        .eq('owner_id', ownerId),
+    ]);
+    if (rowsRes.error) {
+      setError(rowsRes.error.message);
       setLoading(false);
       return;
     }
-    setShips((data || []).map(mapCampaignShipRow));
+    const versions: Record<string, number> = {};
+    for (const row of versionsRes.data ?? []) {
+      versions[row.campaign_id] = Number(row.snapshot_version) || 0;
+    }
+    snapshotVersions.current = versions;
+    setShips((rowsRes.data || []).map(mapCampaignShipRow));
     setError(null);
     setLoading(false);
-  }, []);
+  }, [ownerId]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
   useEffect(() => {
+    if (!ownerId) return;
     const channel = supabase
-      .channel(`ship_campaign:${scenarioId}:${channelId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'ship_campaign' }, () => {
-        void reload();
-      })
+      .channel(`ship_campaign:${ownerId}:${scenarioId}:${channelId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'ship_campaign_runtime', filter: `owner_id=eq.${ownerId}` },
+        (payload: any) => {
+          if (payload.eventType === 'DELETE') {
+            const id = payload.old?.campaign_id;
+            if (id) setShips(prev => prev.filter(ship => ship.id !== id));
+            return;
+          }
+          const runtime = payload.new;
+          if (!runtime?.campaign_id) return;
+          const mapped = mapCampaignShipRow({ ...(runtime.state ?? {}), id: runtime.campaign_id });
+          setShips(prev => {
+            const index = prev.findIndex(ship => ship.id === mapped.id);
+            if (index === -1) {
+              return [...prev, mapped].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+            }
+            const next = [...prev];
+            next[index] = {
+              ...next[index],
+              ...mapped,
+              snapshot: next[index].snapshot,
+            };
+            return next;
+          });
+          const version = Number(runtime.snapshot_version) || 0;
+          if (version > (snapshotVersions.current[mapped.id] ?? 0)) {
+            snapshotVersions.current[mapped.id] = version;
+            void fetchSnapshot(mapped.id, version);
+          }
+        },
+      )
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [scenarioId, channelId, reload]);
+  }, [ownerId, scenarioId, channelId, fetchSnapshot]);
 
   /** DM converts a placed, unlinked ship into the root of a new family. */
   const declare = useCallback(async (shipId: string, name: string): Promise<string | null> => {

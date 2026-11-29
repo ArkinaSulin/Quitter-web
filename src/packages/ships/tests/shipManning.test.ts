@@ -123,7 +123,7 @@ describe('effectiveShipStats', () => {
       ship(build(2, 1), { 'component:comp-sail': { crewIds: ['c1'] } }),
       [],
     );
-    // 2 sails + 1 rudder over 30 t: (3 / 30) × 15 = 1.5; MC x=0.33 → 1/0.33 + 2 = 5.
+    // 2 sails + 1 rudder over 30 t: (3 / 30) x 15 = 1.5; MC x=0.33 -> 1/0.33 + 2 = 5.
     expect(stats?.accel).toBe(1.5);
     expect(stats?.mcRaw).toBe(5);
   });

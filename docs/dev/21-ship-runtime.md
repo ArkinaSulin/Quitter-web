@@ -235,6 +235,12 @@ A campaign ship is a persistent family of ship versions. The row in
 runtime state last recorded for it (HP, worst HP, box damage, crew HP/dead,
 cargo, serial). Heroes are never part of the campaign ship record.
 
+**Egress note:** `ship_campaign.snapshot` is the large payload and is **not**
+Realtime-published. `ship_campaign_runtime` publishes only `state` (all columns
+except the snapshot) plus `snapshot_version`; clients fetch the snapshot when the
+version changes. The same pattern applies to `ship_spelljammer` /
+`ship_spelljammer_runtime`.
+
 - A row with `parent_id IS NULL` is the **family root**; its base name is the
   **family label** and never includes a scenario — a family spans scenarios.
   Every other row is a version derived from the row in `parent_id`.
@@ -597,16 +603,32 @@ at maximum zoom and scales down with the deck.
 **Card UI.** Weapon cards show AC/DT/Dmg plus `load x/y`/`Armed` and a Fire
 button. Crew slots show actual occupants (heroes first, then crew), with hollow
 slots for remaining crew requirement. The runtime deck follows the ship's
-6-direction `facing`: the region layout rotates in 60° steps (Bow, Port, Body,
-Starboard, Stern) while every card is counter-rotated to stay upright and
-axis-aligned. Rotation never shrinks the cards; the rotated deck may extend past
-the viewport and is inspected with the existing pan/zoom. The weapon firing-arc
-dial is the exception: it rotates with `facing` so its sectors point the same way
-as the map ship/Bow while the card text stays upright. Hero-token canvases are
-rendered at 200% deck zoom × device pixel ratio, so they stay crisp at the
-maximum zoom and simply scale down as the deck zooms out. The Ship Editor/dry-dock
-schematic remains north-up (no runtime facing). A boarded hero's hover tooltip
-replaces the raw STR/DEX/CON/INT/WIS/CHA line with **Actions: unused/total** (red
+6-direction `facing` according to the per-device **Rotate ship layout with the
+ship** setting (Scenario Settings → This device):
+
+- **On (default):** the region layout rotates in 60° steps (Bow, Port, Body,
+  Starboard, Stern) and every card, label, crew token and text block rotates with
+  it. The weapon firing-arc dial is counter-adjusted so its sectors still point
+  the same way as the map ship/Bow. This keeps the deck spatially aligned with the
+  ship, at the cost of sideways text at some facings.
+- **Off:** the layout always points up (Bow at the top) and cards stay upright.
+  The firing-arc dial still rotates with `facing`, so the player can read where
+  each weapon points on the map.
+
+Example: a ship facing east turns the whole deck sideways when the setting is on;
+when it is off, the deck stays bow-up and only the arc dials show the eastward
+facing. This is a per-device preference because it is a readability choice, not a
+table rule.
+
+Rotation never shrinks the cards; the rotated deck may extend past the viewport
+and is inspected with the existing pan/zoom. Hovering any weapon card previews
+its firing area (white normal, amber disadvantage) on the scenario map in both
+modes, so the player can confirm the ship's facing without opening fire
+targeting. Hero-token canvases are rendered at 200% deck zoom × device pixel
+ratio, so they stay crisp at the maximum zoom and simply scale down as the deck
+zooms out. The Ship Editor/dry-dock schematic remains north-up (no runtime
+facing). A boarded hero's hover tooltip replaces the raw STR/DEX/CON/INT/WIS/CHA
+line with **Actions: unused/total** (red
 at 0) and keeps the six skill bonuses. Dragging a hero token off the ship window
 to an adjacent map hex disembarks it (same elevation, unoccupied, target-hex
 terrain MP).
@@ -685,22 +707,22 @@ an approved **negative action** may still use it: the function happens, but no
 card step is spent and the hero action is logged as a separate `OTHER_ACTION`
 command. Fill/Empty station is free.
 
-**Ram.** The Ram component sits in its normal weapon slot and exposes a **Ram**
-card action (no reload/load step). Only the ship’s **helmsman/controller** may
-order it (hero helm, or a same-alliance captain/DM through an NPC helm); weapon
-card heroes and crew do not authorize it. The button is enabled only when the
-helm/bridge hero has an action available **and** a hostile ship is in one of the
-two forward hexes (range 1). A ram spends **1 hero action** from that
-helm/bridge hero plus **1 card step**, and has **no once-per-turn limit**. The
-chosen target must stay hostile and in the two forward hexes at resolution.
-Contest
+**Ram.** A ship weapon whose **Ram type** is not *No ram* exposes a **Ram** card
+action (no reload/load step); the old ram component flag is gone. Only the
+ship’s **helmsman/controller** may order it (hero helm, or a same-alliance
+captain/DM through an NPC helm); weapon card heroes and crew do not authorize it.
+The button is enabled only when the helm/bridge hero has an action available
+**and** a hostile ship is in one of the two forward hexes (range 1). A ram spends
+**1 hero action** from that helm/bridge hero plus **1 card step**, and has **no
+once-per-turn limit**. The chosen target must stay hostile and in the two forward
+hexes at resolution. Contest
 attacker Wis+PB(+CS) vs defender Wis+PB+8. Damage is
 `min(floor(effectiveMass/10),16)d(traveled distance without turning)`, with the
 faces clamped 1–12 (effective mass is the manning/cargo-adjusted performance
-mass; the distance is `turnsSinceFacing`). With a ram the target takes full and
-the attacker half, without a ram both take half. Random per-card box damage; movement
-forfeited; both shift along the heading according to the ram type (piercing
-shifts both, bludgeoning shifts only the target).
+mass; the distance is `turnsSinceFacing`). With a ram weapon the target takes full
+and the attacker half; without one both take half. Random per-card box damage;
+movement forfeited; both shift along the heading according to the ram type
+(piercing shifts both, bludgeoning shifts only the target).
 
 On a hit the target’s **speed becomes 0 for the rest of the round**: wildspace
 zeroes all remaining `stepBudget`s and sets `declaredSpeed`/`lastSpeed` to 0;
@@ -939,6 +961,13 @@ heroes on the card.
   and fires; step 5 the hero stays and spends an action to load; next turn step 1
   the hero fires again.
 
+**Volley.** Each fire action resolves `ship_weapons.number_of_attacks` shots
+(default 1), each with its own attack roll and damage. Command bonus applies to
+the first shot only. Crew rolls, component tons and cargo losses are resolved per
+penetrating shot; verbose output lists every shot. Area ship weapons firing at a
+unit still open one shared magic window and therefore resolve one blast, not a
+volley.
+
 **Damage.** The struck card is selected **before the attack roll** (tonnage
 weighted; weapons are always hittable; armour is safe), because the card’s
 catalog AC and DT apply: roll to hit vs `max(ship AC, card AC)` and penetrate
@@ -952,6 +981,9 @@ card's remaining boxes (15 → 1, 21 → 2, 49 → 4); excess is lost. Subtract 
 full damage from ship HP. When the struck card has living occupants, separately
 roll **1..max_targets** and wound that many distinct occupants (capped by the
 available crew and heroes); each affected occupant takes the **full shot damage**.
+A weapon with **max_targets 0** damages only ship HP/components and rolls no crew.
+Unit war-machine and area-magic weapons derive the same ceiling from their AoE
+dimension instead (see `08`); Huge+ units keep their fixed one crew target.
 A card with no living occupants does not roll or report a crew-target line. The
 two numbers are independent: a penetrating hit with 5 damage can still wound crew
 even though it destroys no component ton. A hit **below the effective DT is deflected** and

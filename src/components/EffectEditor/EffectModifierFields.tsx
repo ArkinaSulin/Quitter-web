@@ -2,7 +2,7 @@
 // src/components/EffectEditor/EffectModifierFields.tsx
 // One effect-modifier row (kind / amount / heal / save) shared by the Effect
 // Editor, the drop modal, and the instance edit modal. The single "amount"
-// field accepts a plain number or dice "XdY±Z" (X=0 = flat Z); the flat part is
+// field accepts a plain number or dice "XdY+/-Z" (X=0 = flat Z); the flat part is
 // mirrored into `delta` for stat kinds and legacy consumers.
 import React from 'react';
 import { EffectModifier, EffectModifierKind, isFlagModifierKind, honorsMode, modifierUsesSave, EFFECT_MODIFIER_LABELS, KIND_GROUPS } from '@/packages/effects';
@@ -80,7 +80,7 @@ export function EffectModifierFields({ modifier: m, onChange, readOnly = false, 
         )}
         {flag ? (
           <span className="flex-1 min-w-[6rem] text-[11px] text-gray-400 italic">
-            Flag effect — no amount or save
+            Flag effect - no amount or save
           </span>
         ) : (
           <>
@@ -91,7 +91,7 @@ export function EffectModifierFields({ modifier: m, onChange, readOnly = false, 
               disabled={readOnly}
               onChange={e => onChange(patchAmount(m, e.target.value))}
               placeholder="amount / 2d6+2"
-              title="Amount: a plain number (flat) or dice XdY±Z (X=0 = flat Z). Used for both stats and damage."
+              title="Amount: a plain number (flat) or dice XdY+/-Z (X=0 = flat Z). Used for both stats and damage."
             />
             <label className="flex items-center gap-1 text-[11px] text-gray-300 whitespace-nowrap">
               <input type="checkbox" disabled={readOnly} checked={!!m.healing} onChange={e => patch({ healing: e.target.checked })} />
@@ -118,7 +118,7 @@ export function EffectModifierFields({ modifier: m, onChange, readOnly = false, 
         )}
         {!readOnly && onRemove && (
           <button className="px-2 py-1 rounded text-xs bg-red-900/60 hover:bg-red-800 text-red-100" onClick={onRemove}>
-            ✕
+            X
           </button>
         )}
       </div>
@@ -141,7 +141,7 @@ export function EffectModifierFields({ modifier: m, onChange, readOnly = false, 
             value={m.saveDC ?? ''}
             disabled={readOnly || !m.savingThrow}
             onChange={e => patch({ saveDC: e.target.value === '' ? null : Number(e.target.value) })}
-            title="d20 + save bonus ≥ DC passes. Very high DC = auto-fail (full damage)."
+            title="d20 + save bonus >= DC passes. Very high DC = auto-fail (full damage)."
           />
           <label className="flex items-center gap-1 whitespace-nowrap" title="Passing the save halves damage; unchecked = negates (0).">
             <input type="checkbox" disabled={readOnly || !m.savingThrow} checked={m.onSaveHalfOrNeg !== false} onChange={e => patch({ onSaveHalfOrNeg: e.target.checked })} />

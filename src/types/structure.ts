@@ -15,7 +15,7 @@
 // aura and the `max_org_level_allowed` cap; per-entry `mode` scopes the
 // attack-distance-sensitive kinds (melee vs ranged).
 //
-// Instances live on the map layers (maps.structures / scenarios.map_data.structures)
+// Instances live on the map layers (maps.structures / scenario_runtime_map_data.structures)
 // keyed by anchor: "q,r,dir" for edges, "q,r" for hexes. They reference a template
 // and may override its runtime state (HP / door HP / outside / open / modifiers).
 import { EffectModifier } from '@/types/effects';
@@ -35,11 +35,11 @@ export interface StructureTemplate {
   imageUrl: string;
   /** Draw crenellations on the outside face of an edge structure. */
   battlement: boolean;
-  /** Draw a line of X marks centred on the edge (barricade — affects both in/out). */
+  /** Draw a line of X marks centred on the edge (barricade - affects both in/out). */
   barricade: boolean;
   /** Draw a magical sine wave centred on the edge (affects both in/out). */
   sinWave: boolean;
-  /** Draw a trapezoid ladder decoration on the edge — a purely VISUAL ascend/
+  /** Draw a trapezoid ladder decoration on the edge - a purely VISUAL ascend/
    *  descend pathway. It grants no mechanic: the climb cost is the edge's `mp_*`
    *  per 10 ft (`structureClimbCostBetween`), and a free climb is `mp_* = 0`
    *  (`ignore_climb` is a unit/zone effect, not a structure one). */
@@ -50,7 +50,7 @@ export interface StructureTemplate {
    *  A wall spans the ground up to this surface. Defaults to 10 when absent. */
   elevation?: number;
   // Climb cost in MP per 10 ft (ascend/descend, foot/mounted). Default 4; 0 = free;
-  // negative = hard block. (Not an entry cost — the structure top is terrain.)
+  // negative = hard block. (Not an entry cost - the structure top is terrain.)
   mpClimbUp: number;
   mpClimbDown: number;
   mpMountedUp: number;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CommandLogRow } from '@/packages/infra';
-import { buildFallen, corpseScatterPositions, corpseDots, corpseDotShape, FallenGroup } from '@/packages/battle/lib/corpseTracker';
+import { buildFallen, corpseScatterPositions, corpseDots, corpseDotShape, corpseDotAngle, FallenGroup } from '@/packages/battle/lib/corpseTracker';
 import { buildStats, formatStatsText } from '@/packages/battle/lib/battleStats';
 import { Unit, AllianceGroup } from '@/types/gameProtocol';
 
@@ -14,6 +14,7 @@ function row(over: Partial<CommandLogRow> & { action_type: CommandLogRow['action
     description: '',
     sub_steps: over.sub_steps,
     chained: false,
+    fallen: over.fallen ?? null,
     created_at: new Date().toISOString(),
     deleted_at: over.deleted_at ?? null,
     seq: over.seq,
@@ -58,7 +59,7 @@ describe('corpseTracker', () => {
     expect(total(fallen['2,1'])).toBe(5); // later losses land on the moved-to hex
   });
 
-  it('records flyable corpses and prefers the star shape over mounted', () => {
+  it('records flyable corpses and prefers the winged spindle over mounted', () => {
     const place = row({
       action_type: 'PLACE',
       seq: 1,
@@ -82,9 +83,34 @@ describe('corpseTracker', () => {
     const dot = corpseDots(0, 0, fallen['0,0'])[0];
     expect(dot.flyable).toBe(true);
     expect(dot.mounted).toBe(true);
-    expect(corpseDotShape(dot)).toBe('star');
+    expect(corpseDotShape(dot)).toBe('winged');
     expect(corpseDotShape({ flyable: false, mounted: true })).toBe('triangle');
     expect(corpseDotShape({ flyable: false, mounted: false })).toBe('circle');
+    expect(typeof dot.direction).toBe('number');
+  });
+
+  it('gives each corpse dot a stable pseudo-random facing', () => {
+    const angles = [0, 1, 2, 3, 4].map(i => corpseDotAngle(3, -2, i));
+    expect(angles.every(a => a >= 0 && a < Math.PI * 2)).toBe(true);
+    expect(new Set(angles.map(a => a.toFixed(4))).size).toBe(angles.length);
+    expect(corpseDotAngle(3, -2, 2)).toBe(angles[2]);
+    expect(corpseDotAngle(-4, 1, 2)).not.toBe(angles[2]);
+  });
+
+  it('uses the compact fallen summary without sub_steps', () => {
+    const summary = row({
+      action_type: 'ATTACK',
+      seq: 1,
+      sub_steps: [],
+      fallen: [
+        { q: 3, r: -1, count: 4, team: 'blue', flyable: true, mounted: false, sizeCategory: 100, visualScale: 100 },
+        { q: 3, r: -1, count: 2, team: 'blue', flyable: true, mounted: false, sizeCategory: 100, visualScale: 100 },
+      ],
+    });
+    const fallen = buildFallen([summary]);
+    expect(fallen['3,-1']).toHaveLength(1);
+    expect(fallen['3,-1'][0].count).toBe(6);
+    expect(fallen['3,-1'][0].flyable).toBe(true);
   });
 
   it('scatter positions are stable as the pile grows, reachable to the centre, and bias outward', () => {
@@ -100,7 +126,7 @@ describe('corpseTracker', () => {
       expect(r).toBeGreaterThanOrEqual(0);
       expect(r).toBeLessThanOrEqual(R);
     }
-    // Linear density p(r) ∝ r: ~25% of dots fall in the inner half, ~75% outside.
+    // Linear density p(r) ~ r: ~25% of dots fall in the inner half, ~75% outside.
     const sample = corpseScatterPositions(11, 13, 4000);
     const inner = sample.filter(p => Math.hypot(p.dx, p.dy) < R / 2).length;
     expect(inner / sample.length).toBeGreaterThan(0.18);

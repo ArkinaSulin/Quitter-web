@@ -5,7 +5,7 @@
 // target from the attacker's current hex is DISABLED (greyed) so the player can
 // see why without cancelling. Below it, a Damage field shows the selected
 // weapon's `[x]d[y]+[z]` with up/down arrows that change ONLY the leading die
-// count `[x]` (upcast — e.g. a caster using a higher slot).
+// count `[x]` (upcast - e.g. a caster using a higher slot).
 import { Unit } from '@/types/gameProtocol';
 import { Weapon, withDamageDiceCount } from '@/packages/units';
 import { canWeaponAttack } from '@/packages/combat';
@@ -41,7 +41,7 @@ export function WeaponSelect({ attacker, target, weapons, value, rangeBonus, onC
             const usable = isUsable ? isUsable(w, i) : canWeaponAttack(w, attacker, target, rangeBonus);
             return (
               <option key={i} value={i} disabled={!usable}>
-                {w.name}{usable ? '' : ' — cannot reach'}
+                {w.name}{usable ? '' : ' - cannot reach'}
               </option>
             );
           })}
@@ -63,7 +63,7 @@ export function WeaponSelect({ attacker, target, weapons, value, rangeBonus, onC
               className="px-1.5 py-0.5 text-gray-300 hover:text-white hover:bg-gray-700 rounded-t"
               onClick={() => onDiceCountChange(diceCount + 1)}
             >
-              ▲
+              ^
             </button>
             <button
               type="button"
@@ -72,7 +72,7 @@ export function WeaponSelect({ attacker, target, weapons, value, rangeBonus, onC
               className={`px-1.5 py-0.5 rounded-b ${diceCount <= 1 ? 'text-gray-600 cursor-not-allowed' : 'text-gray-300 hover:text-white hover:bg-gray-700'}`}
               onClick={() => onDiceCountChange(Math.max(1, diceCount - 1))}
             >
-              ▼
+              v
             </button>
           </div>
         </div>

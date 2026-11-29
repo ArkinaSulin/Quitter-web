@@ -24,10 +24,10 @@ export interface ResolveSpellDamageInput {
   /** true = half damage on a successful save; false = negate (0) on success. */
   halfOnSave: boolean;
   /** When true the weapon is healing: each affected troop recovers HP instead of
-   *  taking damage (no save — healing isn't resisted). */
+   *  taking damage (no save - healing isn't resisted). */
   isHealing?: boolean;
   /** When true there is NO saving throw: every affected troop takes the full
-   *  (capped) base damage — the save stat/DC/half flag are all ignored. */
+   *  (capped) base damage - the save stat/DC/half flag are all ignored. */
   noSave?: boolean;
   affectedCount: number;
   troopHp: number;
@@ -88,7 +88,7 @@ export function resolveSpellDamage({
         : rollD20(rng);
     const saveResult = roll + saveBonus;
     const success = saveResult >= saveDC;
-    // Fail → full; half-save → half (floored) but still a LANDED ≥1; negate → 0.
+    // Fail -> full; half-save -> half (floored) but still a LANDED >=1; negate -> 0.
     let damage = success ? (halfOnSave ? clampDamage(Math.floor(baseDamage / 2), troopHp) : 0) : clampDamage(baseDamage, troopHp);
     totalDamage += damage;
     perTroop.push({ roll, saveResult, success, damage });

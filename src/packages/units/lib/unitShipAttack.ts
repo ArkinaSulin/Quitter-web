@@ -9,6 +9,19 @@ export type UnitShipAttackClass = 'personal' | 'magic-single' | 'magic-aoe' | 'w
 /** Huge and larger units attack ships like ship weapons. */
 export const HUGE_SHIP_ATTACK_SIZE = 300;
 
+/**
+ * Crew targets for a unit weapon's area, derived from its AoE dimension (feet):
+ * 0 ft (single target) = 0, up to 5 ft = 1, under 20 ft = 2, 20 ft or more = 3.
+ * Ship weapons author their own max_targets instead.
+ */
+export function unitAreaCrewTargets(magicDimension: number): number {
+  const dimension = Math.max(0, Number(magicDimension) || 0);
+  if (dimension <= 0) return 0;
+  if (dimension <= 5) return 1;
+  if (dimension < 20) return 2;
+  return 3;
+}
+
 export function classifyUnitShipAttack(
   unit: { sizeCategory?: number | null },
   weapon: Pick<Weapon, 'warMachine' | 'magicDimension' | 'isHealing' | 'attackClass'>,

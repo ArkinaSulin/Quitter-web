@@ -6,7 +6,7 @@ import { isUnitInteractable, isDeadCorpse } from '@/packages/units';
 import { imposesKillZone } from '@/packages/morale';
 import { isHostile } from '@/packages/primitives';
 import { Walls, crossingCost, blockedStep, wallBetween, edgeRef, directionBetween } from '@/packages/movement';
-import { MapStructures, structureBlocksOrg, zoneBlocksOrg, structureHexBlocked, structureClimbCostBetween, structureStepClimb, structureEdgeBlocked, hexStructureAt, structureDoorState, structureSurfaceAt } from '@/packages/movement';
+import { MapStructures, structureBlocksOrg, zoneBlocksOrg, structureHexBlocked, structureClimbCostBetween, structureStepClimb, structureEdgeBlocked, crossedClosedDoorBetween, groundFloorAt, hexStructureAt, structureDoorState, structureSurfaceAt } from '@/packages/movement';
 import { StructureTemplate } from '@/types/structure';
 import { GroundEffect } from '@/types/gameProtocol';
 import { HEX_DIRS, frontArcIndices } from '@/packages/primitives';
@@ -52,7 +52,7 @@ export interface CostOfHexOpts {
 /**
  * Combined step-cost for movement. A RISING structure step (crossing a solid edge
  * wall, or climbing onto a higher hex structure) costs the structure's **climb**
- * (`round(Δft/10) × mp_climb_*`), which REPLACES the base cost. Otherwise the base
+ * (`round(delta ft/10) x mp_climb_*`), which REPLACES the base cost. Otherwise the base
  * is the hex terrain (+ any painted mp_cost effect). `fromQ/fromR` come from the BFS.
  */
 export function makeCostOfHex(
@@ -62,7 +62,7 @@ export function makeCostOfHex(
 ): CostOfHexFn {
   return (q, r, fromQ, fromR) => {
     if (fromQ !== undefined && fromR !== undefined) {
-      // A rising structure step → the structure climb REPLACES terrain/zone/wall.
+      // A rising structure step -> the structure climb REPLACES terrain/zone/wall.
       const climb = structureStepClimb({ q: fromQ, r: fromR }, { q, r }, opts.structures, opts.templates, { isMounted: !!opts.isMounted, waiveClimb: !!opts.waiveClimb });
       if (climb !== undefined) return climb;
     }
@@ -78,16 +78,22 @@ export function makeCostOfHex(
 
 /** Optional extra movement gates beyond wall `block`. */
 export interface BlockEdgeOpts {
-  /** Placed structures (edge/hex structure hard blocks — MP only, not org). */
+  /** Placed structures (edge/hex structure hard blocks - MP only, not org). */
   structures?: MapStructures;
   templates?: Record<string, StructureTemplate>;
-  /** Ground zones (unused for blocking — org caps break, not block). */
+  /** Ground zones (unused for blocking - org caps break, not block). */
   zones?: GroundEffect[];
+  /**
+   * The mover's standing surface (ground level). When set, a step whose
+   * destination surface differs is not a ground walk - elevation changes are
+   * discrete climb/descent actions. Same-surface tops remain walkable.
+   */
+  surface?: number;
   /** @deprecated org caps now BREAK the formation rather than block entry. */
   orgLevel?: number;
   /** Locomotion for locomotion-specific blocks (negative MP faces / hex). */
   isMounted?: boolean;
-  /** The mover ignores climb cost (`ignore_climb` effect) — lifts the mounted climb block. */
+  /** The mover ignores climb cost (`ignore_climb` effect) - lifts the mounted climb block. */
   waiveClimb?: boolean;
   /** Free move / DM override: ignore every hard block. */
   ignoreBlocks?: boolean;
@@ -96,12 +102,12 @@ export interface BlockEdgeOpts {
 /**
  * Impassable-edge predicate for the movement BFS (undefined when nothing can
  * block). Hard blocks (negative MP, standing doors, wall `block`) always block.
- * `max_org_level_allowed` gates no longer block here — they break the formation
+ * `max_org_level_allowed` gates no longer block here - they break the formation
  * via `computeReachableMap`'s `breakOnEntry`. `ignoreBlocks` disables the whole
  * predicate.
  */
 export function makeBlockedEdge(walls: Walls | null | undefined, opts: BlockEdgeOpts = {}): BlockedEdgeFn | undefined {
-  const { structures, templates, isMounted, waiveClimb, ignoreBlocks } = opts;
+  const { structures, templates, isMounted, waiveClimb, ignoreBlocks, surface } = opts;
   if (ignoreBlocks) return undefined;
   const hasWalls = !!walls && Object.keys(walls).length > 0;
   const hasStructs = !!structures && Object.keys(structures).length > 0;
@@ -109,8 +115,21 @@ export function makeBlockedEdge(walls: Walls | null | undefined, opts: BlockEdge
   return (fromQ, fromR, toQ, toR) => {
     if (walls && blockedStep(walls, fromQ, fromR, toQ, toR, !!isMounted)) return true;
     if (structures && structureHexBlocked({ q: toQ, r: toR }, structures, templates, !!isMounted)) return true;
-    // A crossed edge structure with a negative climb MP hard-blocks (doors never gate).
+    // Elevation changes are discrete climb/descent actions, never walk steps. A
+    // ground mover uses the door-aware ground floor; a mover on top uses the top
+    // surface (so same-height roofs remain walkable).
+    if (structures && surface !== undefined) {
+      const destSurface = surface === 0
+        ? groundFloorAt({ q: toQ, r: toR }, structures, templates)
+        : structureSurfaceAt({ q: toQ, r: toR }, structures, templates);
+      if (destSurface !== surface) return true;
+    }
+    // A crossed edge structure with a negative climb MP hard-blocks.
     if (structures && structureEdgeBlocked({ q: fromQ, r: fromR }, { q: toQ, r: toR }, structures, templates, !!isMounted)) return true;
+    // A CLOSED door is not a ground passage: the only crossing is a climb action.
+    // Open/broken doors and doorless stairs/ladders are unaffected (ground-level
+    // only; units on a structure top are not blocked by the door below).
+    if (structures && crossedClosedDoorBetween({ q: fromQ, r: fromR }, { q: toQ, r: toR }, structures, templates)) return true;
     // Mounted units cannot climb: block entering a higher-surface hex.
     if (isMounted && structures && structureClimbCostBetween({ q: fromQ, r: fromR }, { q: toQ, r: toR }, structures, templates, !!waiveClimb, isMounted) > 0) return true;
     return false;
@@ -123,6 +142,8 @@ export interface ChargeBlockOpts {
   zones?: GroundEffect[];
   orgLevel?: number;
   isMounted?: boolean;
+  /** The charger's standing surface (see BlockEdgeOpts.surface). */
+  surface?: number;
 }
 
 /**
@@ -133,24 +154,31 @@ export interface ChargeBlockOpts {
  * will disable charge."
  */
 export function makeChargeBlockedEdge(walls: Walls | null | undefined, opts: ChargeBlockOpts = {}): BlockedEdgeFn | undefined {
-  const { structures, templates, zones, orgLevel, isMounted } = opts;
+  const { structures, templates, zones, orgLevel, isMounted, surface } = opts;
   const hasWalls = !!walls && Object.keys(walls).length > 0;
   const hasStructs = !!structures && Object.keys(structures).length > 0;
   const hasOrg = orgLevel !== undefined && ((!!structures && Object.keys(structures).length > 0) || (!!zones && zones.length > 0));
   if (!hasWalls && !hasStructs && !hasOrg) return undefined;
   return (fromQ, fromR, toQ, toR) => {
+    if (structures && surface !== undefined) {
+      const destSurface = surface === 0
+        ? groundFloorAt({ q: toQ, r: toR }, structures, templates)
+        : structureSurfaceAt({ q: toQ, r: toR }, structures, templates);
+      if (destSurface !== surface) return true;
+    }
     if (walls) {
       const hit = wallBetween(walls, { q: fromQ, r: fromR }, { q: toQ, r: toR });
       if (hit) {
         if (hit.wall.source === 'effect') return true; // magic walls always stop charges
         const cost = isMounted ? hit.faceTo.moveCostMounted : hit.faceTo.moveCostFoot;
-        // Doors never gate (mirrors movement) — only a hard block or a 2+ MP crossing.
+        // Doors never gate (mirrors movement) - only a hard block or a 2+ MP crossing.
         if (hit.faceFrom.block) return true;
         if (cost !== undefined && (cost < 0 || cost >= 2)) return true;
       }
     }
     const climb = structureStepClimb({ q: fromQ, r: fromR }, { q: toQ, r: toR }, structures, templates, { isMounted: !!isMounted });
     if (climb !== undefined && climb >= 2) return true;
+    if (structures && crossedClosedDoorBetween({ q: fromQ, r: fromR }, { q: toQ, r: toR }, structures, templates)) return true;
     if (orgLevel !== undefined) {
       if (structures) {
         const dir = directionBetween({ q: fromQ, r: fromR }, { q: toQ, r: toR });
@@ -193,7 +221,7 @@ export interface HexMpLabel {
 
 /**
  * Effective hex-entry MP for display, from a hex structure's `mp_climb_up` /
- * `mp_mounted_up` and any `mp_cost` ground zones on the hex — "higher of the
+ * `mp_mounted_up` and any `mp_cost` ground zones on the hex - "higher of the
  * two" per locomotion, with a negative structure MP as a hard block. An
  * open/broken door waives the structure's MP. Returns null for a base (1 MP)
  * hex.
@@ -287,7 +315,7 @@ export function hexRing(center: Hex, radius: number): Hex[] {
 }
 
 /**
- * Hexes occupied for a mover standing on `surface` — the SINGLE occupancy check.
+ * Hexes occupied for a mover standing on `surface` - the SINGLE occupancy check.
  * A hex has exactly two slots: a **ground** slot (`elevation === 0`) and an **air**
  * slot (`elevation > 0`). A mover on the ground (`surface === 0`) is blocked only by
  * a unit at elevation 0; a mover on/above a structure (`surface > 0`) is blocked by
@@ -366,7 +394,7 @@ export function computeThreatHexes(
     }
 
     // Vertical: an actually-airborne formed flyer dominates its own hex 1..10 ft
-    // below — facing-independent — but only when a hostile is actually under it.
+    // below - facing-independent - but only when a hostile is actually under it.
     const ownHex = unit.hex;
     if (
       imposesKillZone(unit, ownHex, { targetElevation: destElevOf(ownHex), ownSurface, exclude, requireFormed: true, structures, templates }) &&

@@ -71,12 +71,12 @@ describe('structuresBlockingLine (height-aware)', () => {
   });
 
   it('a 10-ft-tall structure still blocks a target at 10 ft (case 3)', () => {
-    // line at t=0.5 = 0 + (10-0)*0.5 = 5 < 10 → blocked
+    // line at t=0.5 = 0 + (10-0)*0.5 = 5 < 10 -> blocked
     expect(structuresBlockingLine(h(0, 0), h(0, -2), { '0,-1': { templateId: 't' } }, { t: tpl(10) }, { fromElevation: 0, toElevation: 10 })).toBe(true);
   });
 
   it('a target at 20 ft clears a 10-ft structure (case 4)', () => {
-    // line at t=0.5 = 0 + (20-0)*0.5 = 10 ≥ 10 → clear
+    // line at t=0.5 = 0 + (20-0)*0.5 = 10 >= 10 -> clear
     expect(structuresBlockingLine(h(0, 0), h(0, -2), { '0,-1': { templateId: 't' } }, { t: tpl(10) }, { fromElevation: 0, toElevation: 20 })).toBe(false);
   });
 

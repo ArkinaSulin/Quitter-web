@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HEX_DIRS, hexDirIndex, frontArcIndices, rearArcIndices, arcOf, frontVertex, rearVertex, rotateLeft, rotateRight, facingToward } from '@/packages/primitives/lib/hexGeometry';
+import { HEX_DIRS, hexDirIndex, frontArcIndices, rearArcIndices, arcOf, frontVertex, rearVertex, rotateLeft, rotateRight, facingToward, inFacingSector } from '@/packages/primitives/lib/hexGeometry';
 import { Hex } from '@/types/gameProtocol';
 
 const h = (q: number, r: number): Hex => ({ q, r, s: -q - r });
@@ -45,7 +45,7 @@ describe('hexGeometry arcs', () => {
 });
 
 describe('facingToward', () => {
-  it('returns the vertex facing whose 60° front sector contains the target', () => {
+  it('returns the vertex facing whose 60deg front sector contains the target', () => {
     expect(facingToward(h(0, 0), h(1, -2))).toBe(0);   // north (inside facing 0)
     expect(facingToward(h(0, 0), h(2, -3))).toBe(0);
     expect(facingToward(h(0, 0), h(1, 1))).toBe(2);    // south-east
@@ -59,5 +59,26 @@ describe('facingToward', () => {
       const f = facingToward(h(0, 0), target);
       expect(frontArcIndices(f)).toContain(hexDirIndex(h(0, 0), h(dir.q, dir.r)));
     }
+  });
+});
+
+describe('inFacingSector', () => {
+  it('covers BOTH adjacent hexes directly in front (inclusive 60deg wedge)', () => {
+    // Facing 0: front directions 4 (0,-1) and 5 (1,-1).
+    expect(inFacingSector(h(0, 0), 0, h(0, -1))).toBe(true);
+    expect(inFacingSector(h(0, 0), 0, h(1, -1))).toBe(true);
+    expect(inFacingSector(h(0, 0), 0, h(1, -2))).toBe(true); // farther, dead ahead
+  });
+
+  it('excludes flanks, rear and the unit hex itself', () => {
+    expect(inFacingSector(h(0, 0), 0, h(1, 0))).toBe(false);   // flank
+    expect(inFacingSector(h(0, 0), 0, h(-1, 1))).toBe(false);  // flank
+    expect(inFacingSector(h(0, 0), 0, h(0, 1))).toBe(false);   // rear
+    expect(inFacingSector(h(0, 0), 0, h(0, 0))).toBe(false);
+  });
+
+  it('tracks facing rotation', () => {
+    expect(inFacingSector(h(0, 0), 2, h(1, 0))).toBe(true);
+    expect(inFacingSector(h(0, 0), 2, h(1, -1))).toBe(false);
   });
 });

@@ -30,7 +30,7 @@ export function getCurrentUser() {
   return supabase.auth.getUser();
 }
 
-// Helper: Get the stored session (reads localStorage, near-instant — no network).
+// Helper: Get the stored session (reads localStorage, near-instant - no network).
 // Use for initial UI hydration; DB queries still validate the JWT server-side.
 export function getSessionUser() {
   return supabase.auth.getSession();

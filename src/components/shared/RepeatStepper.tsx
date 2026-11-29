@@ -10,7 +10,7 @@ export interface RepeatStepperProps {
   disabled?: boolean;
 }
 
-/** Slider + −/+ buttons with hold-to-repeat (copied from MagicCastModal). */
+/** Slider + -/+ buttons with hold-to-repeat (copied from MagicCastModal). */
 export function RepeatStepper({ value, onChange, min = 0, max, disabled = false }: RepeatStepperProps) {
   const repeatRef = useRef<{ delay: ReturnType<typeof setTimeout> | null; interval: ReturnType<typeof setInterval> | null }>({
     delay: null,
@@ -18,7 +18,7 @@ export function RepeatStepper({ value, onChange, min = 0, max, disabled = false 
   });
   const valueRef = useRef(value);
   valueRef.current = value;
-  // A finite `max` bounds the control. Without one the slider starts at 0–50 and
+  // A finite `max` bounds the control. Without one the slider starts at 0-50 and
   // its right edge grows with the value, so the value itself is unbounded.
   const sliderMax = max ?? Math.max(50, value);
 
@@ -55,7 +55,7 @@ export function RepeatStepper({ value, onChange, min = 0, max, disabled = false 
         onPointerLeave={stopRepeat}
         onPointerCancel={stopRepeat}
         className="h-6 w-6 rounded border border-gray-600 bg-gray-800 text-sm text-gray-200 disabled:opacity-30"
-      >−</button>
+      >-</button>
       <input
         type="range"
         min={min}

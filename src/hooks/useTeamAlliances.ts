@@ -69,9 +69,10 @@ export function useTeamAlliances(scenarioId: string, isGM: boolean) {
   }, [scenarioId]);
 
   // Re-fetch the alliance map periodically and on window focus, so GM alliance
-  // changes reach this client even if a realtime event was missed — no need to
+  // changes reach this client even if a realtime event was missed - no need to
   // quit and rejoin the scenario.
   const refreshAlliances = useCallback(async () => {
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
     const { data, error } = await supabase
       .from('scenario_team_alliance')
       .select('team, alliance_group')
@@ -82,14 +83,15 @@ export function useTeamAlliances(scenarioId: string, isGM: boolean) {
   }, [scenarioId]);
 
   useEffect(() => {
-    const t = setInterval(refreshAlliances, 10000);
+    const t = setInterval(refreshAlliances, 30000);
     const onFocus = () => { refreshAlliances(); };
+    const onVisibility = () => { if (document.visibilityState === 'visible') refreshAlliances(); };
     window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearInterval(t);
       window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [refreshAlliances]);
 
@@ -105,7 +107,7 @@ export function useTeamAlliances(scenarioId: string, isGM: boolean) {
     if (error) console.error('[TeamAlliances] Upsert error:', error);
   }, [scenarioId]);
 
-  // Local-only alliance update — paints the optimistic result on screen without
+  // Local-only alliance update - paints the optimistic result on screen without
   // writing. The command engine's ALLIANCE sub-steps write via the server RPC
   // (execute_command); realtime confirms.
   const setAllianceLocal = useCallback((team: string, group: AllianceGroup) => {

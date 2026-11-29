@@ -14,7 +14,7 @@ describe('alliances', () => {
     expect(allianceOf(undefined, A)).toBe('friendly');
   });
 
-  it('isHostile: every cross-group is hostile; same-group (incl. neutral↔neutral) is not', () => {
+  it('isHostile: every cross-group is hostile; same-group (incl. neutral<->neutral) is not', () => {
     expect(isHostile('blue', 'red', A)).toBe(true);
     expect(isHostile('blue', 'green', A)).toBe(true);
     expect(isHostile('red', 'green', A)).toBe(true);

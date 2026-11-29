@@ -32,7 +32,7 @@ export default function Toast({ message, onClose }: ToastProps) {
           title="Dismiss"
           className="shrink-0 rounded border border-gray-600 px-1.5 text-xs text-gray-300 hover:bg-gray-700"
         >
-          ×
+          x
         </button>
       </div>
     </div>

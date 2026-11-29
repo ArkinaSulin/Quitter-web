@@ -2,7 +2,7 @@
 // src/components/ScenarioMap/EffectsPanel.tsx
 // Left-panel Effects tab for every assigned player (and the GM): the effects
 // authored in the Effect Editor are shown as draggable cards. Drag one onto the
-// map — an empty hex places a zone (with an editable pre-apply form), a unit
+// map - an empty hex places a zone (with an editable pre-apply form), a unit
 // applies the effect.
 import { useEffect, useState } from 'react';
 import { supabase } from '@/packages/infra/supabase';
@@ -53,7 +53,7 @@ function EffectTooltip({ t, x, y }: { t: EffectTemplate; x: number; y: number })
   return (
     <Floating x={x} y={y} z={200} className="bg-black/95 border border-gray-600 rounded shadow-xl p-2.5 text-[11px] text-white w-64">
       <div className="font-semibold" style={{ color: t.color }}>{t.name}</div>
-      <div className="text-gray-300 capitalize mt-0.5">{t.scope} · {t.defaultDuration} turn{t.defaultDuration === 1 ? '' : 's'}</div>
+      <div className="text-gray-300 capitalize mt-0.5">{t.scope} - {t.defaultDuration} turn{t.defaultDuration === 1 ? '' : 's'}</div>
       <div className="text-gray-400 mt-1">
         {t.modifiers.length > 0 ? t.modifiers.map(modifierSummary).join(', ') : 'no modifiers'}
       </div>
@@ -104,7 +104,7 @@ export default function EffectsPanel() {
       ))}
       <p className="text-[11px] text-gray-500">
         {hint || 'Drag an effect onto the board to place it.'}
-        {' '}DoT damage begins on the effect's next tick — use a zone <b>entry</b> effect for immediate damage.
+        {' '}DoT damage begins on the effect's next tick - use a zone <b>entry</b> effect for immediate damage.
       </p>
       {hover && <EffectTooltip t={hover.t} x={hover.x} y={hover.y} />}
     </div>

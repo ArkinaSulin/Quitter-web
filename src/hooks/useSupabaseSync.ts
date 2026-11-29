@@ -6,6 +6,7 @@ import { supabase } from '@/packages/infra/supabase';
 import { Unit, Hex, UnitTemplate, SizeCategory, getOrganizationLevel, UnitEffect } from '@/types/gameProtocol';
 import { parseWeapons } from '@/packages/units';
 import { alphaLabel } from '@/packages/units';
+import { mergeRefreshedUnits, mergeTurnResources, TurnResourcePatch } from '@/packages/units';
 import { normalizeLocalAssetUrl, raceIconFromName } from '@/packages/infra';
 import { getSetting } from '@/packages/infra';
 import { expandInheritedEffects } from '@/packages/effects';
@@ -21,7 +22,7 @@ function parseEffects(raw: any): UnitEffect[] {
       ? e.dice
       : (Number.isFinite(Number(e?.delta)) && Number(e?.delta) !== 0 ? String(Number(e.delta)) : undefined);
     const kind = e?.kind || 'ac';
-    // Legacy Regen: a NEGATIVE flat `dot` amount meant healing — normalize on read.
+    // Legacy Regen: a NEGATIVE flat `dot` amount meant healing - normalize on read.
     const negativeDotHeal = kind === 'dot' && !e?.healing && !!dice && /^-\d+$/.test(String(dice).trim());
     return {
       key: String(e?.key ?? ''),
@@ -273,6 +274,13 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
   const [sizeCategories, setSizeCategories] = useState<SizeCategory[]>([]);
   const callbackRef = useRef<(payload: any) => void>();
   const nextSerialRef = useRef(0);
+  // Per-unit local revision. Bumped by optimistic applies and realtime events so
+  // a stale authoritative refetch (older SELECT overtaken by a newer command)
+  // cannot overwrite newer local state. See mergeRefreshedUnits.
+  const unitRevisionRef = useRef(new Map<string, number>());
+  const bumpUnitRevision = useCallback((unitId: string) => {
+    unitRevisionRef.current.set(unitId, (unitRevisionRef.current.get(unitId) ?? 0) + 1);
+  }, []);
   nextSerialRef.current = Math.max(nextSerialRef.current, units.length);
 
   // 1. Load units on mount
@@ -314,6 +322,10 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
 
     const handleRealtime = (payload: RealtimePostgresChangesPayload<any>) => {
       console.log('[Realtime] Payload received:', payload);
+      const id = (payload.new as any)?.id;
+      if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && typeof id === 'string') {
+        bumpUnitRevision(id);
+      }
       setUnits((prevUnits) => {
         const { eventType, new: newRow, old: oldRow } = payload;
 
@@ -331,8 +343,8 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
             if (u.id !== updatedUnit.id) return u;
             // Drop stale events: every command write stamps command_seq (the
             // monotonic scenario_command_log seq). A realtime event whose stamp is not
-            // strictly newer than the local one reflects an older write — e.g. the
-            // ATTACK row from a charge reaching the client after the CHARGE_END —
+            // strictly newer than the local one reflects an older write - e.g. the
+            // ATTACK row from a charge reaching the client after the CHARGE_END -
             // so applying it would regress state (the formation flicker bug).
             const incoming = newRow.command_seq ?? 0;
             if (incoming <= u.commandSeq) return u;
@@ -360,24 +372,30 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
         removeListener(scenarioId, callbackRef.current);
       }
     };
-  }, [scenarioId]);
+  }, [scenarioId, bumpUnitRevision]);
 
   // 3. Apply unit updates to LOCAL state only (no DB write).
   //    The command engine (execute/undo/redo) writes the DB via server RPCs; this
   //    just paints the optimistic result on screen. Realtime confirms.
   const applyLocalUnit = useCallback((unitId: string, updates: Partial<Unit>) => {
+    bumpUnitRevision(unitId);
     setUnits(prev =>
       prev.map(u => (u.id === unitId ? { ...u, ...updates } : u))
     );
-  }, []);
+  }, [bumpUnitRevision]);
 
   // Authoritative refetch: replace the given units with their DB rows. Used after
-  // undo/redo so local state can never diverge from the server — a stale local
+  // undo/redo so local state can never diverge from the server - a stale local
   // snapshot (e.g. a hero still marked attached after an undo's optimistic paint)
   // would otherwise corrupt the NEXT command computed from it.
   const refreshUnitsByIds = useCallback(async (ids: string[]): Promise<void> => {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (unique.length === 0) return;
+    // Snapshot revisions BEFORE the SELECT: a unit changed while the query is in
+    // flight (newer optimistic apply / realtime event) must not be replaced by
+    // this older snapshot. Out-of-order refetches caused lost turn refreshes
+    // when the AI batch and End Turn overlapped.
+    const revisionsAtRequest = new Map(unique.map(id => [id, unitRevisionRef.current.get(id) ?? 0]));
     const { data, error } = await supabase
       .from('units')
       .select('*')
@@ -387,8 +405,52 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
       return;
     }
     const rows = new Map((data ?? []).map((r: any) => [r.id, mapRowToUnit(r)]));
-    setUnits(prev => prev.map(u => (rows.has(u.id) ? rows.get(u.id)! : u)));
+    setUnits(prev =>
+      mergeRefreshedUnits(
+        prev,
+        rows,
+        revisionsAtRequest,
+        id => unitRevisionRef.current.get(id) ?? 0,
+      ),
+    );
   }, [scenarioId]);
+
+  // Turn-boundary micro-sync: Refetch ONLY the turn-resource columns for the new
+  // active alliance's teams. Realtime unit events are lossy under a burst (the
+  // END_TURN transaction updates many fields per unit), so a client can miss a
+  // whole team's reset and stay at 0/2 until a reload. This is the guaranteed
+  // checkpoint at a few KB per turn, not a full units download.
+  const refreshTurnResources = useCallback(async (teams: string[]): Promise<void> => {
+    const uniqueTeams = Array.from(new Set(teams.filter(Boolean)));
+    if (uniqueTeams.length === 0) return;
+    const { data, error } = await supabase
+      .from('units')
+      .select('id, command_seq, actions_available, movement_points_available, fly_speed_available, attacks_used, archer_reaction_used, pursuit_used, heroic_inspiration_active')
+      .eq('scenario_id', scenarioId)
+      .eq('is_deleted', false)
+      .in('team', uniqueTeams);
+    if (error) {
+      console.error('[refreshTurnResources] Failed:', error);
+      return;
+    }
+    const patches = new Map<string, TurnResourcePatch>();
+    for (const row of data ?? []) {
+      patches.set(String((row as any).id), {
+        actionsAvailable: Number((row as any).actions_available) || 0,
+        movementPointsAvailable: Number((row as any).movement_points_available) || 0,
+        flySpeedAvailable: Number((row as any).fly_speed_available) || 0,
+        attacksUsed: Number((row as any).attacks_used) || 0,
+        archerReactionUsed: !!(row as any).archer_reaction_used,
+        pursuitUsed: !!(row as any).pursuit_used,
+        heroicInspirationActive: !!(row as any).heroic_inspiration_active,
+        commandSeq: Number((row as any).command_seq) || 0,
+      });
+    }
+    // Treat this as a local mutation: an older per-command refetch that lands
+    // later must not be allowed to restore the pre-turn resources.
+    for (const id of Array.from(patches.keys())) bumpUnitRevision(id);
+    setUnits(prev => mergeTurnResources(prev, patches));
+  }, [scenarioId, bumpUnitRevision]);
 
   // 4. Clear units
   const clearUnits = useCallback(async () => {
@@ -570,6 +632,7 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
     setUnits,
     applyLocalUnit,
     refreshUnitsByIds,
+    refreshTurnResources,
     loading,
     error,
     clearUnits,

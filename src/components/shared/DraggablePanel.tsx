@@ -1,7 +1,7 @@
 'use client';
 
 // Non-modal draggable panel (portal + fixed + viewport clamp). The page stays
-// interactive underneath — used by the ship window and PC cast/action panels.
+// interactive underneath - used by the ship window and PC cast/action panels.
 // Optional bottom-right resize handle with a persisted size.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';

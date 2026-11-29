@@ -67,8 +67,8 @@ export function DryDockInvoice({
         <div className="text-[10px] uppercase tracking-wide text-amber-300">Refit summary (labour + equipment)</div>
         <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-gray-300">
           <span>Total mass</span><span className="text-right tabular-nums">{totalMass}t (fixed)</span>
-          <span>Used mass</span><span className="text-right tabular-nums">{beforeUsedMass}t → {afterUsedMass}t</span>
-          <span>HP</span><span className="text-right tabular-nums">{currentHp}/{maxHp} · worst {minHp}</span>
+          <span>Used mass</span><span className="text-right tabular-nums">{beforeUsedMass}t {'->'} {afterUsedMass}t</span>
+          <span>HP</span><span className="text-right tabular-nums">{currentHp}/{maxHp} - worst {minHp}</span>
         </div>
       </div>
 
@@ -88,8 +88,8 @@ export function DryDockInvoice({
                 <div className="min-w-0">
                   <div className="truncate text-gray-200" title={line.label}>{line.label}</div>
                   <div className="text-[9px] text-gray-500">
-                    {rateGp(line.rate)} × {quantity(line.quantity, line.unit)}
-                    {line.detail ? ` · ${line.detail}` : ''}
+                    {rateGp(line.rate)} x {quantity(line.quantity, line.unit)}
+                    {line.detail ? ` - ${line.detail}` : ''}
                   </div>
                 </div>
                 <div className="shrink-0 text-right tabular-nums text-amber-200">{gp(line.subtotal)}</div>

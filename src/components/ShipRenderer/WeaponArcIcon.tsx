@@ -31,7 +31,7 @@ const ARC_ORDER: WeaponArc[] = ['bow', 'starboard', 'stern', 'port'];
 export function WeaponArcDial({ arcs, rotation = 0 }: { arcs?: WeaponArc[]; rotation?: number }) {
   if (!arcs) return null;
   const active = new Set(arcs);
-  const label = arcs.length === 0 ? 'No firing arc' : arcs.map(a => WEAPON_ARC_LABELS[a]).join(' · ');
+  const label = arcs.length === 0 ? 'No firing arc' : arcs.map(a => WEAPON_ARC_LABELS[a]).join(' - ');
   const separatorPath = [-45, 45, 135, 225]
     .map(deg => {
       const p = polarPoint(12, 12, 10, deg);
@@ -114,16 +114,16 @@ export function WeaponArcCompass({ active, onToggle }: WeaponArcCompassProps) {
         })}
         <path d={separatorPath} stroke="#4b5563" strokeWidth="1" pointerEvents="none" />
         <text x="50" y="27" textAnchor="middle" fontSize="7.5" className={textClass('bow')} pointerEvents="none">
-          ↑ Bow
+          ^ Bow
         </text>
         <text x="50" y="79" textAnchor="middle" fontSize="7.5" className={textClass('stern')} pointerEvents="none">
-          ↓ Stern
+          v Stern
         </text>
         <text x="14" y="53" textAnchor="start" fontSize="7" className={textClass('port')} pointerEvents="none">
-          ← Port
+          {'<-'} Port
         </text>
         <text x="86" y="53" textAnchor="end" fontSize="7" className={textClass('starboard')} pointerEvents="none">
-          Starboard →
+          Starboard {'->'}
         </text>
       </svg>
     </div>

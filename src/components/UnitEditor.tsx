@@ -902,7 +902,7 @@ export default function UnitEditor({ readOnly: capabilityReadOnly = false }: { r
         <div className="flex items-center gap-3">
           {capabilityReadOnly && (
             <span className="px-3 py-1 rounded bg-gray-700 border border-gray-600 text-xs text-gray-300">
-              Read-only view — editing requires a DM or admin
+              Read-only view - editing requires a DM or admin
             </span>
           )}
           <button
@@ -917,7 +917,7 @@ export default function UnitEditor({ readOnly: capabilityReadOnly = false }: { r
       {error && (
         <div className="bg-red-900/50 border border-red-500 text-white px-4 py-2 mx-4 mt-2 rounded">
           {error}
-          <button className="ml-4 text-red-300 hover:text-red-100" onClick={() => setError(null)}>✕</button>
+          <button className="ml-4 text-red-300 hover:text-red-100" onClick={() => setError(null)}>X</button>
         </div>
       )}
       {success && (
@@ -976,7 +976,7 @@ export default function UnitEditor({ readOnly: capabilityReadOnly = false }: { r
                 >
                   <div className="font-medium truncate">{template.unitName}</div>
                   <div className="text-xs text-gray-400">
-                    Cost: {template.equipCostGp || 0}gp · {template.raceName || 'No Race'}
+                    Cost: {template.equipCostGp || 0}gp - {template.raceName || 'No Race'}
                   </div>
                   <div className="mt-0.5">
                     <OwnerChip ownership={ownership} ownerId={template.ownerId} />
@@ -1001,7 +1001,7 @@ export default function UnitEditor({ readOnly: capabilityReadOnly = false }: { r
               )}
               <div className="flex-1 overflow-y-auto p-6">
                 <fieldset disabled={readOnly} className="max-w-3xl space-y-4">
-                  {/* Identity — full width */}
+                  {/* Identity - full width */}
                   <div className="flex items-end gap-2">
                     <Cell label="Unit Name" widthClass="flex-1">
                       <input
@@ -1204,7 +1204,7 @@ export default function UnitEditor({ readOnly: capabilityReadOnly = false }: { r
                         <p className="text-[10px] text-gray-500">No suitable mounts for this size.</p>
                       )}
                       <p className="text-[10px] text-gray-500">
-                        Charge: Race {selectedRace?.can_charge ? 'Yes' : 'No'} · Mount {selectedMount?.can_charge ? 'Yes' : 'No'}
+                        Charge: Race {selectedRace?.can_charge ? 'Yes' : 'No'} - Mount {selectedMount?.can_charge ? 'Yes' : 'No'}
                       </p>
                     </div>
                   </div>
@@ -1299,7 +1299,7 @@ export default function UnitEditor({ readOnly: capabilityReadOnly = false }: { r
                               className="text-[10px] bg-gray-700 hover:bg-gray-600 px-1.5 py-0.5 rounded text-white disabled:opacity-40"
                               title="Move up (index 0 is the primary / auto-return weapon)"
                             >
-                              ↑
+                              ^
                             </button>
                             <button
                               onClick={() => moveWeapon(index, 1)}
@@ -1307,7 +1307,7 @@ export default function UnitEditor({ readOnly: capabilityReadOnly = false }: { r
                               className="text-[10px] bg-gray-700 hover:bg-gray-600 px-1.5 py-0.5 rounded text-white disabled:opacity-40"
                               title="Move down"
                             >
-                              ↓
+                              v
                             </button>
                             <button
                               onClick={() => openEditWeapon(index)}
@@ -1319,7 +1319,7 @@ export default function UnitEditor({ readOnly: capabilityReadOnly = false }: { r
                               onClick={() => removeWeapon(index)}
                               className="text-[10px] bg-red-700 hover:bg-red-600 px-1.5 py-0.5 rounded text-white"
                             >
-                              ×
+                              x
                             </button>
                           </div>
                         </div>
@@ -1447,7 +1447,7 @@ export default function UnitEditor({ readOnly: capabilityReadOnly = false }: { r
                 </div>
                 </fieldset>
               </div>
-              {/* Sticky Save bar — always visible without scrolling */}
+              {/* Sticky Save bar - always visible without scrolling */}
               {!readOnly && (
               <div className="flex-none px-6 py-3 border-t border-gray-700 bg-[#0d0d1a] flex gap-3">
                 <button

@@ -43,7 +43,7 @@ function unit(over: Partial<Unit> & { id: string; team: string }): Unit {
 const ALLIANCES: Record<string, AllianceGroup> = { red: 'enemy', blue: 'friendly' };
 
 describe('imposesZocOn', () => {
-  // Enemy at (0,0) facing 0 → front hexes (0,-1) and (1,-1).
+  // Enemy at (0,0) facing 0 -> front hexes (0,-1) and (1,-1).
   const enemy = unit({ id: 'e', team: 'red', hex: h(0, 0), facing: 0 });
   it('covers the two front hexes for a formed unit', () => {
     expect(imposesZocOn(enemy, h(0, -1), FORMS)).toBe(true);
@@ -61,12 +61,12 @@ describe('imposesZocOn', () => {
     expect(imposesZocOn({ ...enemy, attachedToUnitId: 'host' }, h(0, -1), FORMS)).toBe(false);
   });
 
-  it('vertical: a formed, actually-airborne flyer dominates its own hex ≤10 ft below', () => {
+  it('vertical: a formed, actually-airborne flyer dominates its own hex <=10 ft below', () => {
     const flyer = unit({ id: 'fly', team: 'red', hex: h(0, 0), facing: 0, elevation: 10, flySpeed: 60 });
     expect(imposesZocOn(flyer, h(0, 0), FORMS, 0, 0)).toBe(true);
-    // Grounded on a 10-ft structure (ownSurface 10) → not airborne.
+    // Grounded on a 10-ft structure (ownSurface 10) -> not airborne.
     expect(imposesZocOn(flyer, h(0, 0), FORMS, 0, 10)).toBe(false);
-    // Target above the flyer → no vertical ZoC.
+    // Target above the flyer -> no vertical ZoC.
     expect(imposesZocOn(flyer, h(0, 0), FORMS, 20, 0)).toBe(false);
     // Scattered / hero flyers impose none.
     expect(imposesZocOn({ ...flyer, currentFormation: 'Scattered' }, h(0, 0), FORMS, 0, 0)).toBe(false);

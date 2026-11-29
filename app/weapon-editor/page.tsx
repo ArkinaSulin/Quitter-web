@@ -1,6 +1,6 @@
 'use client';
 
-// Weapon Editor — author the reusable weapons library (DM/admin edit; everyone
+// Weapon Editor - author the reusable weapons library (DM/admin edit; everyone
 // may view the catalog, which the unit editor and add-weapon modal read).
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -24,7 +24,7 @@ export default function WeaponEditorPage() {
   }, [ready, canAccess, router]);
 
   if (!ready) {
-    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading…</div>;
+    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading...</div>;
   }
   if (!canAccess) return null;
 

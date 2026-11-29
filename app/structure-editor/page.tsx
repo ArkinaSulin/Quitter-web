@@ -1,6 +1,6 @@
 'use client';
 
-// Map Structure Library — author reusable map features (walls, spikes, gates,
+// Map Structure Library - author reusable map features (walls, spikes, gates,
 // towers) (DM/admin edit; everyone may view the catalog).
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -24,7 +24,7 @@ export default function StructureEditorPage() {
   }, [ready, canAccess, router]);
 
   if (!ready) {
-    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading…</div>;
+    return <div className="w-full h-screen bg-[#0d0d1a] text-white flex items-center justify-center">Loading...</div>;
   }
   if (!canAccess) return null;
 

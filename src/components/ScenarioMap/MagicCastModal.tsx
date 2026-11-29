@@ -33,7 +33,7 @@ function pointInArea(shape: AreaShape, rotationDeg: number, cx: number, cy: numb
   if (shape === 'circle') return rx * rx + ry * ry <= rPx * rPx;
   if (shape === 'cube') return Math.abs(rx) <= rPx / 2 && Math.abs(ry) <= rPx / 2;
   if (shape === 'line') return Math.abs(ry) <= rPx / 2 && Math.abs(rx) <= LINE_HALF_WIDTH_PX;
-  // cone: 60° wedge; apex at north of the triangle's centroid, radius = side.
+  // cone: 60deg wedge; apex at north of the triangle's centroid, radius = side.
   const apexY = -rPx / Math.sqrt(3);
   const ax = rx;
   const ay = ry - apexY;
@@ -154,7 +154,7 @@ function Stepper({ value, onChange, disabled, min = 0, max = 999 }: {
         onPointerCancel={stopRepeat}
         className="w-6 h-6 rounded bg-gray-700 hover:bg-gray-600 text-white text-sm leading-none disabled:cursor-not-allowed select-none"
       >
-        −
+        -
       </button>
       <input
         type="number"
@@ -328,14 +328,14 @@ export function MagicCastModal({
         className="absolute bg-gray-900 border border-yellow-600/60 rounded-xl shadow-2xl w-[500px] max-w-[92vw] pointer-events-auto select-none"
         style={{ left: pos.x, top: pos.y }}
       >
-        {/* Title bar (draggable — position is local to each client) */}
+        {/* Title bar (draggable - position is local to each client) */}
         <div
           className="px-4 py-2 border-b border-gray-700 flex items-center justify-between cursor-move"
           onMouseDown={startDrag}
         >
           <div className="text-white text-sm font-semibold truncate">
             {cast.weapon.name} on {cast.targetUnitName || 'target'}
-            {cast.shipShot ? <span className="text-gray-400 font-normal"> · {cast.casterName}</span> : null}
+            {cast.shipShot ? <span className="text-gray-400 font-normal"> - {cast.casterName}</span> : null}
           </div>
           <div className="text-xs text-yellow-400 whitespace-nowrap ml-3">
             {areaShape === 'circle' ? 'radius' : areaShape === 'cube' ? 'side' : areaShape === 'line' ? 'line' : 'cone'} {cast.weapon.magicDimension}ft
@@ -356,7 +356,7 @@ export function MagicCastModal({
           />
           {areaShape !== 'circle' && (
             <div className="text-[11px] text-gray-400 mt-1 text-center">
-              Mouse wheel rotates the {areaShape} · {cast.rotation}°
+              Mouse wheel rotates the {areaShape} - {cast.rotation}deg
             </div>
           )}
         </div>
@@ -365,7 +365,7 @@ export function MagicCastModal({
         <div className="px-4 pb-3 flex flex-col items-center gap-1">
           <div className="text-xs text-gray-400">
             {cast.maxMarkers > 1
-              ? <>Markers {cast.markers.length}/{cast.maxMarkers} · troops affected {totalAffected}</>
+              ? <>Markers {cast.markers.length}/{cast.maxMarkers} - troops affected {totalAffected}</>
               : <>Troops affected {cast.markers[0]?.affectedCount ?? 0}</>}
           </div>
           <div className="flex items-center gap-2">
@@ -389,10 +389,10 @@ export function MagicCastModal({
           )}
         </div>
 
-        {/* Save inputs (hidden for healing — healing isn't resisted) */}
+        {/* Save inputs (hidden for healing - healing isn't resisted) */}
         {cast.weapon.isHealing ? (
           <div className="px-4 pb-4 border-t border-gray-700 pt-3">
-            <div className="text-xs text-emerald-300">Healing spell — restores HP to each affected troop, no save.</div>
+            <div className="text-xs text-emerald-300">Healing spell - restores HP to each affected troop, no save.</div>
           </div>
         ) : (
         <div className="px-4 pb-4 space-y-2 border-t border-gray-700 pt-3">
@@ -422,7 +422,7 @@ export function MagicCastModal({
               <button
                 disabled={!canEdit || cast.resolved}
                 onClick={() => onSetSave({ saveStat: 'none' })}
-                title="No saving throw — every covered troop takes full damage."
+                title="No saving throw - every covered troop takes full damage."
                 className={`px-2 py-1 rounded text-xs font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed ${
                   cast.saveStat === 'none' ? 'bg-yellow-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                 }`}
@@ -432,7 +432,7 @@ export function MagicCastModal({
             </div>
           </div>
           {cast.saveStat === 'none' ? (
-            <div className="text-xs text-amber-300">No save — every covered troop takes full damage.</div>
+            <div className="text-xs text-amber-300">No save - every covered troop takes full damage.</div>
           ) : (
             <>
               <div className="flex items-center justify-between">

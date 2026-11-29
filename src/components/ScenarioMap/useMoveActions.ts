@@ -21,7 +21,7 @@ import { findAttachedHero, heroRideMoveStep } from '@/packages/units';
 import { computeOccupiedHexes, computeThreatHexes, makeCostOfHex, makeBlockedEdge, makeChargeBlockedEdge, TerrainCosts, type ThreatShip } from '@/packages/world';
 import { canFly, elevationSliderRange, carryRule, moveBudgetUnit, movePoolMode, parseClimbTo, rollFallDamage, isAirborne, flyMax, usesFlyPool, loosePassThroughHexes, friendlyAirPassThroughHexes, formationOrgLevels } from '@/packages/movement';
 import { Walls, directionBetween, edgeRef } from '@/packages/movement';
-import { MapStructures, doorPassThroughHexes, entryBreakFormation, standingMaxOrg, structureSurfaceAt, flightBlockedHexes, climbPlan, CLIMB_MP_PER_STEP, unitStandingSurface, groundFloorAt, structureDoorState, structureHasDoor, edgeStructureHeightBetween, structureElevation, structureClimbCostBetween, structureClimbPerStep10, isClimbingUnit, isHorizontalClimbMove, type FreePlacementOption } from '@/packages/movement';
+import { MapStructures, doorPassThroughHexes, entryBreakFormation, standingMaxOrg, structureSurfaceAt, flightBlockedHexes, climbPlan, CLIMB_MP_PER_STEP, unitStandingSurface, groundFloorAt, structureDoorState, structureHasDoor, edgeStructureHeightBetween, structureElevation, structureClimbCostBetween, structureClimbPerStep10, crossedEdgeClimbPerStep10, climbDownQuote, isClimbingUnit, isHorizontalClimbMove, type FreePlacementOption } from '@/packages/movement';
 import { StructureTemplate } from '@/types/structure';
 import { ExecuteFn, routeUnit } from './routeUnit';
 import { PendingMove, PendingFormation, PendingHeroAttachConversion, PendingAttachOverBudget } from './SoftEnforcementModals';
@@ -33,9 +33,9 @@ export interface PendingDescent {
   targetHex: Hex;
   /** The unit's hex before the drop (for the pursue/reaction origin). */
   originHex: Hex;
-  /** Fall height in feet (`originSurface − endSurface`). */
+  /** Fall height in feet (`originSurface - endSurface`). */
   feet: number;
-  /** False for mounted units — they may only Drop or Cancel. */
+  /** False for mounted units - they may only Drop or Cancel. */
   canClimb: boolean;
   /** Free-move: movement is free, so only Climb down is offered (never Drop). */
   noDrop?: boolean;
@@ -43,11 +43,11 @@ export interface PendingDescent {
   perStep: number;
 }
 
-/** A plain drop onto a wall/structure with ≥2 legal actions: a pick-one prompt. */
+/** A plain drop onto a wall/structure with >=2 legal actions: a pick-one prompt. */
 export interface PendingStructureAction {
   unit: Unit;
   targetHex: Hex;
-  /** Legal actions (a subset of climb / pass / attack); always ≥2 when raised. */
+  /** Legal actions (a subset of climb / pass / attack); always >=2 when raised. */
   actions: ('climb' | 'pass' | 'attack')[];
   /** A (hostile) unit garrisoning the structure hex, for climb-attack / attack. */
   occupant: Unit | null;
@@ -93,7 +93,7 @@ interface MoveActionsDeps {
   /** Visible ship hexes: blocks units from stacking with or passing through ships. */
   shipObstacles?: { ground: Set<string>; air: Set<string> };
   /** Late-bound opportunity-attack resolver (owned by useCombatActions, assigned
-   *  via a ref to break the useMoveActions → useCombatActions hook-order cycle). */
+   *  via a ref to break the useMoveActions -> useCombatActions hook-order cycle). */
   pursuitsRef: { current: ((mover: Unit, originHex: Hex, destHex: Hex) => Promise<void>) | null };
   /** Boarding: the drop target contains a ship. Return true when handled (the
    *  normal move must not also happen). `cost`/`maxMP` are the validated path. */
@@ -241,7 +241,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
 
   const performMove = useCallback(async (unit: Unit, targetHex: Hex, cost: number, overBudget: boolean, maxMP: number, attachedHero?: Unit | null, heroMaxMP?: number, breakToFormation?: string, elevation?: number, surface?: number) => {
     if (isHorizontalClimbMove(unit, targetHex, structures, structureTemplates)) {
-      addError(`${unit.unitName} cannot climb horizontally along the wall — climb up or down first.`);
+      addError(`${unit.unitName} cannot climb horizontally along the wall - climb up or down first.`);
       return;
     }
     if (overBudget) {
@@ -251,14 +251,14 @@ export function useMoveActions(deps: MoveActionsDeps) {
       const heroNote = attachedHero
         ? `, ${attachedHero.unitName} has ${attachedHero.actionsAvailable} action(s) left`
         : '';
-      addError(`${unit.unitName} moved over budget — path costs ${cost} MP (${actionNote}), but ${unit.unitName} has ${unit.actionsAvailable} action(s) left${heroNote}`);
+      addError(`${unit.unitName} moved over budget - path costs ${cost} MP (${actionNote}), but ${unit.unitName} has ${unit.actionsAvailable} action(s) left${heroNote}`);
     }
-    // Movement alone never routs — only an attack (combat or a spell) can break
+    // Movement alone never routs - only an attack (combat or a spell) can break
     // a unit's morale into a rout, even when threat drops morale to zero.
     // Entering a hostile kill zone ends the move: the leftover MP is spent.
     const stopInZoc = computeThreatHexes(units, unit.id, alliances, formationsMap, structures, structureTemplates, threatShips).has(`${targetHex.q},${targetHex.r}`);
     await moveUnitRecorded(unit, targetHex, cost, maxMP, attachedHero, heroMaxMP, undefined, { stopInZoc, breakToFormation, elevation, surface });
-    // The unit may have left every hostile kill zone — return to its primary
+    // The unit may have left every hostile kill zone - return to its primary
     // ranged weapon (only reverts a melee weapon, and never a manual pick).
     await maybeAutoReturnToRanged(unit);
     // Opportunity fire: offer a reaction to any hostile archer whose weapon range
@@ -269,7 +269,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
   }, [units, alliances, formationsMap, structures, structureTemplates, moveUnitRecorded, addError, maybeAutoReturnToRanged, offerReactionsFor, pruneReactionOffers]);
 
   // An attached hero dragged away separates from its host (drag-away = the only
-  // way to detach) — the move's undo chain also undoes the separation.
+  // way to detach) - the move's undo chain also undoes the separation.
   const finishHeroMove = useCallback(async (moved: Unit): Promise<void> => {
     if (!moved.attachedToUnitId) return;
     await execute('DETACH_HERO', [{
@@ -288,7 +288,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
    * The full consequence of a paid move: the MOVE itself (performMove already
    * runs auto-return + reactions), then the charge-distance tick, then the
    * drag-away hero detach. Both the normal drop AND the over-budget confirm
-   * must run this — the confirm path used to call performMove alone, silently
+   * must run this - the confirm path used to call performMove alone, silently
    * skipping the charge tick and the detach (the intermittent "can't detach" /
    * "charge-over never offered" bugs).
    */
@@ -322,6 +322,24 @@ export function useMoveActions(deps: MoveActionsDeps) {
   }, [performMove, execute, finishHeroMove, pursuitsRef]);
 
   /**
+   * Price/affordability for climbing down a wall (shared by the context-menu
+   * action and the drag onto an adjacent lower hex). The per-step rate comes from
+   * the climbed edge (a ladder's own cost), not the hex default.
+   */
+  const climbDownInfo = useCallback((unit: Unit) => {
+    if (!isClimbingUnit(unit, structures, structureTemplates)) return null;
+    const quote = climbDownQuote(unit, structures, structureTemplates);
+    if (!quote) return null;
+    const freeClimb = freeMove || unitIgnoresClimb(unit, groundZones);
+    if (freeClimb || quote.perStep <= 0) return { ...quote, affordable: true };
+    const budgetUnit = moveBudgetUnit(unit, 'ground');
+    const maxMP = unitMaxMP(unit);
+    const capacity = unit.isHero ? computeHeroMoveBudget(budgetUnit, maxMP) : computeMoveBudget(budgetUnit, maxMP);
+    // Partial descents are legal: the item only needs one affordable 10-ft step.
+    return { ...quote, affordable: capacity >= quote.perStep };
+  }, [structures, structureTemplates, freeMove, groundZones, unitMaxMP]);
+
+  /**
    * Climb / hang movement. A climbing unit stays in its pre-climb hex; only its
    * elevation changes. Up = drop on the target hex (`climbTo`); down = drop on the
    * bottom of its own hex. Costs 4 MP per 10 ft; when the climb can't finish (out
@@ -334,9 +352,9 @@ export function useMoveActions(deps: MoveActionsDeps) {
     const climbTarget = parseClimbTo(unit.climbTo);
     const descend = !!climbTarget && targetHex.q === unit.hex.q && targetHex.r === unit.hex.r;
     const ascendTarget = climbTarget ?? targetHex;
-    // A mover's own `ignore_climb` effect (or free-move) waives the whole climb —
+    // A mover's own `ignore_climb` effect (or free-move) waives the whole climb -
     // the mover still climbs (elevation bookkeeping intact) but pays no MP.
-    // (`ignore_climb` is a UNIT/zone effect now — not a structure one; a structure's
+    // (`ignore_climb` is a UNIT/zone effect now - not a structure one; a structure's
     // free climb is a `mp_*` of 0, handled by `structureClimbCostBetween`.)
     const freeClimb = freeMove || unitIgnoresClimb(unit, groundZones);
     const budget = freeClimb ? Number.POSITIVE_INFINITY
@@ -345,7 +363,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
       freeClimb
         ? { movementPointsAvailable: unit.movementPointsAvailable, actionsAvailable: unit.actionsAvailable }
         : (unit.isHero ? applyHeroMoveCost(budgetUnit, cost, maxMP) : applyMoveCost(budgetUnit, cost, maxMP));
-    // Soft gate — the SAME as a normal move: a climb that needs more MP/actions
+    // Soft gate - the SAME as a normal move: a climb that needs more MP/actions
     // than the unit has asks first (the shared over-budget confirm) rather than
     // hard-blocking. Returns false when affordable (partial climbs just hang).
     const unaffordable = (cost: number): boolean =>
@@ -357,7 +375,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
         setPendingMove({ unit, targetHex, cost, climb: { originSurface } });
         return true;
       }
-      addError(`${unit.unitName} climbed over budget — MP/actions may go negative`);
+      addError(`${unit.unitName} climbed over budget - MP/actions may go negative`);
       return false;
     };
     const attachedHero = units.find(u => u.attachedToUnitId === unit.id && !u.isDeleted) ?? null;
@@ -379,19 +397,21 @@ export function useMoveActions(deps: MoveActionsDeps) {
       await execute('MOVE', subSteps, desc);
     };
 
-    // IN-PLACE: drop on the unit's own hex while climbing → return to the origin
-    // surface (cancel an ascent by climbing back down, or a descent by climbing
-    // back up). `perStep` = the structure's DB MP per 10 ft (default 4).
-    if (climbTarget && targetHex.q === unit.hex.q && targetHex.r === unit.hex.r) {
+    // IN-PLACE: drop / Climb down on the unit's own hex while hanging -> return
+    // to the origin surface. Also covers units elevated above the surface with no
+    // `climbTo` marker (Air placement, structure removed under them).
+    // `perStep` = the structure's DB MP per 10 ft (default 4).
+    if (targetHex.q === unit.hex.q && targetHex.r === unit.hex.r) {
       const delta = originSurface - curElev;
       const totalSteps = Math.max(0, Math.round(Math.abs(delta) / 10));
       if (totalSteps <= 0) { addMessage(`${unit.unitName} is already there`); return; }
       const ascending = delta > 0;
       const ownInst = structures?.[`${unit.hex.q},${unit.hex.r}`];
       const ownT = ownInst ? structureTemplates?.[ownInst.templateId] : undefined;
-      const perStep = structureClimbPerStep10(ownT, ownInst, { isMounted: !!(unit.mountId || unit.mountName) });
+      const perStep = climbDownQuote(unit, structures, structureTemplates, originSurface)?.perStep
+        ?? structureClimbPerStep10(ownT, ownInst, { isMounted: !!(unit.mountId || unit.mountName) });
       const afford = perStep <= 0 ? totalSteps : Math.min(totalSteps, Math.floor(budget / perStep));
-      // Over-budget gate (uniform with a move); can't afford even one step → still confirm.
+      // Over-budget gate (uniform with a move); can't afford even one step -> still confirm.
       if (afford > 0 ? gateClimb(afford * perStep) : gateClimb(perStep)) return;
       const steps = afford > 0 ? afford : (perStep > 0 ? 1 : 0);
       if (steps <= 0) { addMessage(`${unit.unitName} has no movement to ${ascending ? 'climb up' : 'climb down'}`); return; }
@@ -418,7 +438,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     // TARGET: climb toward `tHex` (the drop target, or the in-progress target).
     // `parseClimbTo` yields only {q,r}, so rebuild the full hex (with `s`) before
     // it is written to the units table (hex_s is NOT NULL). `diff` may be + (up
-    // onto a higher surface) or − (DOWN off a higher surface onto this one).
+    // onto a higher surface) or - (DOWN off a higher surface onto this one).
     const tHex: Hex = climbTarget
       ? { q: climbTarget.q, r: climbTarget.r, s: -climbTarget.q - climbTarget.r }
       : targetHex;
@@ -433,31 +453,25 @@ export function useMoveActions(deps: MoveActionsDeps) {
     const targetOccupied = units.some(u => u.id !== unit.id && !u.isDeleted && !u.attachedToUnitId && (u.elevation ?? 0) === endSurface && u.hex.q === tHex.q && u.hex.r === tHex.r);
     // The structure being climbed is the HIGHER one: the target hex when ascending,
     // the origin hex when descending. ASCENDING, a crossed EDGE structure OVERRIDES
-    // the destination hex structure (mirrors structureStepClimb) — so a ladder's
+    // the destination hex structure (mirrors structureStepClimb) - so a ladder's
     // per-10-ft cost (e.g. 0) applies to the climb, not the hex structure's.
     const isMountedNow = !!(unit.mountId || unit.mountName);
     let perStep: number;
     if (ascending) {
-      const eDir = directionBetween(unit.hex, tHex);
-      const eRef = eDir >= 0 ? edgeRef(unit.hex.q, unit.hex.r, eDir) : null;
-      const eInst = eRef ? structures?.[eRef.key] : undefined;
-      const eT = eInst ? structureTemplates?.[eInst.templateId] : undefined;
-      let edgePerStep: number | null = null;
-      if (eRef && eInst && eT && !structureDoorState(eInst, eT).openOrBroken) {
-        const outsideIsA = (eInst.outside ?? 'a') === 'a';
-        const fromIsOutside = outsideIsA ? (unit.hex.q === eRef.aq && unit.hex.r === eRef.ar) : (unit.hex.q === eRef.bq && unit.hex.r === eRef.br);
-        edgePerStep = structureClimbPerStep10(eT, eInst, { isMounted: isMountedNow, fromIsOutside });
-      }
       const destInst = structures?.[`${tHex.q},${tHex.r}`];
-      perStep = edgePerStep ?? structureClimbPerStep10(destInst ? structureTemplates?.[destInst.templateId] : undefined, destInst, { isMounted: isMountedNow });
+      perStep = crossedEdgeClimbPerStep10(unit.hex, tHex, structures, structureTemplates, { isMounted: isMountedNow })
+        ?? structureClimbPerStep10(destInst ? structureTemplates?.[destInst.templateId] : undefined, destInst, { isMounted: isMountedNow });
     } else {
       const oInst = structures?.[`${unit.hex.q},${unit.hex.r}`];
-      perStep = structureClimbPerStep10(oInst ? structureTemplates?.[oInst.templateId] : undefined, oInst, { isMounted: isMountedNow });
+      // A crossed edge structure overrides the origin hex's per-step in BOTH
+      // directions (a ladder's descent costs the ladder, not the rampart).
+      perStep = crossedEdgeClimbPerStep10(unit.hex, tHex, structures, structureTemplates, { isMounted: isMountedNow })
+        ?? structureClimbPerStep10(oInst ? structureTemplates?.[oInst.templateId] : undefined, oInst, { isMounted: isMountedNow });
     }
     const plan = climbPlan(Math.abs(diff), budget, doneSteps, targetOccupied, perStep);
     if (plan.atTop) { addMessage(`${unit.unitName} is already ${ascending ? 'at the top' : 'down'}`); return; }
     // Over-budget gate (uniform with a move): if the climb can't be paid it asks first
-    // (may go negative) — and a climb the unit can't even afford one step for still
+    // (may go negative) - and a climb the unit can't even afford one step for still
     // offers the confirm (one step) rather than hard-refusing.
     if (plan.steps > 0 ? gateClimb(plan.cost) : gateClimb(perStep)) return;
     const steps = plan.steps > 0 ? plan.steps : (perStep > 0 ? 1 : 0);
@@ -475,7 +489,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     ], complete
       ? (ascending ? `${unit.unitName} climbs over onto (${tHex.q}, ${tHex.r})` : `${unit.unitName} climbs down onto (${tHex.q}, ${tHex.r})`)
       : `${unit.unitName} climbs ${ascending ? 'to' : 'down to'} ${newElev} ft`);
-    // A COMPLETED DESCENT moves the unit off the structure onto the target hex —
+    // A COMPLETED DESCENT moves the unit off the structure onto the target hex -
     // provoke archer reactions (and the pursue gate, which skips a raised origin)
     // exactly like a move. Ascents keep their existing (reaction-free) behavior.
     if (complete && !ascending) {
@@ -485,14 +499,93 @@ export function useMoveActions(deps: MoveActionsDeps) {
     }
   }, [units, structures, structureTemplates, unitMaxMP, execute, addMessage, freeMove, groundZones, offerReactionsFor, pruneReactionOffers, pursuitsRef, setPendingMove]);
 
+  /**
+   * Climb down off the wall onto an adjacent lower, empty hex. Used when the
+   * unit's own base is blocked (a friendly standing under the climber) or the
+   * player deliberately steps off. Follows the climb rule: descend as many
+   * affordable 10-ft steps as the budget allows; a partial descent hangs in the
+   * own hex and retargets `climbTo` so the next action continues.
+   */
+  const handleClimbDownTo = useCallback(async (unit: Unit, targetHex: Hex) => {
+    const destSurface = structureSurfaceAt(targetHex, structures, structureTemplates);
+    const quote = climbDownQuote(unit, structures, structureTemplates, destSurface);
+    if (!quote) { addMessage(`${unit.unitName} is already down`); return; }
+    const occupied = units.some(u =>
+      u.id !== unit.id && !u.isDeleted && !u.attachedToUnitId &&
+      (u.elevation ?? 0) === destSurface && u.hex.q === targetHex.q && u.hex.r === targetHex.r,
+    );
+    if (occupied) { addMessage(`${unit.unitName} cannot climb down there - the hex is occupied`); return; }
+
+    const freeClimb = freeMove || unitIgnoresClimb(unit, groundZones);
+    const maxMP = unitMaxMP(unit);
+    const budgetUnit = moveBudgetUnit(unit, 'ground');
+    const perStep = freeClimb ? 0 : quote.perStep;
+    const capacity = freeClimb ? Number.POSITIVE_INFINITY
+      : (unit.isHero ? computeHeroMoveBudget(budgetUnit, maxMP) : computeMoveBudget(budgetUnit, maxMP));
+    const steps = perStep <= 0 ? quote.steps : Math.min(quote.steps, Math.floor(capacity / perStep));
+    if (steps <= 0) {
+      addError(`${unit.unitName} cannot climb down - needs ${quote.perStep} MP for one 10-ft step but only ${capacity} MP/action capacity remains`);
+      return;
+    }
+    const cost = steps * perStep;
+    const complete = steps >= quote.steps;
+    const spend = cost <= 0
+      ? { movementPointsAvailable: unit.movementPointsAvailable, actionsAvailable: unit.actionsAvailable }
+      : (unit.isHero ? applyHeroMoveCost(budgetUnit, cost, maxMP) : applyMoveCost(budgetUnit, cost, maxMP));
+    const curElev = unit.elevation ?? 0;
+    const newElev = complete ? destSurface : curElev - steps * 10;
+
+    const scatter = climbScatterStep(unit);
+    const attachedHero = units.find(u => u.attachedToUnitId === unit.id && !u.isDeleted) ?? null;
+    const desc = complete
+      ? `${unit.unitName} climbs down onto (${targetHex.q}, ${targetHex.r})`
+      : `${unit.unitName} climbs down to ${newElev} ft`;
+    const subSteps: SubStep[] = [
+      ...(scatter ? [scatter] : []),
+      {
+        type: 'MOVE',
+        description: desc,
+        unitId: unit.id,
+        changes: [
+          ...(complete ? [{ field: 'hex' as const, from: { ...unit.hex }, to: { ...targetHex } }] : []),
+          { field: 'elevation', from: curElev, to: newElev },
+          { field: 'climbTo', from: unit.climbTo ?? null, to: complete ? null : `${targetHex.q},${targetHex.r}` },
+          { field: 'movementPointsAvailable', from: unit.movementPointsAvailable, to: spend.movementPointsAvailable },
+          ...(spend.actionsAvailable !== unit.actionsAvailable
+            ? [{ field: 'actionsAvailable' as const, from: unit.actionsAvailable, to: spend.actionsAvailable }]
+            : []),
+        ],
+      },
+    ];
+    if (attachedHero) {
+      subSteps.push({
+        type: 'MOVE',
+        description: `${attachedHero.unitName} climbs down with ${unit.unitName}`,
+        unitId: attachedHero.id,
+        changes: [
+          ...(complete ? [{ field: 'hex' as const, from: { ...attachedHero.hex }, to: { ...targetHex } }] : []),
+          { field: 'elevation', from: attachedHero.elevation ?? 0, to: newElev },
+        ],
+      });
+    }
+    await execute('MOVE', subSteps, desc);
+    if (complete) {
+      // A completed descent is a move: archer reactions fire; the pursue gate
+      // skips a raised origin.
+      offerReactionsFor({ ...unit, hex: { ...targetHex } });
+      pruneReactionOffers();
+      await pursuitsRef.current?.(unit, unit.hex, targetHex);
+    }
+  }, [units, structures, structureTemplates, freeMove, groundZones, unitMaxMP, execute, addMessage, addError, offerReactionsFor, pruneReactionOffers, pursuitsRef]);
+
   const handleUnitMove = useCallback(async (unitId: string, targetHex: Hex, entry: 'ground' | 'climb' = 'ground', skipPrompt = false) => {
     const unit = units.find(u => u.id === unitId);
     if (!unit) return;
 
     // A non-flying hero detaching from an AIRBORNE host cannot glide: it simply
-    // falls. It drops on its own (host's) hex — if a ground unit already occupies
+    // falls. It drops on its own (host's) hex - if a ground unit already occupies
     // that hex it cannot land. A flying hero is exempt (normal elevation modal).
-    // Under FREE MOVE the DM detaches freely (no fall prompt / occupancy refusal) —
+    // Under FREE MOVE the DM detaches freely (no fall prompt / occupancy refusal) -
     // the free-move path below handles the drop (attach to a friendly, else float).
     if (!freeMove && unit.attachedToUnitId && (unit.elevation ?? 0) > 0 && !canFly(unit)) {
       const below = units.find(u =>
@@ -500,7 +593,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
         (u.elevation ?? 0) <= 0 && u.hex.q === unit.hex.q && u.hex.r === unit.hex.r && u.hex.s === unit.hex.s,
       );
       if (below) {
-        addError(`${unit.unitName} cannot dismount — ${below.unitName} occupies the hex below`);
+        addError(`${unit.unitName} cannot dismount - ${below.unitName} occupies the hex below`);
         return;
       }
       setPendingHeroFall({ hero: unit, elevation: unit.elevation ?? 0 });
@@ -533,7 +626,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     // (`unitStandingSurface`): 0 at ground level, else the hex's structure surface.
     const originSurface = unitStandingSurface(unit, structures, structureTemplates);
     // A GROUND entry lands on the destination's GROUND floor (0 for a doorway of an
-    // open/broken-door structure, else the hex's structure top — which the
+    // open/broken-door structure, else the hex's structure top - which the
     // different-surface guard below rejects, so you must Climb instead).
     const endSurface = entry === 'climb'
       ? structureSurfaceAt(targetHex, structures, structureTemplates)
@@ -553,7 +646,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
       if (inst && t && t.anchor === 'hex') {
         const top = structureElevation(t, inst);
         const canClimb = !unit.mountId && !unit.mountName && top > originSurface;
-        // A "pass through the door" option needs a REAL door (open/broken) — an empty
+        // A "pass through the door" option needs a REAL door (open/broken) - an empty
         // door pool (door_hp = 0) is not a door.
         const canPass = structureHasDoor(t) && structureDoorState(inst, t).openOrBroken;
         if (canClimb && canPass) {
@@ -593,23 +686,39 @@ export function useMoveActions(deps: MoveActionsDeps) {
     const flyOccupied = withShipObstacles(computeOccupiedHexes(units, unitId, 1), true);
     for (const k of Array.from(flightBlockedHexes(structures, structureTemplates, unit.elevation ?? 0, `${targetHex.q},${targetHex.r}`))) flyOccupied.add(k);
     // Friendly pass-through: a pass-eligible mover may TRAVERSE pass-eligible
-    // friendly hexes (Open Order/Scattered/Routed, or a hero <= Large) — never
-    // stop on them (the search excludes pass hexes from its results → no stacking).
+    // friendly hexes (Open Order/Scattered/Routed, or a hero <= Large) - never
+    // stop on them (the search excludes pass hexes from its results -> no stacking).
     const loosePass = loosePassThroughHexes(units, unit, formationsMap, alliances, flying ? 'fly' : 'ground', originSurface);
     // Airborne friendly units may always be crossed (never landed on), regardless
     // of their formation: the air slot only blocks a STOP.
     if (flying) for (const k of Array.from(friendlyAirPassThroughHexes(units, unit, alliances))) loosePass.add(k);
 
     // Climb / hang movement (mounted units cannot climb). A climbing unit moves
-    // linearly: up toward `climbTo`, or down (its own hex). A grounded non-mounted
-    // unit dropped on an adjacent HIGHER-surface hex climbs instead of moving.
+    // linearly: up toward `climbTo`, down on its own hex, or - when its own base
+    // is blocked - climbing down onto an adjacent EMPTY lower hex. A grounded
+    // non-mounted unit dropped on an adjacent HIGHER-surface hex climbs instead.
     if (isClimbingUnit(unit, structures, structureTemplates)) {
       if (unit.mountId || unit.mountName) { addMessage(`${unit.unitName} (mounted) cannot climb`); return; }
       const t = parseClimbTo(unit.climbTo);
-      const up = !!t && targetHex.q === t.q && targetHex.r === t.r;
       const down = targetHex.q === unit.hex.q && targetHex.r === unit.hex.r;
-      if (up || down) { await handleClimbMove(unit, targetHex, originSurface); return; }
-      addError(`${unit.unitName} cannot climb horizontally along the wall — climb up or down first.`);
+      if (t && targetHex.q === t.q && targetHex.r === t.r) {
+        // The recorded target: continue UP when it is higher, otherwise it is a
+        // retargeted descent (a partial climb-down) - finish onto that hex.
+        if (structureSurfaceAt(t, structures, structureTemplates) > originSurface) {
+          await handleClimbMove(unit, targetHex, originSurface);
+        } else {
+          await handleClimbDownTo(unit, targetHex);
+        }
+        return;
+      }
+      if (down) { await handleClimbMove(unit, targetHex, originSurface); return; }
+      // Adjacent lower empty hex = climb down onto it (hard affordability gate
+      // inside). Anything else is still an illegal horizontal wall move.
+      if (areHexesAdjacent(unit.hex, targetHex)) {
+        const targetSurface = structureSurfaceAt(targetHex, structures, structureTemplates);
+        if (targetSurface < (unit.elevation ?? 0)) { await handleClimbDownTo(unit, targetHex); return; }
+      }
+      addError(`${unit.unitName} cannot climb horizontally along the wall - climb up or down first.`);
       return;
     }
     if (!freeMove && !flying && !unit.isCharging && !unit.mountId && !unit.mountName && !unit.attachedToUnitId && endSurface > originSurface && areHexesAdjacent(unit.hex, targetHex)) {
@@ -626,32 +735,23 @@ export function useMoveActions(deps: MoveActionsDeps) {
       const ownInst = structures?.[`${unit.hex.q},${unit.hex.r}`];
       const ownT = ownInst ? structureTemplates?.[ownInst.templateId] : undefined;
       // A crossed edge structure overrides the hex structure's per-step (mirrors
-      // structureStepClimb / the ascent path).
+      // structureStepClimb / the ascent path), in both directions.
       const isMountedNow = !!(unit.mountId || unit.mountName);
-      const eDir = directionBetween(unit.hex, targetHex);
-      const eRef = eDir >= 0 ? edgeRef(unit.hex.q, unit.hex.r, eDir) : null;
-      const eInst = eRef ? structures?.[eRef.key] : undefined;
-      const eT = eInst ? structureTemplates?.[eInst.templateId] : undefined;
-      let perStep: number | null = null;
-      if (eRef && eInst && eT && !structureDoorState(eInst, eT).openOrBroken) {
-        const outsideIsA = (eInst.outside ?? 'a') === 'a';
-        const fromIsOutside = outsideIsA ? (unit.hex.q === eRef.aq && unit.hex.r === eRef.ar) : (unit.hex.q === eRef.bq && unit.hex.r === eRef.br);
-        perStep = structureClimbPerStep10(eT, eInst, { isMounted: isMountedNow, fromIsOutside });
-      }
       setPendingDescent({
         unit, targetHex,
         originHex: { ...unit.hex },
         feet: originSurface - endSurface,
         canClimb: !unit.mountId && !unit.mountName,
         noDrop: freeMove,
-        perStep: perStep ?? structureClimbPerStep10(ownT, ownInst, { isMounted: isMountedNow }),
+        perStep: crossedEdgeClimbPerStep10(unit.hex, targetHex, structures, structureTemplates, { isMounted: isMountedNow })
+          ?? structureClimbPerStep10(ownT, ownInst, { isMounted: isMountedNow }),
       });
       return;
     }
     // A move may not end on a different surface without the adjacent edge
-    // transition — you must move on/off the edge first, then continue.
+    // transition - you must move on/off the edge first, then continue.
     if (!flying && !freeMove && !unit.climbTo && !canFly(unit) && !unit.attachedToUnitId && endSurface !== originSurface) {
-      addMessage(`${unit.unitName} must move onto/off the structure edge first — (${targetHex.q}, ${targetHex.r}) is at a different height`);
+      addMessage(`${unit.unitName} must move onto/off the structure edge first - (${targetHex.q}, ${targetHex.r}) is at a different height`);
       return;
     }
 
@@ -666,20 +766,20 @@ export function useMoveActions(deps: MoveActionsDeps) {
       const threatHexes = computeThreatHexes(units, unitId, alliances, formationsMap, structures, structureTemplates, threatShips);
       const maxMP = originMax;
       const mounted = !!unit.mountId || !!unit.mountName;
-      // A loose (facing-less) unit — e.g. a hero — has no front of its own, so its
+      // A loose (facing-less) unit - e.g. a hero - has no front of its own, so its
       // wedge is aimed at the target hex; a formed unit keeps its own facing.
       const loose = isLooseUnit(unit, formationsMap[unit.currentFormation]);
       const facing = loose ? facingToward(unit.hex, targetHex) : unit.facing;
       const chargeReach = computeChargeReachable(
         { hex: unit.hex, facing }, occupied, maxMP,
         flying ? undefined : makeCostOfHex(terrainCosts, walls, { structures, templates: structureTemplates, isMounted: mounted, waiveClimb }),
-        flying ? undefined : makeChargeBlockedEdge(walls, { structures, templates: structureTemplates, zones: groundZones, orgLevel: getOrganizationLevel(unit.currentFormation), isMounted: mounted }),
+        flying ? undefined : makeChargeBlockedEdge(walls, { structures, templates: structureTemplates, zones: groundZones, orgLevel: getOrganizationLevel(unit.currentFormation), isMounted: mounted, surface: originSurface }),
         threatHexes,
         archerReactionEnabled,
       );
       const cost = chargeReach.get(`${targetHex.q},${targetHex.r}`);
       if (!cost) {
-        addMessage(`${unit.unitName} cannot move there — outside the charge route`);
+        addMessage(`${unit.unitName} cannot move there - outside the charge route`);
         return;
       }
       const overBudget = !isMoveAffordable(unitBudget, cost, maxMP) || (attachedHero && heroMax && !isRider ? (attachedHero.isHero ? !isHeroMoveAffordable(attachedHero, cost, heroMax) : !isMoveAffordable(attachedHero, cost, heroMax)) : false);
@@ -711,7 +811,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
             return;
           }
           await finishHeroMove(unit);     // hostile: detach, stay floating for the DM
-          addMessage(`${unit.unitName} detached — cannot land on ${occupant.unitName}; resolve it (Drop to ground)`);
+          addMessage(`${unit.unitName} detached - cannot land on ${occupant.unitName}; resolve it (Drop to ground)`);
           return;
         }
       }
@@ -791,7 +891,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
       if (targetIsShip) {
         if (await onBoardShip?.(unit, targetHex, 0, unitMaxMP(unit), true)) return;
         if (await onAttackShip?.(unit, targetHex, 0, unitMaxMP(unit), true)) return;
-        addMessage(`${unit.unitName} cannot enter ${targetHex.q}, ${targetHex.r} — ship occupied`);
+        addMessage(`${unit.unitName} cannot enter ${targetHex.q}, ${targetHex.r} - ship occupied`);
         return;
       }
 
@@ -801,7 +901,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
         ? flyOccupied
         : withShipObstacles(computeOccupiedHexes(units, unitId, raisedTarget ? 1 : 0), raisedTarget);
       if (occupied.has(`${targetHex.q},${targetHex.r}`)) {
-        addMessage(`${unit.unitName} cannot move to (${targetHex.q}, ${targetHex.r}) — hex occupied`);
+        addMessage(`${unit.unitName} cannot move to (${targetHex.q}, ${targetHex.r}) - hex occupied`);
         return;
       }
       if (canFly(unit)) {
@@ -839,7 +939,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     if (targetIsShip) {
       if (await onBoardShip?.(unit, targetHex, 0, unitMaxMP(unit), false)) return;
       if (await onAttackShip?.(unit, targetHex, 0, unitMaxMP(unit), false)) return;
-      addMessage(`${unit.unitName} cannot enter ${targetHex.q}, ${targetHex.r} — ship occupied`);
+      addMessage(`${unit.unitName} cannot enter ${targetHex.q}, ${targetHex.r} - ship occupied`);
       return;
     }
     const occupied = flying ? flyOccupied : withShipObstacles(computeOccupiedHexes(units, unitId, originSurface), false);
@@ -853,6 +953,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
       isMounted: mounted,
       waiveClimb,
       ignoreBlocks: freeMove,
+      surface: originSurface,
     });
     // The drop search is bounded by the PHYSICAL hex-hop limit (a unit can't walk
     // more hexes than its move), but NOT by MP: painted hexes are found at their
@@ -860,7 +961,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     // the soft over-budget confirm) use the real number instead of a hard block.
     // The preview mode sets the reach: 'one' = a single action (units: one pool;
     // heroes: the convertible one-action pool), 'all' = every remaining action;
-    // `budget = hopCap` keeps distance ↔ MP consistent.
+    // `budget = hopCap` keeps distance <-> MP consistent.
     const modePool = (bu: { movementPointsAvailable: number; actionsAvailable: number }, effMax: number, isHero: boolean): number =>
       movePreviewMode === 'all'
         ? (isHero ? computeHeroMoveBudget(bu, effMax) : computeMoveBudget(bu, effMax))
@@ -872,7 +973,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
       hopCap = Math.min(hopCap, Math.max(0, heroPool));
     }
     // Occupied hex structures whose door is open/broken may be TRAVERSED (not
-    // stopped on) — pass them to the reachability search.
+    // stopped on) - pass them to the reachability search.
     const passThrough = new Set<string>(Array.from(loosePass));
     if (!flying) for (const k of Array.from(doorPassThroughHexes(structures, structureTemplates, occupied))) passThrough.add(k);
     // Org-gate context: a `max_org_level_allowed` gate breaks the formation at the
@@ -883,21 +984,21 @@ export function useMoveActions(deps: MoveActionsDeps) {
       ? () => null
       : (fq: number, fr: number, tq: number, tr: number, formation: string) =>
           entryBreakFormation({ q: fq, r: fr }, { q: tq, r: tr }, formation, structures, structureTemplates, groundZones);
-    const reachableMap = computeReachableMap(unit, hopCap, occupied, threatHexes, costOfHex, true, blockedEdge, hopCap, passThrough, { movementMultipliers, breakOnEntry, orgLevels: formationOrgLevels(formationsMap) }, archerReactionEnabled);
+    const reachableMap = computeReachableMap(unit, hopCap, occupied, threatHexes, costOfHex, true, blockedEdge, hopCap, passThrough, { movementMultipliers, breakOnEntry, orgLevels: formationOrgLevels(formationsMap) }, true);
     const reachEntry = reachableMap.get(`${targetHex.q},${targetHex.r}`);
     if (!reachEntry) {
       // A threat/ZoC hex is only enterable as the move's first step (Reactive
-      // archery) — otherwise the move must stop on the last non-threat hex.
-      if (archerReactionEnabled && threatHexes.has(`${targetHex.q},${targetHex.r}`)) {
+      // archery) - otherwise the move must stop on the last non-threat hex.
+      if (threatHexes.has(`${targetHex.q},${targetHex.r}`)) {
         addMessage(`${unit.unitName} must move adjacent to the kill zone first, then enter it on a later move`);
         return;
       }
-      // Beyond the physical hop limit — genuinely can't walk that far.
-      addMessage(`${unit.unitName} cannot make that move — (${targetHex.q}, ${targetHex.r}) is out of reach`);
+      // Beyond the physical hop limit - genuinely can't walk that far.
+      addMessage(`${unit.unitName} cannot make that move - (${targetHex.q}, ${targetHex.r}) is out of reach`);
       return;
     }
     // Movement only pays distance; turning is a separate paid ROTATE. A grey
-    // (turn-required) hex is not droppable — the unit must turn first.
+    // (turn-required) hex is not droppable - the unit must turn first.
     if (reachEntry.needsTurn) {
       addMessage(`${unit.unitName} must turn first (1 MP) to move to (${targetHex.q}, ${targetHex.r})`);
       return;
@@ -928,13 +1029,13 @@ export function useMoveActions(deps: MoveActionsDeps) {
     if (await onBoardShip?.(unit, targetHex, reachEntry.cost, finalMax, false)) return;
     if (await onAttackShip?.(unit, targetHex, reachEntry.cost, finalMax, false)) return;
     await completeMove(unit, targetHex, reachEntry.cost, false, finalMax, attachedHero, heroMax, breakToFormation, descendElev, originSurface);
-  }, [units, formationsMap, alliances, completeMove, addMessage, freeMove, moveUnitFree, isMoveAffordable, isHeroMoveAffordable, unitMaxMP, terrainCosts, walls, structures, structureTemplates, handleClimbMove, maybeAutoReturnToRanged, offerReactionsFor, pruneReactionOffers, finishHeroMove, attachHero, onBoardShip, onAttackShip, onBoardShipFree, buildFreePlacementOptions, requestFreePlacement]);
+  }, [units, formationsMap, alliances, completeMove, addMessage, freeMove, moveUnitFree, isMoveAffordable, isHeroMoveAffordable, unitMaxMP, terrainCosts, walls, structures, structureTemplates, handleClimbMove, handleClimbDownTo, maybeAutoReturnToRanged, offerReactionsFor, pruneReactionOffers, finishHeroMove, attachHero, onBoardShip, onAttackShip, onBoardShipFree, buildFreePlacementOptions, requestFreePlacement]);
 
   /**
    * Atomic climb OVER a freestanding edge wall: climb up to the top (near side),
    * cross at the top to the far hex, then descend the far side by climbing down
-   * (`steps × 4` MP, no damage) or dropping (`rollFallDamage`, `feather_fall`
-   * waives). One undoable command. Too little MP to reach the top → partial climb
+   * (`steps x 4` MP, no damage) or dropping (`rollFallDamage`, `feather_fall`
+   * waives). One undoable command. Too little MP to reach the top -> partial climb
    * (hang on the near side, `climbTo` = far hex).
    */
   const performClimbOver = useCallback(async (unitId: string, farHex: Hex, descent: 'climb' | 'drop') => {
@@ -945,7 +1046,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     const from = { ...unit.hex };
     const originSurface = structureSurfaceAt(from, structures, structureTemplates);
     const H = edgeStructureHeightBetween(from, farHex, structures, structureTemplates);
-    if (H <= originSurface) { addMessage(`${unit.unitName} — no wall to climb there`); return; }
+    if (H <= originSurface) { addMessage(`${unit.unitName} - no wall to climb there`); return; }
     const steps = Math.max(1, Math.round(H / 10));
     const upTotal = structureClimbCostBetween(from, farHex, structures, structureTemplates, false, false);
     const perStep = steps > 0 ? upTotal / steps : CLIMB_MP_PER_STEP;
@@ -965,7 +1066,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     const upCost = climbSteps * perStep;
     const upSpend = spendOf(upCost);
     const newElev = Math.min(H, curElev + climbSteps * 10);
-    // Partial: not enough to reach the top → hang on the near side.
+    // Partial: not enough to reach the top -> hang on the near side.
     if (newElev < H) {
       const scatter = climbScatterStep(unit);
       await execute('MOVE', [
@@ -981,10 +1082,13 @@ export function useMoveActions(deps: MoveActionsDeps) {
     }
     // The far-side descent: climb down (pay per-step) or drop (fall damage). When a
     // chosen climb-down is unaffordable, HANG at the top on the far hex (`climbTo`
-    // set) and resolve next action — never coerce to a drop.
+    // set) and resolve next action - never coerce to a drop.
     const endSurface = structureSurfaceAt(farHex, structures, structureTemplates);
     const downSteps = Math.max(0, Math.round((newElev - endSurface) / 10));
-    const downCost = downSteps * perStep;
+    // Descending the same wall is costed from the edge crossed in the opposite
+    // direction (direction-relative `_in`/`_out`), mirroring a ladder descent.
+    const downPerStep = crossedEdgeClimbPerStep10(farHex, from, structures, structureTemplates, { isMounted: false }) ?? perStep;
+    const downCost = downSteps * downPerStep;
     const canAffordDown = descent === 'drop' || freeMove || (unit.isHero
       ? isHeroMoveAffordable({ movementPointsAvailable: upSpend.movementPointsAvailable, actionsAvailable: upSpend.actionsAvailable }, downCost, maxMP)
       : isMoveAffordable({ movementPointsAvailable: upSpend.movementPointsAvailable, actionsAvailable: upSpend.actionsAvailable }, downCost, maxMP));
@@ -998,7 +1102,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     const newHp = Math.max(0, (unit.currentUnitHp ?? 0) - dmg);
     const newTroops = dmg > 0 ? Math.max(0, Math.ceil(newHp / Math.max(1, unit.troopHp))) : unit.currentTroopCount;
     const troopsLost = Math.max(0, unit.currentTroopCount - newTroops);
-    const fallBreakdown = `${unit.unitName} fell ${H} ft — ${fallDice} per troop × ${unit.currentTroopCount} = ${dmg} HP (${troopsLost} troop${troopsLost === 1 ? '' : 's'} lost)`;
+    const fallBreakdown = `${unit.unitName} fell ${H} ft - ${fallDice} per troop x ${unit.currentTroopCount} = ${dmg} HP (${troopsLost} troop${troopsLost === 1 ? '' : 's'} lost)`;
     const scatter = climbScatterStep(unit);
     const subSteps: SubStep[] = [
       ...(scatter ? [scatter] : []),
@@ -1029,7 +1133,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     }
     await execute('MOVE', subSteps, hangAtTop
       ? `${unit.unitName} climbs to the wall top and holds (no MP to climb down)`
-      : `${unit.unitName} climbs over the wall${dmg > 0 ? ` — ${fallBreakdown}` : ''}`);
+      : `${unit.unitName} climbs over the wall${dmg > 0 ? ` - ${fallBreakdown}` : ''}`);
     if (!hangAtTop) {
       offerReactionsFor({ ...unit, hex: { ...farHex } });
       pruneReactionOffers();
@@ -1061,7 +1165,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     // formation while the unit stands on it.
     const cap = standingMaxOrg(unit.hex, structures, structureTemplates, groundZones);
     if (getOrganizationLevel(formation) > cap) {
-      addMessage(`${unit.unitName} cannot form ${formation} — the hex caps organization at level ${cap}`);
+      addMessage(`${unit.unitName} cannot form ${formation} - the hex caps organization at level ${cap}`);
       return;
     }
     if (unit.isHero || freeMove) {
@@ -1070,7 +1174,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     }
     const surface = structureSurfaceAt(unit.hex, structures, structureTemplates);
     // Airborne FLYERS pay the formation change from the fly pool (raw flySpeed);
-    // grounded units — and elevated non-flyers (a climber) — from ground MP.
+    // grounded units - and elevated non-flyers (a climber) - from ground MP.
     // Mirrors useGameEngine.changeFormation.
     const fly = usesFlyPool(unit, surface);
     const oldForm = formationsMap[unit.currentFormation];
@@ -1092,7 +1196,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
       description: `Changed ${team} team to ${targetGroup}`,
       unitId: team,
       changes: [{ field: 'alliance_group', from: currentGroup, to: targetGroup }],
-    }], `${team} → ${targetGroup}`);
+    }], `${team} -> ${targetGroup}`);
   }, [alliances, execute]);
 
   const handleAttachHero = useCallback(async (heroId: string, targetUnitId: string, position: 'front' | 'back' | 'rider') => {
@@ -1100,7 +1204,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     const target = units.find(u => u.id === targetUnitId);
     if (!hero || !target) return;
     if (target.hidden) {
-      addMessage(`${target.unitName} is hidden — cannot attach`);
+      addMessage(`${target.unitName} is hidden - cannot attach`);
       return;
     }
     if (hero.team !== target.team) {
@@ -1122,7 +1226,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     // Rider (hero-on-hero mount): neither the mount nor the rider may already be
     // mounted. Front/back attach (hero on a unit) has no mount requirement.
     if (position === 'rider' && (hero.mountId || hero.mountName || target.mountId || target.mountName || target.attachedToUnitId)) {
-      addMessage(`${hero.unitName} cannot ride ${target.unitName} — neither the mount nor the rider may already be mounted`);
+      addMessage(`${hero.unitName} cannot ride ${target.unitName} - neither the mount nor the rider may already be mounted`);
       return;
     }
     if (target.attachedToUnitId) {
@@ -1130,7 +1234,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
       return;
     }
     // Attaching moves the hero into the host's hex, so it pays that hex's ENTRY
-    // cost (terrain/structure — same `makeCostOfHex` as a move), always from the
+    // cost (terrain/structure - same `makeCostOfHex` as a move), always from the
     // hero's GROUND pool (attach is a same-level step, not flight). When the MP
     // is short, ask to convert actions at the prorated rate; only if even that
     // can't cover it, fall back to the over-budget confirm.
@@ -1154,7 +1258,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
   }, [units, attachHero, addMessage, unitMaxMP, freeMove, terrainCosts, walls, structures, structureTemplates]);
 
   const handleSwapHeroPosition = useCallback(async (hero: Unit) => {
-    // Swapping front/back is a reposition WITHIN the same hex — free (ground or
+    // Swapping front/back is a reposition WITHIN the same hex - free (ground or
     // air), no MP/action cost.
     await swapHeroPosition(hero);
   }, [swapHeroPosition]);
@@ -1174,7 +1278,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
       u.id !== unit.id && !u.isDeleted && !u.attachedToUnitId &&
       (u.elevation ?? 0) === endSurface && u.hex.q === targetHex.q && u.hex.r === targetHex.r,
     );
-    if (occupied) { addMessage(`${unit.unitName} cannot drop there — the hex is occupied`); return; }
+    if (occupied) { addMessage(`${unit.unitName} cannot drop there - the hex is occupied`); return; }
     const feather = unitHasFeatherFall(unit);
     const { total, faces } = feather ? { total: 0, faces: [] as number[] } : rollFallDamage(feet);
     const newHp = Math.max(0, (unit.currentUnitHp ?? 0) - total);
@@ -1187,6 +1291,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
         changes: [
           { field: 'hex', from: { ...unit.hex }, to: { ...targetHex } },
           { field: 'elevation', from: unit.elevation ?? 0, to: endSurface },
+          { field: 'climbTo', from: unit.climbTo ?? null, to: null },
         ],
       },
     ];
@@ -1202,7 +1307,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
       });
     }
     const roll = faces.length ? ` (${faces.length}d6: ${faces.join(',')})` : (feather ? ' (feather fall)' : '');
-    await execute('MOVE', subSteps, `${unit.unitName} dropped ${feet} ft${total > 0 ? ` — ${total} damage` : ''}${roll}`);
+    await execute('MOVE', subSteps, `${unit.unitName} dropped ${feet} ft${total > 0 ? ` - ${total} damage` : ''}${roll}`);
     // A fall is still a move: archer reactions fire; the pursue gate skips it (a
     // descent always starts on a raised surface).
     offerReactionsFor({ ...unit, hex: { ...targetHex } });
@@ -1260,7 +1365,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     const threatHexes = computeThreatHexes(units, unit.id, alliances, formationsMap, structures, structureTemplates, threatShips);
     const hopCap = unit.isHero ? computeHeroMovePool(budgetUnit, maxMP) : computeMovePool(budgetUnit, maxMP);
     const budget = unit.isHero ? computeHeroMoveBudget(budgetUnit, maxMP) : computeMoveBudget(budgetUnit, maxMP);
-    const reachable = computeReachableMap(unit, budget, occupied, threatHexes, undefined, false, undefined, hopCap, undefined, undefined);
+    const reachable = computeReachableMap(unit, budget, occupied, threatHexes, undefined, false, undefined, hopCap, undefined, undefined, true);
     const entry = reachable.get(`${targetHex.q},${targetHex.r}`);
     if (!entry) return { kind: 'blocked' };
     if (entry.needsTurn) return { kind: 'needsTurn' };
@@ -1405,7 +1510,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
       });
     }
     const roll = n > 0 ? ` (${n}d6: ${[...faces].sort((a, b) => a - b).join(',')})` : '';
-    await execute('DETACH_HERO', subSteps, `${hero.unitName} fell ${p.elevation} ft${total > 0 ? ` — ${total} damage${lossText}` : ''}${roll}`);
+    await execute('DETACH_HERO', subSteps, `${hero.unitName} fell ${p.elevation} ft${total > 0 ? ` - ${total} damage${lossText}` : ''}${roll}`);
     if (newHp <= 0) await routeUnit(execute, { ...hero, currentUnitHp: newHp }, 'fell', true, null, 0, units);
     setActiveHeroId(null);
   }, [pendingHeroFall, execute, setActiveHeroId]);
@@ -1447,6 +1552,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     performMove,
     completeMove,
     handleClimbMove,
+    climbDownInfo,
     handleUnitMove,
     handleChangeFormation,
     handleMoveTeam,

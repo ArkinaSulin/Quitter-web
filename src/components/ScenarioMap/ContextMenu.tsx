@@ -22,7 +22,7 @@ interface ContextMenuProps {
   freeMove?: boolean;
   onClose: () => void;
   onRotate: (direction: 'left' | 'right') => void;
-  /** 180° about-face: 1 MP + one organization level (free for Scattered/free-move). */
+  /** 180deg about-face: 1 MP + one organization level (free for Scattered/free-move). */
   onRotate180?: () => void;
   onChangeFormation: (formation: string) => void;
   onSelectWeapon: (weaponIndex: number) => void;
@@ -39,11 +39,11 @@ interface ContextMenuProps {
   /** True when the unit hovers above its hex surface (elevation > surface). */
   isAirborne?: boolean;
   onAttachHero?: (heroId: string, targetUnitId: string) => void;
-  /** Swap an attached hero between front/back position (free — same-hex reposition). */
+  /** Swap an attached hero between front/back position (free - same-hex reposition). */
   onSwapHeroPosition?: (hero: Unit) => void;
-  /** Hero attached to `unit` (when the menu is showing the host) → "Switch to Hero". */
+  /** Hero attached to `unit` (when the menu is showing the host) -> "Switch to Hero". */
   attachedHero?: Unit;
-  /** Host `unit` is attached to (when the menu is showing the hero) → "Switch to Unit". */
+  /** Host `unit` is attached to (when the menu is showing the hero) -> "Switch to Unit". */
   hostUnit?: Unit;
   onSwitchToHero?: (hero: Unit) => void;
   onSwitchToUnit?: (host: Unit) => void;
@@ -57,6 +57,9 @@ interface ContextMenuProps {
   /** GM-only: lower to the ground with no fall damage. */
   canLowerToGround?: boolean;
   onLowerToGround?: () => void;
+  /** Climbing unit: climb down the wall. `affordable=false` disables the item. */
+  climbDown?: { cost: number; affordable: boolean } | null;
+  onClimbDown?: () => void;
   /** Crew-served warmachine: deploy costs 2 actions; hidden/disabled once deployed. */
   onDeployWarMachine?: () => void;
   /** Rally (routed, non-fearless units/heroes): leave Routed for Scattered/Hero. */
@@ -99,6 +102,8 @@ export function ContextMenu({
   onDropToGround,
   canLowerToGround,
   onLowerToGround,
+  climbDown,
+  onClimbDown,
   onDeployWarMachine,
   canRally,
   rallyReason,
@@ -155,12 +160,12 @@ export function ContextMenu({
   // Cost labels: a unit turns on MP (fly pool while airborne). A unit without
   // fly points (e.g. a non-flyer climbing a wall) is elevated but still spends
   // ground MP, so it shows MP. Free for heroes, Scattered, Routed and free-move.
-  // Formation changes are a fraction (50%) of the pool that action converts to —
+  // Formation changes are a fraction (50%) of the pool that action converts to -
   // shown as a share of the max.
   const poolLabel = isAirborne && canFly(unit) ? 'FP' : 'MP';
   const rotateFree = freeMove || unit.currentFormation === 'Scattered' || isUnitRouted(unit);
   const isWarMachine = isWarMachineUnit(unit);
-  // A war machine in Open Order turns the machine itself: 2 actions per 60° step.
+  // A war machine in Open Order turns the machine itself: 2 actions per 60deg step.
   const warMachineRotateCost = warMachineTurnActionCost(unit, 1);
   const rotateCostLabel = warMachineRotateCost != null
     ? `${warMachineRotateCost} actions`
@@ -201,7 +206,20 @@ export function ContextMenu({
             className="px-3 py-1 hover:bg-yellow-800 cursor-pointer text-yellow-300"
             onClick={() => { onClose(); onAddEffect(); }}
           >
-            Effects…
+            Effects...
+          </div>
+          <div className="border-t border-gray-700 my-1" />
+        </>
+      )}
+      {/* Climbing unit: leave the wall in place (base may be occupied -> hovers). */}
+      {climbDown && onClimbDown && (
+        <>
+          <div
+            className={`px-3 py-1 ${climbDown.affordable ? 'hover:bg-emerald-900 cursor-pointer text-emerald-300' : 'text-gray-600 cursor-not-allowed'}`}
+            title={climbDown.affordable ? 'Climb down the wall' : 'Not enough MP/actions to climb down'}
+            onClick={() => { if (!climbDown.affordable) return; onClimbDown(); onClose(); }}
+          >
+            Climb down ({climbDown.cost === 0 ? 'free' : `${climbDown.cost} MP`})
           </div>
           <div className="border-t border-gray-700 my-1" />
         </>
@@ -246,16 +264,16 @@ export function ContextMenu({
           Select Unit: {hostUnit.unitName}
         </div>
       )}
-      {/* Other Action… (heroes): spend 1 action on a roleplayed deed. */}
+      {/* Other Action... (heroes): spend 1 action on a roleplayed deed. */}
       {unit.isHero && unit.attachedToUnitId && onOtherAction && (
         <div
           className="px-3 py-1 hover:bg-amber-900/60 cursor-pointer text-amber-200 font-semibold"
           onClick={() => { onOtherAction(unit); onClose(); }}
         >
-          Other Action… (1 action)
+          Other Action... (1 action)
         </div>
       )}
-      {/* Attached hero swaps front/back position (free — a reposition within the
+      {/* Attached hero swaps front/back position (free - a reposition within the
           same hex). Shown on the hero's own menu when attached. */}
       {unit.isHero && unit.attachedToUnitId && onSwapHeroPosition && (
         <div
@@ -309,8 +327,8 @@ export function ContextMenu({
             const label = aboutTurnBlocked
               ? 'Cannot about-turn (mounted, close formation)'
               : aboutTurnFree
-                ? 'Rotate 180° (free)'
-                : `Rotate 180° (${aboutTurnCost} ${poolLabel}, −${aboutTurnOrg} org)`;
+                ? 'Rotate 180deg (free)'
+                : `Rotate 180deg (${aboutTurnCost} ${poolLabel}, -${aboutTurnOrg} org)`;
             return (
               <div
                 className={`px-3 py-1 ${unit.isCharging || aboutTurnBlocked ? 'text-gray-600 cursor-not-allowed' : 'hover:bg-gray-700 cursor-pointer'}`}
@@ -320,7 +338,7 @@ export function ContextMenu({
               </div>
             );
           })()}
-          {/* Attached hero swaps front/back position (free — a reposition within
+          {/* Attached hero swaps front/back position (free - a reposition within
               the same hex). Shown on the host's menu, right under rotate, above
               charge. */}
           {attachedHero && onSwapHeroPosition && (
@@ -354,7 +372,7 @@ export function ContextMenu({
         );
       })()}
 
-      {/* Formation group — the unit's formations (hidden while Routed), then
+      {/* Formation group - the unit's formations (hidden while Routed), then
           Rally directly under Scattered. Heroes have no formations, so Rally only.
           Rally stays visible but disabled until its prerequisites are met. */}
       {!unit.attachedToUnitId && (!unit.isHero || (!unit.ignoreMoraleChecks && onRally)) && (
@@ -386,8 +404,8 @@ export function ContextMenu({
             <div
               className={`px-3 py-1 ${canRally ? 'hover:bg-emerald-900 cursor-pointer text-emerald-300 font-semibold' : 'text-gray-600 cursor-not-allowed'}`}
               title={canRally
-                ? `Rally — leave Routed for ${unit.isHero ? 'Hero' : 'Scattered'} (spends all actions & MP)`
-                : `Rally unavailable — ${rallyReason ?? 'prerequisites not met'}`}
+                ? `Rally - leave Routed for ${unit.isHero ? 'Hero' : 'Scattered'} (spends all actions & MP)`
+                : `Rally unavailable - ${rallyReason ?? 'prerequisites not met'}`}
               onClick={() => { if (!canRally) return; onRally(); onClose(); }}
             >
               Rally{canRally ? '' : ' (locked)'}
@@ -400,7 +418,7 @@ export function ContextMenu({
       {canAttach && (
         <>
           <div className="px-3 py-1 hover:bg-gray-700 cursor-pointer flex justify-between items-center" onClick={handleAttachClick}>
-            <span>Attach to…</span>
+            <span>Attach to...</span>
             <span className="text-gray-500 text-xs">{attachableTargets.length}</span>
           </div>
           {showAttachSubmenu && attachableTargets.map(target => (
@@ -415,14 +433,14 @@ export function ContextMenu({
         </>
       )}
 
-      {/* Other Action… for unattached heroes, right under "Attach to Unit…" */}
+      {/* Other Action... for unattached heroes, right under "Attach to Unit..." */}
       {unit.isHero && !unit.attachedToUnitId && onOtherAction && (
         <>
           <div
             className="px-3 py-1 hover:bg-amber-900/60 cursor-pointer text-amber-200 font-semibold"
             onClick={() => { onOtherAction(unit); onClose(); }}
           >
-            Other Action… (1 action)
+            Other Action... (1 action)
           </div>
           <div className="border-t border-gray-700 my-1" />
         </>
@@ -430,11 +448,11 @@ export function ContextMenu({
 
       {/* Weapons */}
       {weapons.length > 0 && (
-        <div className="px-3 py-1 text-gray-400 text-xs">Select Weapon (active: {weapons[selectedWeapon]?.name ?? '—'}):</div>
+        <div className="px-3 py-1 text-gray-400 text-xs">Select Weapon (active: {weapons[selectedWeapon]?.name ?? '-'}):</div>
       )}
       {weapons.map((w, idx) => (
         <div key={idx} className="px-3 py-1 hover:bg-gray-700 cursor-pointer flex items-center gap-2" onClick={() => { onSelectWeapon(idx); onClose(); }}>
-          <span className="w-3 text-emerald-400">{idx === selectedWeapon ? '✓' : ''}</span>
+          <span className="w-3 text-emerald-400">{idx === selectedWeapon ? 'OK' : ''}</span>
           <span className="flex-1 text-yellow-300">{formatWeaponDisplay(w)}</span>
           {w.isTwoHanded && <span className="text-xs px-1 rounded bg-red-900 text-red-300" title="Two-handed (no shield, no Shield Wall)">2H</span>}
           {w.freeAction && <span className="text-xs px-1 rounded bg-purple-900 text-purple-300" title="Free action">F</span>}
@@ -458,7 +476,7 @@ export function ContextMenu({
           {attachedHero && onAssignHeroTeam && (
             <>
               <div className="px-3 py-1 text-gray-400 text-xs">
-                Hero: {attachedHero.unitName} — Assign Team:
+                Hero: {attachedHero.unitName} - Assign Team:
               </div>
               {teamNames.map(team => (
                 <div

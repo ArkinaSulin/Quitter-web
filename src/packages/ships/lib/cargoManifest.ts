@@ -21,7 +21,7 @@ export const CARGO_CATEGORY_LABELS: Record<CargoCategory, string> = {
   general_cargo: 'General cargo',
 };
 
-/** 1 ton = 5 crew × 40 days (dried food/water). */
+/** 1 ton = 5 crew x 40 days (dried food/water). */
 export const FOOD_WATER_PERSON_DAYS_PER_TON = 200;
 /** One universal repair kit is 0.1 ton. */
 export const REPAIR_KIT_TONS = 0.1;

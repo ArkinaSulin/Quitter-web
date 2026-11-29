@@ -6,7 +6,7 @@
 // integration (chained ROUT/MOVE/FORMATION commands) lives in the map layer.
 
 import { Unit, AllianceGroup, Formation, Hex, hexDistance, getOrganizationLevel } from '@/types/gameProtocol';
-import { MapStructures, Walls } from '@/packages/movement';
+import { MapStructures, Walls, crossedClosedDoorBetween, structureSurfaceAt } from '@/packages/movement';
 import { StructureTemplate } from '@/types/structure';
 import { HEX_DIRS, hexDirIndex, sameAlliance, isHostile } from '@/packages/primitives';
 import { TerrainCosts, computeThreatHexes, makeBlockedEdge, makeCostOfHex } from '@/packages/world';
@@ -24,7 +24,7 @@ export interface RoutContext {
   walls?: Walls;
   /** At most one friendly push-through per rout event. Defaults true. */
   allowPassThrough?: boolean;
-  /** The attacker that caused the rout — the primary "away from" axis. */
+  /** The attacker that caused the rout - the primary "away from" axis. */
   attacker?: Unit | null;
   /** The attacker's hex BEFORE a swoop landed it on the victim (the incoming
    *  direction the swoop lost). Preferred over `attacker.hex` when present. */
@@ -69,7 +69,7 @@ interface NeighborInfo {
 const opposite = (dir: number) => (dir + 3) % 6;
 
 /** The neighbour direction pointing most directly AWAY from `towardHex`, or -1
- *  when `towardHex` is the SAME hex (no horizontal bearing — e.g. a flyer directly
+ *  when `towardHex` is the SAME hex (no horizontal bearing - e.g. a flyer directly
  *  above a swoop victim). */
 function awayDirFrom(pos: Hex, towardHex: Hex): number {
   const adj = hexDirIndex(pos, towardHex);
@@ -90,7 +90,7 @@ function awayDirFrom(pos: Hex, towardHex: Hex): number {
 }
 
 /** The neighbour direction pointing away from the hostile MASS (their centroid),
- *  or -1 when every hostile is on `pos` (degenerate — nothing to flee). Using the
+ *  or -1 when every hostile is on `pos` (degenerate - nothing to flee). Using the
  *  centroid (rather than a summed-distance argmax) avoids defaulting to dir 0/east
  *  on a tie. */
 function massAwayDir(pos: Hex, hostiles: Unit[]): number {
@@ -106,10 +106,10 @@ const randomDir = (ctx: RoutContext): number => Math.floor((ctx.rnd ?? Math.rand
 
 /**
  * The rout's "away" axis at `pos`: away from the swoop's LAUNCH hex (a swoop lands
- * the attacker on the victim, losing its incoming direction) → else away from the
- * ATTACKER → else (the attacker sits on the victim's hex, direction unknown) a
- * RANDOM direction → else away from the NEAREST hostile → else away from the
- * hostile MASS → else a RANDOM direction.
+ * the attacker on the victim, losing its incoming direction) -> else away from the
+ * ATTACKER -> else (the attacker sits on the victim's hex, direction unknown) a
+ * RANDOM direction -> else away from the NEAREST hostile -> else away from the
+ * hostile MASS -> else a RANDOM direction.
  */
 function awayDirection(pos: Hex, ctx: RoutContext, hostiles: Unit[]): number {
   if (ctx.attackerFrom) {
@@ -119,7 +119,7 @@ function awayDirection(pos: Hex, ctx: RoutContext, hostiles: Unit[]): number {
   if (ctx.attacker && !ctx.attacker.isDeleted && (ctx.attacker.currentUnitHp ?? 1) > 0) {
     const d = awayDirFrom(pos, ctx.attacker.hex);
     if (d >= 0) return d;
-    // A flyer directly overhead (attacker on the victim's hex) — its incoming
+    // A flyer directly overhead (attacker on the victim's hex) - its incoming
     // direction is unknown, so pick a random direction rather than the hostile mass.
     return randomDir(ctx);
   }
@@ -155,7 +155,7 @@ function classify(
   stepOk: (from: Hex, to: Hex) => boolean,
 ): NeighborInfo['kind'] {
   const k = key(hex.q, hex.r);
-  if (kill.has(k)) return 'blocked'; // hostile ZoC — an impossible route
+  if (kill.has(k)) return 'blocked'; // hostile ZoC - an impossible route
   if (!stepOk(from, hex)) return 'blocked'; // >2 MP or hard-blocked
   const u = occ.get(k);
   if (!u) return 'empty';
@@ -189,12 +189,17 @@ export function routRetreatPath(ctx: RoutContext): RoutPath {
   const isMounted = !!(ctx.routed.mountId || ctx.routed.mountName);
   const blockedEdge = makeBlockedEdge(ctx.walls, {
     structures: ctx.structures, templates: ctx.templates, isMounted,
+    surface: structureSurfaceAt(ctx.routed.hex, ctx.structures, ctx.templates),
   });
   const costOfHex = makeCostOfHex(ctx.terrainCosts, ctx.walls, {
     structures: ctx.structures, templates: ctx.templates, isMounted,
   });
   const stepOk = (from: Hex, to: Hex): boolean => {
     if (blockedEdge?.(from.q, from.r, to.q, to.r)) return false;
+    // A routed ground unit does not open closed doors: a CLOSED door on the
+    // crossed edge or the destination hex is not a walkable step (open/broken
+    // doors pass; doorless stairs/ladders keep their climb cost).
+    if (crossedClosedDoorBetween(from, to, ctx.structures, ctx.templates)) return false;
     const cost = costOfHex(to.q, to.r, from.q, from.r);
     return Number.isFinite(cost) && cost <= 2;
   };
@@ -209,8 +214,8 @@ export function routRetreatPath(ctx: RoutContext): RoutPath {
 
   for (let step = 0; step < 512; step++) {
     const away = awayDirection(pos, ctx, hostiles);
-    // Order: away (4) → AWAY-side flanks (3/5 = away±1) → push-through → the
-    // attacker-side flanks (2/6 = away±2).
+    // Order: away (4) -> AWAY-side flanks (3/5 = away+/-1) -> push-through -> the
+    // attacker-side flanks (2/6 = away+/-2).
     const dirs = [away, (away + 1) % 6, (away + 5) % 6, (away + 2) % 6, (away + 4) % 6];
     const neigh = neighborsOf(pos);
     const info: NeighborInfo[] = dirs.map(d => ({ dir: d, hex: neigh[d], kind: classify(pos, neigh[d], kill, occ, ctx, stepOk), unit: occ.get(key(neigh[d].q, neigh[d].r)) }));
@@ -219,7 +224,7 @@ export function routRetreatPath(ctx: RoutContext): RoutPath {
     // 1) away (4) empty-safe.
     if (info[0].kind === 'empty' && ok(info[0])) return { dest: info[0].hex, scatters, through, path };
 
-    // 2) flanks (3/5) empty-safe — prefer not-hostile-adjacent, random tie.
+    // 2) flanks (3/5) empty-safe - prefer not-hostile-adjacent, random tie.
     const flanks = [info[1], info[2]].filter(n => n.kind === 'empty' && ok(n));
     if (flanks.length === 2) {
       const c0 = hostilesAdjacent(flanks[0].hex, hostiles);
@@ -241,7 +246,7 @@ export function routRetreatPath(ctx: RoutContext): RoutPath {
       continue;
     }
 
-    // 4) hostile-side flanks (2/6) empty-safe — fewest hostiles adjacent.
+    // 4) hostile-side flanks (2/6) empty-safe - fewest hostiles adjacent.
     const fronts = [info[3], info[4]].filter(n => n.kind === 'empty' && ok(n));
     if (fronts.length >= 1) {
       fronts.sort((a, b) => hostilesAdjacent(a.hex, hostiles) - hostilesAdjacent(b.hex, hostiles));

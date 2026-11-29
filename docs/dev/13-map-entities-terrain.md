@@ -8,12 +8,17 @@
    (migration 094), and `hex_effects` jsonb — authored per-hex effects (one
    `map_effect_templates` ref per hex; see "Authored map effects"). The standalone
    `terrain_costs` layer was **removed** (migration 101).
-2. **Scenario copy** (`scenarios.map_data`): a live scenario's composite board.
-   It holds several layers merged together and persisted as one blob:
+2. **Scenario copy** (`scenario_runtime_map_data`): a live scenario's composite
+   board. It holds several layers merged together and persisted as one blob:
    - `backgroundConfig` (image url + offset + scale + grid radius),
    - `groundEffects` (see `10`; includes the map's authored effects, permanent),
    - `structures` (see `18`),
    - `mapId` (provenance — which Map Library board it was snapshotted from).
+
+   The table is **not** realtime-published. `scenarios.map_data_version` is the
+   lightweight change signal: a write to this table bumps the version and every
+   client fetches the payload once. This keeps turn/settings updates from
+   broadcasting the full map JSON.
 
 `persistMapData` always **merges all layers** so no writer drops another.
 

@@ -12,7 +12,7 @@ function seededRng(seed: number): () => number {
 
 describe('resolveSpellDamage', () => {
   it('rolls base damage once and applies it to every failed troop', () => {
-    // Deterministic rng: verify by rolling 1d100 — any roll >= DC fails all troops
+    // Deterministic rng: verify by rolling 1d100 - any roll >= DC fails all troops
     // when saveBonus is negative enough, so every troop takes full base damage.
     const result = resolveSpellDamage({
       damageDice: '1d10',
@@ -51,7 +51,7 @@ describe('resolveSpellDamage', () => {
     expect(result.totalDamage).toBe(result.baseDamage * 4);
   });
 
-  it('applies half (floored) damage on success when halfOnSave is set', () => {    // saveBonus huge → every troop succeeds → each takes floor(base/2)
+  it('applies half (floored) damage on success when halfOnSave is set', () => {    // saveBonus huge -> every troop succeeds -> each takes floor(base/2)
     const result = resolveSpellDamage({
       damageDice: '1d6',
       saveBonus: 100,
@@ -163,7 +163,7 @@ describe('resolveSpellDamage', () => {
     expect(result.baseDamage).toBeGreaterThan(0);
     expect(result.perTroop).toHaveLength(6);
     for (const t of result.perTroop) {
-      expect(t.success).toBe(true); // no save — always "succeeds"
+      expect(t.success).toBe(true); // no save - always "succeeds"
       expect(t.damage).toBe(result.baseDamage);
     }
     expect(result.totalDamage).toBe(result.baseDamage * 6);
@@ -187,7 +187,7 @@ describe('resolveSpellDamage', () => {
   });
 });
 
-describe('resolveSpellDamage — save roll modes', () => {
+describe('resolveSpellDamage - save roll modes', () => {
   const seqRng = (values: number[]) => {
     let i = 0;
     return () => values[Math.min(i++, values.length - 1)];
@@ -218,7 +218,7 @@ describe('resolveSpellDamage — save roll modes', () => {
   });
 });
 
-describe('resolveSpellDamage — universal damage floor (>=1)', () => {
+describe('resolveSpellDamage - universal damage floor (>=1)', () => {
   it('a negative-bonus base is floored to 1', () => {
     // 1d6-4 rolling a 1 => raw -3, base clamped to 1.
     const result = resolveSpellDamage({

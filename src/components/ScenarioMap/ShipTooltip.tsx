@@ -1,7 +1,7 @@
 // src/components/ScenarioMap/ShipTooltip.tsx
 // Hover summary for a scenario ship image: name, HP, effective acceleration,
 // effective MC and the mode's speed (declared wildspace speed or atmosphere
-// speed). Kept intentionally compact — the Ship Window has the full detail.
+// speed). Kept intentionally compact - the Ship Window has the full detail.
 import { alphaLabel } from '@/packages/units';
 import {
   shipAtmospherePools,
@@ -47,11 +47,11 @@ export function ShipTooltip({ ship, stats, mode, turnNumber, x, y }: Props) {
         {mode === 'wildspace' && (
           <>
             <span className="text-gray-400">Acceleration</span>
-            <span>{accel ?? '—'}</span>
+            <span>{accel ?? '-'}</span>
           </>
         )}
         <span className="text-gray-400">MC</span>
-        <span>{mc ?? '—'}</span>
+        <span>{mc ?? '-'}</span>
         {mode === 'atmosphere' && (
           <>
             <span className="text-gray-400">MP</span>
@@ -61,7 +61,7 @@ export function ShipTooltip({ ship, stats, mode, turnNumber, x, y }: Props) {
           </>
         )}
         <span className="text-gray-400">{speedLabel}</span>
-        <span>{stats ? speed : '—'}</span>
+        <span>{stats ? speed : '-'}</span>
       </div>
     </Floating>
   );

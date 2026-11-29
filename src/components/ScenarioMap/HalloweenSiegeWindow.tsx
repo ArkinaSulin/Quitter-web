@@ -324,7 +324,7 @@ export function HalloweenSiegeWindow({
                               className="text-xs text-gray-500 hover:text-red-300"
                               title="Remove monster"
                             >
-                              ×
+                              x
                             </button>
                           </div>
                         );
@@ -347,7 +347,7 @@ export function HalloweenSiegeWindow({
 
                     {split.length > 0 && (
                       <div className="mt-1 text-[11px] text-gray-400">
-                        Spawn split: {Object.entries(splitCounts).map(([team, count]) => `${team} ${count}`).join(' · ')}
+                        Spawn split: {Object.entries(splitCounts).map(([team, count]) => `${team} ${count}`).join(' - ')}
                       </div>
                     )}
                   </div>
@@ -370,7 +370,7 @@ export function HalloweenSiegeWindow({
                 placeholder="Search units..."
                 className="w-full bg-gray-800 text-white text-sm px-2 py-1 rounded border border-gray-700 focus:outline-none focus:border-amber-400 mb-2"
               />
-              {loading && <div className="text-xs text-gray-400">Loading units…</div>}
+              {loading && <div className="text-xs text-gray-400">Loading units...</div>}
               {error && <div className="text-xs text-red-400">{error}</div>}
               <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1">
                 {pickerTemplates.map(template => (
@@ -396,7 +396,7 @@ export function HalloweenSiegeWindow({
                       <div className="min-w-0">
                         <div className="text-xs text-white truncate">{template.unitName}</div>
                         <div className="text-[10px] text-gray-400 truncate">
-                          {template.raceName || 'No race'} · {template.equipCostGp || 0}gp
+                          {template.raceName || 'No race'} - {template.equipCostGp || 0}gp
                         </div>
                       </div>
                     </div>

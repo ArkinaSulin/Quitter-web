@@ -7,7 +7,7 @@
 /** Universal floor for any landed damage/heal amount. */
 export const MIN_DAMAGE = 1;
 
-/** Roll a d20 (1–20). The one d20 roll — attacks, saves and checks all use it. */
+/** Roll a d20 (1-20). The one d20 roll - attacks, saves and checks all use it. */
 export function rollD20(rng: () => number = Math.random): number {
   return Math.floor(rng() * 20) + 1;
 }
@@ -24,10 +24,10 @@ export interface DamageRoll {
 /**
  * Roll a dice string and return the individual faces plus the total. Supports
  * single- and MULTI-segment notation ("1d8", "2d6+2", "1d4+2d6+3"): every `NdM`
- * segment contributes its faces, every flat `±X` adds to `bonus`. Doubling is
- * intentionally NOT applied here — callers multiply only the dice faces (never
+ * segment contributes its faces, every flat `+/-X` adds to `bonus`. Doubling is
+ * intentionally NOT applied here - callers multiply only the dice faces (never
  * the bonus) when crits/charges double damage. A string with no die (e.g. "1")
- * or invalid notation rolls 0. This is the RAW roll — it is NOT clamped; clamp
+ * or invalid notation rolls 0. This is the RAW roll - it is NOT clamped; clamp
  * with `clampDamage` where the damage is actually applied.
  */
 export function rollDamageDetailed(diceStr: string, rng: () => number): DamageRoll {
@@ -95,7 +95,7 @@ export function averageDamageDice(diceStr: string): number {
 }
 
 /**
- * THE damage clamp — a landed amount is never below `MIN_DAMAGE` (1) and never
+ * THE damage clamp - a landed amount is never below `MIN_DAMAGE` (1) and never
  * above `cap` (default: no cap). Use for damage AND healing amounts. A full
  * saving-throw NEGATE is not a landed amount, so callers pass 0 through untouched
  * rather than calling this.
@@ -106,7 +106,7 @@ export function clampDamage(raw: number, cap = Number.POSITIVE_INFINITY): number
 
 /**
  * Roll dice and apply the universal clamp in one step. `multiplier` doubles the
- * dice FACES only (crit/charge ×2, both ×4), never the flat bonus. `flatBonus` is
+ * dice FACES only (crit/charge x2, both x4), never the flat bonus. `flatBonus` is
  * a flat addition (e.g. a hero-aura damage bonus) added AFTER the multiplier, so
  * it is never doubled. Returns the pre-clamp `raw` (for verbose display) and the
  * clamped `applied` (capped at `cap`, floored at 1).

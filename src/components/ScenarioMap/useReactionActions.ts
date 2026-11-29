@@ -26,7 +26,7 @@ import { findAttachedHero, heroRideMoveStep } from '@/packages/units';
 import { formatStrikeDetail } from '@/packages/units';
 import { computeOccupiedHexes, computeThreatHexes, makeCostOfHex, makeBlockedEdge, TerrainCosts, isHexOnGrid, type ThreatShip } from '@/packages/world';
 import { Walls } from '@/packages/movement';
-import { MapStructures, doorPassThroughHexes, loosePassThroughHexes, entryBreakFormation } from '@/packages/movement';
+import { MapStructures, doorPassThroughHexes, loosePassThroughHexes, entryBreakFormation, structureSurfaceAt } from '@/packages/movement';
 import { attacksBlocked } from '@/packages/combat';
 import { StructureTemplate } from '@/types/structure';
 import { GroundEffect } from '@/types/gameProtocol';
@@ -106,10 +106,10 @@ export function useReactionActions(deps: ReactionActionsDeps) {
   const [reactionOffers, setReactionOffers] = useState<Map<string, string>>(new Map()); // archerId -> moverId
   // Locked reaction mode: only the reacting archer can act (drag-shoot / drag-move /
   // right-click formation). A reaction only ever targets the unit that MOVED
-  // (`moverId`) — never any other hostile. Ends on completion or Escape.
+  // (`moverId`) - never any other hostile. Ends on completion or Escape.
   const [reactionMode, setReactionMode] = useState<{ archer: Unit; moverId: string } | null>(null);
-  // Reaction attack picker: shown on a reaction drop/“Fire” when >1 ranged
-  // weapon can reach the mover — pick the weapon + upcast the damage die.
+  // Reaction attack picker: shown on a reaction drop/"Fire" when >1 ranged
+  // weapon can reach the mover - pick the weapon + upcast the damage die.
   const [pendingReactionChoice, setPendingReactionChoice] = useState<{
     archer: Unit;
     mover: Unit;
@@ -149,7 +149,7 @@ export function useReactionActions(deps: ReactionActionsDeps) {
 
   /** Drop markers whose mover is no longer within the archer's weapon range or
    *  whose archer became invalid. An archer that used its once-per-turn reaction
-   *  KEEPS its marker — visibility is gated on `archerReactionUsed` instead, so a
+   *  KEEPS its marker - visibility is gated on `archerReactionUsed` instead, so a
    *  GM resetting the flag revives the bow on every client. */
   const pruneReactionOffers = useCallback(() => {
     setReactionOffers(prev => {
@@ -198,19 +198,19 @@ export function useReactionActions(deps: ReactionActionsDeps) {
     // The picker may upcast the leading damage die (same as a normal attack).
     const weapon = baseWeapon && opts?.damageDice ? { ...baseWeapon, damageDice: opts.damageDice } : baseWeapon;
     if (!weapon || !isRangedCapableWeapon(weapon)) {
-      addMessage(`${archer.unitName} no longer holds a ranged weapon — reaction shot unavailable`);
+      addMessage(`${archer.unitName} no longer holds a ranged weapon - reaction shot unavailable`);
       setReactionMode(null);
       return;
     }
     if (weapon.warMachine && archer.currentFormation === 'Scattered') {
-      addMessage(`${archer.unitName} (Scattered) cannot fire ${weapon.name} — the war machine has lost its facing`);
+      addMessage(`${archer.unitName} (Scattered) cannot fire ${weapon.name} - the war machine has lost its facing`);
       setReactionMode(null);
       return;
     }
     const dist = hexDistance(archer.hex, mover.hex);
     const rangeBonus = rangeBonusAt(archer, groundZones);
     if (dist > weapon.range + rangeBonus) {
-      addMessage(`${mover.unitName} is out of reaction range now — reaction shot lost`);
+      addMessage(`${mover.unitName} is out of reaction range now - reaction shot lost`);
       setReactionMode(null);
       return;
     }
@@ -274,10 +274,10 @@ export function useReactionActions(deps: ReactionActionsDeps) {
       });
     }
     const rollNote = outcome.firstStrikeRoll.note;
-    const desc = `${archer.unitName} reaction shot at ${mover.unitName} — ${outcome.firstStrikeAttacks.length} attacks${rollNote}, ${hits} hits, ${outcome.firstStrikeDamage} damage (${troopsKilled} troops)`;
-    const msg = `${archer.unitName} reaction shot at ${mover.unitName} — ${outcome.firstStrikeAttacks.length} attacks${rollNote}${formatStrikeDetail(outcome.firstStrikeAttacks, weapon.attackBonus + formationAtkMod, effectiveAc(mover, formationsMap[mover.currentFormation] ?? null, attackDirection(archer.hex, mover.hex, mover.facing), true, wallCoverAgainst(walls, archer.hex, mover.hex, true), moverBonus.ac), weapon.damageDice, false, outcome.firstStrikeDamage)} (${troopsKilled} troops)`;
+    const desc = `${archer.unitName} reaction shot at ${mover.unitName} - ${outcome.firstStrikeAttacks.length} attacks${rollNote}, ${hits} hits, ${outcome.firstStrikeDamage} damage (${troopsKilled} troops)`;
+    const msg = `${archer.unitName} reaction shot at ${mover.unitName} - ${outcome.firstStrikeAttacks.length} attacks${rollNote}${formatStrikeDetail(outcome.firstStrikeAttacks, weapon.attackBonus + formationAtkMod, effectiveAc(mover, formationsMap[mover.currentFormation] ?? null, attackDirection(archer.hex, mover.hex, mover.facing), true, wallCoverAgainst(walls, archer.hex, mover.hex, true), moverBonus.ac), weapon.damageDice, false, outcome.firstStrikeDamage)} (${troopsKilled} troops)`;
     await execute('ARCHER_REACTION', subSteps, desc, { verboseMessage: msg });
-    // A reaction hit is an attack — it can break the mover's morale into a rout.
+    // A reaction hit is an attack - it can break the mover's morale into a rout.
     const moverKilled = newHp <= 0;
     const moverRouted = !moverKilled && shouldRout(
       { ...mover, currentUnitHp: newHp },
@@ -344,7 +344,7 @@ export function useReactionActions(deps: ReactionActionsDeps) {
       }
     }
     if (!canAdoptFormation(archer.currentFormation, formation, freeMove)) {
-      addMessage(`${archer.unitName} cannot switch to ${formation} — more than one organization level above the current formation`);
+      addMessage(`${archer.unitName} cannot switch to ${formation} - more than one organization level above the current formation`);
       return;
     }
     const oldMult = formationsMap[archer.currentFormation]?.movement_multiplier ?? 1;
@@ -409,7 +409,7 @@ export function useReactionActions(deps: ReactionActionsDeps) {
     const breakOnEntry = (fq: number, fr: number, tq: number, tr: number, formation: string) =>
       entryBreakFormation({ q: fq, r: fr }, { q: tq, r: tr }, formation, structures, structureTemplates, groundZones);
     // A reaction reposition stops BEFORE a hostile kill zone (it must enter on a
-    // later move) — `stopBeforeThreat`. Normal moves are unaffected.
+    // later move) - `stopBeforeThreat`. Normal moves are unaffected.
     const threats = computeThreatHexes(displayUnits, archer.id, alliances, formationsMap, structures, structureTemplates, threatShips);
     return computeReachableMap(archer, budget, occupied, threats, makeCostOfHex(terrainCosts, walls, { structures, templates: structureTemplates, isMounted: mounted, waiveClimb }), false, makeBlockedEdge(walls, {
       structures,
@@ -417,7 +417,8 @@ export function useReactionActions(deps: ReactionActionsDeps) {
       zones: groundZones,
       isMounted: mounted,
       waiveClimb,
-    }), undefined, passThrough, { movementMultipliers, breakOnEntry, orgLevels: formationOrgLevels(formationsMap) }, archerReactionEnabled);
+      surface: structureSurfaceAt(archer.hex, structures, structureTemplates),
+    }), undefined, passThrough, { movementMultipliers, breakOnEntry, orgLevels: formationOrgLevels(formationsMap) }, true);
   }, [displayUnits, unitMaxMP, terrainCosts, walls, structures, structureTemplates, groundZones, formationsMap, alliances, threatShips]);
 
   const handleReactionAttack = useCallback(async (
@@ -427,7 +428,7 @@ export function useReactionActions(deps: ReactionActionsDeps) {
   ) => {
     if (!reactionMode || attackerId !== reactionMode.archer.id) return;
     const archer = units.find(u => u.id === attackerId) ?? reactionMode.archer;
-    // A reaction only ever fires at the unit that MOVED — never another hostile.
+    // A reaction only ever fires at the unit that MOVED - never another hostile.
     if (targetId !== reactionMode.moverId) {
       addMessage(`${archer.unitName}'s reaction can only target the unit that moved`);
       return;
@@ -447,22 +448,22 @@ export function useReactionActions(deps: ReactionActionsDeps) {
     }
     // A protected hero (attached behind a unit) has no forward line of sight, so
     // it may only reaction-shoot into its HOST's rear cone. findEligibleReactionArchers
-    // applies the same rule — this is a defensive guard for a stale reaction mode.
+    // applies the same rule - this is a defensive guard for a stale reaction mode.
     if (isProtectedHero(archer)) {
       const host = protectedHeroHost(archer, units);
       if (!host || !inHostRearCone(host, target.hex, true)) {
-        addError(`${archer.unitName} is protected behind ${host?.unitName ?? 'its unit'} — can only reaction-fire into its rear cone`);
+        addError(`${archer.unitName} is protected behind ${host?.unitName ?? 'its unit'} - can only reaction-fire into its rear cone`);
         return;
       }
     }
     if (!isHostile(target.team, archer.team, alliances)) {
-      addMessage(`${target.unitName} is not hostile — cannot reaction-shoot`);
+      addMessage(`${target.unitName} is not hostile - cannot reaction-shoot`);
       return;
     }
     // Fog-of-war gate: the archer's own side must be able to see the target to
     // reaction-shoot it (no shots fired into darkness).
     if (canAttackTarget && !canAttackTarget(archer, target)) {
-      addError(`${archer.unitName} cannot see ${target.unitName} — it is hidden in the dark beyond the side's sight`);
+      addError(`${archer.unitName} cannot see ${target.unitName} - it is hidden in the dark beyond the side's sight`);
       return;
     }
     const weapon = parseWeapons(archer.weaponString || '')[archer.activeWeaponIndex ?? 0];
@@ -474,7 +475,7 @@ export function useReactionActions(deps: ReactionActionsDeps) {
       return;
     }
     if (attacksBlocked(archer, target, true, { structures, templates: structureTemplates, zones: groundZones })) {
-      addError(`${archer.unitName} cannot shoot ${target.unitName} — attacks are blocked there`);
+      addError(`${archer.unitName} cannot shoot ${target.unitName} - attacks are blocked there`);
       return;
     }
     await performReactionShot(archer, target, opts);
@@ -579,7 +580,7 @@ export function useReactionActions(deps: ReactionActionsDeps) {
     const reachable = getReactionReachable(archer);
     const entry = reachable.get(`${targetHex.q},${targetHex.r}`);
     if (!entry) {
-      addMessage(`${archer.unitName} cannot reposition there — outside its reaction move`);
+      addMessage(`${archer.unitName} cannot reposition there - outside its reaction move`);
       return;
     }
     if (entry.needsTurn) {

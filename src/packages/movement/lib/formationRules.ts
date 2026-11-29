@@ -35,10 +35,10 @@ export function canAdoptFormation(currentFormation: string, targetFormation: str
 
 /**
  * Pass-through eligibility: units that may move THROUGH (and be moved through
- * by) other pass-eligible friendly units — a formation at **org level ≤ 1**
+ * by) other pass-eligible friendly units - a formation at **org level <= 1**
  * (Open Order / Scattered / Routed), or a **hero of Large size or smaller**
- * (`sizeCategory <= 200`). Close Order / Phalanx / Shield Wall (org ≥ 2) and
- * bigger heroes block. Traversal only — never stacking.
+ * (`sizeCategory <= 200`). Close Order / Phalanx / Shield Wall (org >= 2) and
+ * bigger heroes block. Traversal only - never stacking.
  */
 export function isPassThroughUnit(unit: Pick<Unit, 'isHero' | 'sizeCategory'>, form?: Formation | null): boolean {
   if (unit.isHero) return (unit.sizeCategory ?? 100) <= 200;
@@ -117,7 +117,7 @@ export function beAttackedModifierNote(form: Formation | null | undefined, isRan
 }
 
 /**
- * The "effective combat position" — how a raw geometric position is treated for
+ * The "effective combat position" - how a raw geometric position is treated for
  * a unit. Derived from the retaliation arcs: any arc that maps to 'full' counts as
  * front-like, 'rows' as flank-like, 'none' as rear-like. Kept for call sites that
  * only need a coarse front/flank/rear label (e.g. rear-attack detection).

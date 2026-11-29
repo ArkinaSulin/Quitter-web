@@ -319,7 +319,7 @@ export function DryDockWindow({
     <div className="shrink-0 rounded border border-gray-700 p-2">
       <div className="mb-1 flex items-center justify-between gap-2">
         <span className="text-[10px] uppercase tracking-wide text-gray-500">
-          Versions{previewMode ? ' · preview' : ''}
+          Versions{previewMode ? ' - preview' : ''}
         </span>
         <div className="flex items-center gap-1">
           <button
@@ -328,7 +328,7 @@ export function DryDockWindow({
             onClick={() => selectVersion(orderedVersions[viewIndex - 1].id)}
             className="rounded border border-gray-600 px-1.5 text-[10px] text-gray-300 disabled:text-gray-600"
           >
-            ‹
+            &lt;
           </button>
           <span className="text-[10px] text-gray-500">
             {viewIndex + 1}/{orderedVersions.length || 1}
@@ -339,7 +339,7 @@ export function DryDockWindow({
             onClick={() => selectVersion(orderedVersions[viewIndex + 1].id)}
             className="rounded border border-gray-600 px-1.5 text-[10px] text-gray-300 disabled:text-gray-600"
           >
-            ›
+            &gt;
           </button>
         </div>
       </div>
@@ -358,7 +358,7 @@ export function DryDockWindow({
         <span>HP</span>
         <span className="text-right tabular-nums">{viewVersion.shipHp}/{viewVersion.shipHpMax}</span>
         <span>Scenario</span>
-        <span className="truncate text-right">{viewVersion.scenarioLabel || '—'}</span>
+        <span className="truncate text-right">{viewVersion.scenarioLabel || '-'}</span>
         <span>Status</span>
         <span className="text-right">{previewMode ? 'read-only' : 'current'}</span>
       </div>
@@ -380,7 +380,7 @@ export function DryDockWindow({
                 {campaignDisplayName(viewVersion)}
               </div>
               <div className="text-[10px] text-sky-200/80">
-                Read-only preview · HP {viewVersion.shipHp}/{viewVersion.shipHpMax} · worst {viewVersion.minHpAttained}
+                Read-only preview - HP {viewVersion.shipHp}/{viewVersion.shipHpMax} - worst {viewVersion.minHpAttained}
               </div>
             </div>
             <span className="shrink-0 rounded border border-sky-600 px-1.5 py-0.5 text-[10px] text-sky-200">
@@ -389,7 +389,7 @@ export function DryDockWindow({
           </div>
           <div className="mt-1 text-[10px] text-gray-500">
             {viewVersion.createdAt ? new Date(viewVersion.createdAt).toLocaleString() : ''}
-            {viewVersion.scenarioLabel ? ` · ${viewVersion.scenarioLabel}` : ''}
+            {viewVersion.scenarioLabel ? ` - ${viewVersion.scenarioLabel}` : ''}
           </div>
         </div>
 
@@ -400,7 +400,7 @@ export function DryDockWindow({
             </div>
           ) : !previousVersion ? (
             <div className="rounded border border-gray-700 bg-gray-900/60 p-2 text-[11px] text-gray-400">
-              First version — no earlier version to compare.
+              First version - no earlier version to compare.
             </div>
           ) : !previousVersion.snapshot ? (
             <div className="rounded border border-gray-700 bg-gray-900/60 p-2 text-[11px] text-gray-400">
@@ -425,7 +425,7 @@ export function DryDockWindow({
               </div>
             </>
           ) : (
-            <div className="text-sm text-gray-500">Loading comparison…</div>
+            <div className="text-sm text-gray-500">Loading comparison...</div>
           )}
         </div>
 
@@ -442,7 +442,7 @@ export function DryDockWindow({
   const renderLeftPanel = (context: ShipEditorPanelContext) => {
     if (previewMode) return renderPreviewPanel();
     const invoice = refitSummary(context.template);
-    if (!invoice) return <div className="text-sm text-gray-500">Loading refit cost…</div>;
+    if (!invoice) return <div className="text-sm text-gray-500">Loading refit cost...</div>;
     const afterBuild = buildShipFromTemplate(
       context.template,
       catalogs?.armors ?? [],
@@ -460,7 +460,7 @@ export function DryDockWindow({
                 {campaign.serialNumber > 0 ? ` ${alphaLabel(campaign.serialNumber)}` : ''}
               </div>
               <div className="text-[10px] text-amber-200/80">
-                {campaignDisplayName(campaign)} · HP {ship.shipHp}/{ship.shipHpMax} · worst {minHpAttained}
+                {campaignDisplayName(campaign)} - HP {ship.shipHp}/{ship.shipHpMax} - worst {minHpAttained}
               </div>
             </div>
             {!isGM && (
@@ -534,10 +534,10 @@ export function DryDockWindow({
   return (
     <>
       <DraggablePanel
-        title={`Dry dock — ${campaignBaseName(campaign)}${campaign.serialNumber > 0 ? ` ${alphaLabel(campaign.serialNumber)}` : ''}`}
+        title={`Dry dock - ${campaignBaseName(campaign)}${campaign.serialNumber > 0 ? ` ${alphaLabel(campaign.serialNumber)}` : ''}`}
         subtitle={previewMode
-          ? `Previewing ${campaignDisplayName(viewVersion)} · read-only · HP ${viewVersion.shipHp}/${viewVersion.shipHpMax}`
-          : `${campaignDisplayName(campaign)} · ${editorId ? `${editorName} is editing` : 'no editor yet'} · HP ${ship.shipHp}/${ship.shipHpMax}`}
+          ? `Previewing ${campaignDisplayName(viewVersion)} - read-only - HP ${viewVersion.shipHp}/${viewVersion.shipHpMax}`
+          : `${campaignDisplayName(campaign)} - ${editorId ? `${editorName} is editing` : 'no editor yet'} - HP ${ship.shipHp}/${ship.shipHpMax}`}
         onClose={isGM ? onEndSession : undefined}
         closeLabel="End dry dock"
         z={150}
@@ -576,7 +576,7 @@ export function DryDockWindow({
             </div>
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-gray-400">
-              Loading dry dock…
+              Loading dry dock...
             </div>
           )}
         </div>
@@ -601,7 +601,7 @@ export function DryDockWindow({
               />
               <span className="mt-0.5 block text-[10px] text-gray-500">
                 {forkName.trim() === campaign.name
-                  ? `This version will be “${campaign.name} ${romanNumeral(campaignNextNumeral(campaign, versions))}”.`
+                  ? `This version will be "${campaign.name} ${romanNumeral(campaignNextNumeral(campaign, versions))}".`
                   : 'A new name starts a fresh family label with no numeral.'}
               </span>
             </label>

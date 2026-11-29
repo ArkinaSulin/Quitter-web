@@ -71,7 +71,7 @@ export function StatValueHint({
       <span className="text-gray-300">
         {ignoreValue
           ? <span className="text-yellow-300">Fearless</span>
-          : `${shown} — ${statDescriptor(kind, shown)}`}
+          : `${shown} - ${statDescriptor(kind, shown)}`}
       </span>
       <button
         type="button"

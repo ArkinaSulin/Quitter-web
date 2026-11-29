@@ -19,7 +19,7 @@ const zone = (q: number, r: number, over: Partial<GroundEffect> = {}): GroundEff
 const tmpl = (mods: Partial<EffectModifier>[]): StructureTemplate =>
   ({ id: 't', name: 'Gate', modifiers: mods } as any);
 
-describe('attacksBlocked — unit carriers', () => {
+describe('attacksBlocked - unit carriers', () => {
   it('blocks attacks INTO a unit with direction in/both', () => {
     const target = u(1, 0, [block()]); // both
     expect(attacksBlocked(u(0, 0), target, false)).toBe(true);
@@ -48,7 +48,7 @@ describe('attacksBlocked — unit carriers', () => {
   });
 });
 
-describe('attacksBlocked — ground zones', () => {
+describe('attacksBlocked - ground zones', () => {
   it('a block zone IN the target hex blocks incoming (both directions by default)', () => {
     const zones = [zone(1, 0)];
     expect(attacksBlocked(u(0, 0), u(1, 0), false, { zones })).toBe(true);
@@ -62,7 +62,7 @@ describe('attacksBlocked — ground zones', () => {
   });
 });
 
-describe('attacksBlocked — structure through the edge', () => {
+describe('attacksBlocked - structure through the edge', () => {
   const structures: MapStructures = { '0,0,0': { templateId: 't', outside: 'a' } };
   const templates = { t: tmpl([block()]) };
 

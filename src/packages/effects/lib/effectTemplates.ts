@@ -7,7 +7,7 @@ import type { EffectModifierKind, EffectModifier, SaveStatName, EffectMode, Effe
 
 export type { EffectModifierKind, EffectModifier, SaveStatName, EffectMode, EffectDirection };
 
-/** Amount-less kinds (no dice/save) — boolean markers. */
+/** Amount-less kinds (no dice/save) - boolean markers. */
 export const FLAG_MODIFIER_KINDS: EffectModifierKind[] = ['advantage', 'disadvantage', 'grant_advantage', 'grant_disadvantage', 'block_attacks', 'save_advantage', 'save_disadvantage', 'forced_stop', 'ignore_climb', 'feather_fall'];
 
 export function isFlagModifierKind(kind: EffectModifierKind): boolean {
@@ -43,7 +43,7 @@ export function modifierUsesSave(kind: EffectModifierKind): boolean {
   return SAVE_MODIFIER_KINDS.includes(kind);
 }
 
-/** Parse "XdY±Z" (X=0 => flat Z). Returns null when not a valid dice/number. */
+/** Parse "XdY+/-Z" (X=0 => flat Z). Returns null when not a valid dice/number. */
 export function parseDice(dice: string | null | undefined): { count: number; sides: number; bonus: number } | null {
   if (!dice) return null;
   const s = dice.trim().replace(/\s+/g, '');
@@ -125,10 +125,10 @@ export const KIND_GROUPS: { label: string; kinds: EffectModifierKind[] }[] = [
  * Short one-line label for a modifier (used in every list/tooltip/summary).
  * Base text = `EFFECT_MODIFIER_LABELS[kind]` (keyword-first); then:
  *   - `(mode)` shown ONLY for the mode-honouring kinds (ac, attack, damage,
- *     advantage, disadvantage, the grant kinds and block_attacks) — `range` and
+ *     advantage, disadvantage, the grant kinds and block_attacks) - `range` and
  *     friends never print a bogus `(melee)`.
- *   - `/in`·`/out` suffix for `block_attacks`.
- *   - signed amount for stat/aura kinds: `range +2`, `ac -1`; `≤1` for the
+ *   - `/in`-`/out` suffix for `block_attacks`.
+ *   - signed amount for stat/aura kinds: `range +2`, `ac -1`; `<=1` for the
  *     `max_org_level_allowed` cap; `heal` suffix preserved.
  *   - flag kinds print just the keyword.
  */
@@ -138,7 +138,7 @@ export function modifierSummary(m: EffectModifier): string {
   if (m.kind === 'block_attacks' && m.direction) s += ` /${m.direction}`;
   if (!isFlagModifierKind(m.kind)) {
     if (m.kind === 'max_org_level_allowed') {
-      s += ` ≤${modifierAmount(m.dice)}`;
+      s += ` <=${modifierAmount(m.dice)}`;
     } else if (isDiceAmount(m.dice)) {
       s += ` ${m.dice}`; // rolled amount: keep the dice string (e.g. `dot 1d6`)
     } else {

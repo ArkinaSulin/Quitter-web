@@ -7,7 +7,7 @@ import { ScenarioRole, ScenarioRoleCapabilities } from '@/types/gameProtocol';
 import { getRoleCapabilities, emptyCapabilities } from '@/packages/world';
 
 // Session cache: the scenario_role_access_rights matrix is read-only config and
-// changes with a DB edit, not at runtime — safe to fetch once per session.
+// changes with a DB edit, not at runtime - safe to fetch once per session.
 let capsCache: Record<string, ScenarioRoleCapabilities> | null = null;
 
 async function loadCapabilitiesMatrix(): Promise<Record<string, ScenarioRoleCapabilities>> {
@@ -21,7 +21,7 @@ async function loadCapabilitiesMatrix(): Promise<Record<string, ScenarioRoleCapa
 }
 
 /**
- * Loads the scenario role → capability matrix (migration 030) and resolves a
+ * Loads the scenario role -> capability matrix (migration 030) and resolves a
  * participant role to its capability set (GM bypasses the matrix entirely).
  */
 export function useScenarioCapabilities() {

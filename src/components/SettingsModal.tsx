@@ -34,10 +34,10 @@ interface SettingGroup {
 const SETTING_GROUPS: SettingGroup[] = [
   {
     title: 'Turn start & actions',
-    note: 'The four turn-start values: unit MP (above), unit actions (above), hero MP = the hero’s full effective max (formation × base — derived, not a setting), hero actions (above).',
+    note: 'The four turn-start values: unit MP (above), unit actions (above), hero MP = the hero\'s full effective max (formation x base - derived, not a setting), hero actions (above).',
     fields: [
       { key: 'actions_per_turn', label: 'Unit actions per turn', hint: 'Actions a non-hero unit starts each turn with (default 2). 1 action = one full move pool.' },
-      { key: 'turn_start_mp', label: 'Unit turn-start MP', hint: 'Materialised MP a non-hero unit starts each turn with (default 0). Units convert actions into full MP pools as they move. Heroes instead start at their full effective MP (their hex/formation max) — not covered by this value.' },
+      { key: 'turn_start_mp', label: 'Unit turn-start MP', hint: 'Materialised MP a non-hero unit starts each turn with (default 0). Units convert actions into full MP pools as they move. Heroes instead start at their full effective MP (their hex/formation max) - not covered by this value.' },
       { key: 'hero_actions_per_turn', label: 'Hero actions per turn', hint: 'Actions a hero starts each turn with (default 5). Each converted action grants maxMP / 5 MP; heroes also start with full effective MP.' },
     ],
   },
@@ -52,9 +52,9 @@ const SETTING_GROUPS: SettingGroup[] = [
     title: 'Movement & turning',
     fields: [
       { key: 'formation_change_cost_per_step', label: 'Formation change cost', hint: "Fraction of the unit's current effective MP pool charged per formation change (default 0.5 = 50%). Never more than one action, never below 1 MP." },
-      { key: 'about_turn_cost_foot', label: 'About-turn MP (foot)', hint: 'MP for a 180° about-turn by foot units (default 1). Free for Hero / Scattered / free-move.' },
-      { key: 'about_turn_cost_mounted', label: 'About-turn MP (mounted)', hint: 'MP for a 180° about-turn by mounted units (default 2). Mounted Close Order cannot about-turn at all.' },
-      { key: 'about_turn_org_penalty', label: 'About-turn org penalty', hint: 'Organization levels lost on a 180° about-turn (default 1).' },
+      { key: 'about_turn_cost_foot', label: 'About-turn MP (foot)', hint: 'MP for a 180deg about-turn by foot units (default 1). Free for Hero / Scattered / free-move.' },
+      { key: 'about_turn_cost_mounted', label: 'About-turn MP (mounted)', hint: 'MP for a 180deg about-turn by mounted units (default 2). Mounted Close Order cannot about-turn at all.' },
+      { key: 'about_turn_org_penalty', label: 'About-turn org penalty', hint: 'Organization levels lost on a 180deg about-turn (default 1).' },
       { key: 'map_pan_step', label: 'Map pan step (px)', hint: 'Screen pixels the map pans per WASD keypress (default 6).' },
     ],
   },
@@ -71,11 +71,11 @@ const SETTING_GROUPS: SettingGroup[] = [
   {
     title: 'Threat & morale',
     fields: [
-      { key: 'ship_atmosphere_pool_ratio', label: 'Ship MP/FP drain ratio', hint: 'When a ship spends one atmosphere pool, the other drains by floor(spent × ratio). Default 1.' },
+      { key: 'ship_atmosphere_pool_ratio', label: 'Ship MP/FP drain ratio', hint: 'When a ship spends one atmosphere pool, the other drains by floor(spent x ratio). Default 1.' },
       { key: 'threat_increment_level', label: 'Threat by level (bands)', hint: 'Threat rating contributed by a unit level, as bands [{min,value}] evaluated highest-min first.' },
       { key: 'threat_increment_troop_count', label: 'Threat by troop count (bands)', hint: 'Threat rating contributed by the current troop count, as bands [{min,value}] evaluated highest-min first.' },
       { key: 'charging_threat_multiplier', label: 'Charging threat multiplier', hint: 'Threat-rating multiplier while a unit is charging (default 2).' },
-      { key: 'wounds_morale_factor', label: 'Wounds morale factor', hint: "Morale penalty from wounds = −floor((1 − hp%) × factor) (default 10)." },
+      { key: 'wounds_morale_factor', label: 'Wounds morale factor', hint: "Morale penalty from wounds = -floor((1 - hp%) x factor) (default 10)." },
       { key: 'isolation_penalty', label: 'Isolation morale penalty', hint: 'Morale penalty when a unit is isolated (no friendly within range) (default 1).' },
     ],
   },
@@ -172,7 +172,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       <div className="w-1/2 min-w-0">
         <div className="text-sm text-yellow-300 flex items-center gap-1">
           <span className="truncate" title={hint ?? undefined}>{label}</span>
-          {hint && <span className="text-gray-500 cursor-help shrink-0" title={hint}>ⓘ</span>}
+          {hint && <span className="text-gray-500 cursor-help shrink-0" title={hint}>i</span>}
         </div>
         {!keyIsLabel && <div className="text-[10px] text-gray-500 font-mono truncate">{key}</div>}
       </div>
@@ -190,7 +190,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                 onClick={() => toggleExpanded(key, raw)}
                 className="text-xs text-gray-300 hover:text-white font-mono"
               >
-                {open ? '▾ Hide JSON' : '▸ Edit JSON'}
+                {open ? 'Hide JSON' : 'Edit JSON'}
               </button>
             </div>
           </div>
@@ -280,7 +280,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
             disabled={saving}
             className="px-4 py-2 bg-green-800 border-2 border-yellow-400 text-white rounded hover:bg-green-700 transition disabled:opacity-50"
           >
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? 'Saving...' : 'Save'}
           </button>
         </div>
       </div>

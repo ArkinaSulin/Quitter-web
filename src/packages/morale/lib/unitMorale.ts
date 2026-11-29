@@ -7,7 +7,7 @@ import { isHostile, sameAlliance } from '@/packages/primitives';
 import { isAirborne, verticalGapDown, withinVerticalGap, MapStructures, edgeStructureHeightBetween } from '@/packages/movement';
 import { StructureTemplate } from '@/types/structure';
 
-// Code fallbacks match migration 042 seeds — correct until the cache is loaded.
+// Code fallbacks match migration 042 seeds - correct until the cache is loaded.
 const DEFAULT_LEVEL_BANDS: SettingBand[] = [
   { min: 19, value: 6 },
   { min: 13, value: 5 },
@@ -26,7 +26,7 @@ const DEFAULT_TROOP_BANDS: SettingBand[] = [
 ];
 
 /**
- * A unit is routing when it sits in the 'Routed' formation — the single source
+ * A unit is routing when it sits in the 'Routed' formation - the single source
  * of truth. There is no separate routing flag: every rout writes the formation
  * (and only the formation), so the flag was removed as redundant.
  */
@@ -36,7 +36,7 @@ export function isUnitRouted(unit: { currentFormation?: string }): boolean {
 
 export function computeThreatRating(unit: Unit): number {
   const levelComp = getBandSetting('threat_increment_level', DEFAULT_LEVEL_BANDS, unit.level);
-  // Threat increment by size is intentionally NOT a setting — fixed formula.
+  // Threat increment by size is intentionally NOT a setting - fixed formula.
   const sizeComp = (unit.sizeCategory / 100) ** 2;
   const countComp = getBandSetting('threat_increment_troop_count', DEFAULT_TROOP_BANDS, unit.currentTroopCount);
   return levelComp + sizeComp + countComp;
@@ -48,7 +48,7 @@ export const HERO_HALF_THREAT_MAX_SIZE = 200; // Large (200) and under
 /**
  * The threat a unit EXERTS on others. Heroes of Large size or smaller are a
  * single token that can turn and act any direction; Scattered units are a loose
- * swarm with no frontage — both exert only HALF their raw rating. Bigger heroes
+ * swarm with no frontage - both exert only HALF their raw rating. Bigger heroes
  * and formed units exert the full rating.
  */
 export function exertedThreatRating(unit: Unit): number {
@@ -61,7 +61,7 @@ export function exertedThreatRating(unit: Unit): number {
 export interface KillZoneQuery {
   /** Elevation the target stands at (same-elevation rule + vertical gap). */
   targetElevation: number;
-  /** The unit's own hex surface (`structureSurfaceAt`) — airborne gate. Default 0. */
+  /** The unit's own hex surface (`structureSurfaceAt`) - airborne gate. Default 0. */
   ownSurface?: number;
   /** Extra per-unit exclusion (e.g. heroes / attached units for movement ZoC). */
   exclude?: (unit: Unit) => boolean;
@@ -73,14 +73,14 @@ export interface KillZoneQuery {
 }
 
 /**
- * The ONE kill-zone / zone-of-control predicate — does `unit` dominate `hex`
+ * The ONE kill-zone / zone-of-control predicate - does `unit` dominate `hex`
  * for a target at `targetElevation`? The shape: the **two front hexes at the
- * same elevation**, plus — for an actually-airborne flyer — its **own hex
+ * same elevation**, plus - for an actually-airborne flyer - its **own hex
  * 1..10 ft below**. Scattered/Routed/hidden/dead units impose nothing; heroes
  * are handled separately (`heroThreatAgainst`).
  *
  * Shared by `isInKillZone` (morale/point-blank/AGR), `computeThreatHexes`
- * (movement overlay) and `imposesZocOn` (disengage) — the last two pass
+ * (movement overlay) and `imposesZocOn` (disengage) - the last two pass
  * `exclude`/`requireFormed` for the movement-ZoC gates. `ownSurface` is the
  * unit's own hex surface so a fly-capable garrison on a structure is grounded.
  */
@@ -137,16 +137,16 @@ export function calcIsolation(unit: Unit, units: Unit[], alliances: Record<strin
 
 /**
  * Enemy threat imposed on `unit`: the sum of the threat ratings of every enemy
- * whose footprint contains `unit` — a **formed** enemy through its kill zone, a
+ * whose footprint contains `unit` - a **formed** enemy through its kill zone, a
  * **hero** through `heroThreatAgainst`, a **Scattered** enemy through its loose
  * footprint (half rating). Routed enemies impose nothing. For formed units,
- * merely being adjacent is not enough — the enemy must be facing you.
+ * merely being adjacent is not enough - the enemy must be facing you.
  *
  * Directional multiplier: the subject's formation `threat_arcs` /
  * `double_threat_arcs` (via `getThreatMode`) scale each threat by the arc the
- * enemy occupies relative to the subject's facing — normal formations double
- * threat from the **two rear hexes** (×2), front/flank ×1. Scattered/Hero are
- * uniform (×1); this is data-driven so custom rows can differ.
+ * enemy occupies relative to the subject's facing - normal formations double
+ * threat from the **two rear hexes** (x2), front/flank x1. Scattered/Hero are
+ * uniform (x1); this is data-driven so custom rows can differ.
  */
 export function calcEnemyThreats(
   unit: Unit,
@@ -167,7 +167,7 @@ export function calcEnemyThreats(
       totalSum += heroThreatAgainst(other, unit, units) * mult;
     } else if (other.currentFormation === 'Scattered') {
       // A Scattered unit exerts HALF its rating over its loose footprint
-      // (6 adjacent same-elevation + own hex ±10 ft) — it imposes no ZoC.
+      // (6 adjacent same-elevation + own hex +/-10 ft) - it imposes no ZoC.
       if (withinAdjacencyFootprint(other, unit)) totalSum += exertedThreatRating(other) * mult;
     } else if (isInKillZone(other, unit.hex, unit.elevation)) {
       totalSum += computeThreatRating(other) * mult;
@@ -182,9 +182,9 @@ export function calcEnemyThreats(
 }
 
 /**
- * The universal DIRECTIONLESS adjacency footprint — the **8 surrounding hexes**:
+ * The universal DIRECTIONLESS adjacency footprint - the **8 surrounding hexes**:
  * all six adjacent hexes at the **SAME elevation**, plus the unit's own hex
- * within 10 ft (up OR down). Used for morale concerns that are not directional —
+ * within 10 ft (up OR down). Used for morale concerns that are not directional -
  * isolation, the hero aura/inspiration, the capacity bonus, and the loose
  * (hero/Scattered) threat footprint. NOT the melee rule (which is front-only for
  * a formed unit).
@@ -202,11 +202,11 @@ export function withinAdjacencyFootprint(
 /**
  * A hero's threat contribution against `victim` (0 = no threat):
  * - a protected (back-attached) hero exerts nothing;
- * - an attached hero uses its HOST's footprint — a hero-on-hero MOUNT therefore
+ * - an attached hero uses its HOST's footprint - a hero-on-hero MOUNT therefore
  *   sums mount + rider (both counted once); a front-attached hero on a normal
  *   unit threatens only through that host's kill zone;
  * - a lone hero threatens its loose footprint (6 adjacent same-elevation + own
- *   hex ±10 ft) — threat only, a hero never imposes a ZoC;
+ *   hex +/-10 ft) - threat only, a hero never imposes a ZoC;
  * - the rating is `exertedThreatRating` (Large-and-under heroes half).
  */
 export function heroThreatAgainst(hero: Unit, victim: Unit, units: Unit[]): number {
@@ -231,7 +231,7 @@ export function heroThreatAgainst(hero: Unit, victim: Unit, units: Unit[]): numb
 export const HERO_INSPIRATION_BONUS = 1;
 
 // Ambient scenario flag (`scenarios.hero_morale_boost_enabled`), set by
-// ScenarioMap — mirrors how settingsCache feeds pure libs. Tests can pass the
+// ScenarioMap - mirrors how settingsCache feeds pure libs. Tests can pass the
 // `heroBoostEnabled` param explicitly instead.
 let heroMoraleBoostEnabled = false;
 export function setHeroMoraleBoostEnabled(enabled: boolean): void { heroMoraleBoostEnabled = enabled; }
@@ -246,8 +246,8 @@ export function isZocPursuitEnabled(): boolean { return zocPursuitEnabled; }
 
 /**
  * Hero aura on `unit`: the strongest single HERO (same alliance, alive, visible,
- * within the hero's **8-hex footprint** — 6 adjacent hexes at the same elevation
- * + the hero's own hex ≤10 ft up/down) whose Commanding Presence is positive.
+ * within the hero's **8-hex footprint** - 6 adjacent hexes at the same elevation
+ * + the hero's own hex <=10 ft up/down) whose Commanding Presence is positive.
  * Presence = `moraleBoost`; while the hero is inspired it upgrades to
  * `moraleBoost + 1` (even from 0). Non-hero sources are inert; several heroes
  * do not stack (max). Returns 0 when nothing applies.
@@ -274,7 +274,7 @@ export function calcMoraleBoostInfo(unit: Unit, units: Unit[], alliances: Record
 /**
  * Total morale modifier for a unit: wounds + isolation + kill-zone threats +
  * the formation's morale bonus + the hero aura (`heroBoost`). `formation` is the
- * unit's formation row or null — used for its morale bonus AND its
+ * unit's formation row or null - used for its morale bonus AND its
  * `threat_arcs`/`double_threat_arcs` (rear threat doubles).
  * `heroBoostEnabled` defaults to the ambient scenario flag (set by ScenarioMap
  * from `scenarios.hero_morale_boost_enabled`).
@@ -299,7 +299,7 @@ export function computeEffectiveMoraleModifier(
  * and it is subject to morale (not fearless / already routing).
  *
  * Consulted only AFTER an attack (combat or spell): standing in threat or being
- * isolated can drop morale to zero, but it never routs a unit by itself — only
+ * isolated can drop morale to zero, but it never routs a unit by itself - only
  * an attack can turn a morale break into a rout.
  */
 export function shouldRout(

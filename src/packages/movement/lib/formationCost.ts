@@ -4,15 +4,15 @@
 // getFormationChangeCost())). The remainder then rescales proportionally to the
 // new formation's effective max, floored and clamped. Because the cost is a
 // fraction of the current pool it can never exceed one action and never drops
-// below 1 MP — slow formations (Phalanx effective 1-2) change for 1 MP, fast
+// below 1 MP - slow formations (Phalanx effective 1-2) change for 1 MP, fast
 // ones pay a proportional share, so no one shifts through formations cheaply.
 // The cost is paid from already-materialized MP first, then by converting one
 // action into a full pool per the "1 action = 1 full MP pool" economy (same
-// refill rule as applyMpSpend). Actions may go negative — soft enforcement.
+// refill rule as applyMpSpend). Actions may go negative - soft enforcement.
 import { getOrganizationLevel, Unit } from '@/types/gameProtocol';
 import { getSetting } from '@/packages/infra';
 
-/** Code fallback for the formation-change fraction — matches migration 049 seed. */
+/** Code fallback for the formation-change fraction - matches migration 049 seed. */
 export const FORMATION_CHANGE_COST = 0.5;
 
 export function getFormationChangeCost(): number {
@@ -22,7 +22,7 @@ export function getFormationChangeCost(): number {
 /**
  * MP cost of a formation change from a formation with the given effective max:
  * a flat fraction of the pool, rounded up, floored at 1. Never exceeds one full
- * pool (one action) because the fraction is ≤ 1.
+ * pool (one action) because the fraction is <= 1.
  */
 export function getFormationChangeMpCost(oldMax: number): number {
   return Math.max(1, Math.ceil(oldMax * getFormationChangeCost()));
@@ -100,7 +100,7 @@ export function nextLowerFormation(currentFormation: string): string | null {
 
 /**
  * The highest formation at or below `maxOrg`, walking down the standard chain
- * (Phalanx/Shield Wall → Close Order → Open Order → Scattered). Returns the
+ * (Phalanx/Shield Wall -> Close Order -> Open Order -> Scattered). Returns the
  * current formation unchanged when it already satisfies the cap.
  */
 export function formationAtOrBelow(currentFormation: string, maxOrg: number): string {

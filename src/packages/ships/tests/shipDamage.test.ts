@@ -7,7 +7,7 @@ import {
 describe('ship weapon damage', () => {
   it('uses the authored Damage field', () => {
     expect(resolveShipWeaponDamage({ damage: '6d10' })).toBe('6d10');
-    expect(resolveShipWeaponDamage({ damage: '' })).toBe('—');
+    expect(resolveShipWeaponDamage({ damage: '' })).toBe('-');
   });
 });
 
@@ -17,7 +17,7 @@ describe('ram damage dice', () => {
     expect(ramDamageDice(75, 3).dice).toBe('7d3');
   });
 
-  it('clamps dice count to 1–16 and faces to 1–12', () => {
+  it('clamps dice count to 1-16 and faces to 1-12', () => {
     expect(ramDamageDice(4, 0)).toEqual({ count: 1, faces: 1, dice: '1d1' });
     expect(ramDamageDice(500, 30)).toEqual({ count: 16, faces: 12, dice: '16d12' });
   });

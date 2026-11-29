@@ -1,5 +1,5 @@
 // src/components/ScenarioMap/AddEffectModal.tsx
-// 'use client' — the "Effects…" dialog opened from a unit's context menu.
+// 'use client' - the "Effects..." dialog opened from a unit's context menu.
 // Lists the effect library (map_effect_templates: composites, Sleep, zones), applies
 // the chosen template to the unit or drops it as a ground zone on the unit's hex,
 // edits/removes the unit's active effects, and edits/clones/drops the ground zones
@@ -91,8 +91,8 @@ export function AddEffectModal({
     <div className="absolute inset-0 z-[260] bg-black/50 flex items-center justify-center" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-5 w-[460px] text-white space-y-3" onMouseDown={e => e.stopPropagation()}>
         <div className="flex items-center justify-between">
-          <p className="font-semibold text-yellow-300">Effects — {unit.unitName}</p>
-          <button className="text-gray-400 hover:text-white" onClick={onClose}>✕</button>
+          <p className="font-semibold text-yellow-300">Effects - {unit.unitName}</p>
+          <button className="text-gray-400 hover:text-white" onClick={onClose}>X</button>
         </div>
 
         {templates.length === 0 ? (
@@ -107,12 +107,12 @@ export function AddEffectModal({
                 onChange={(e) => setTemplateId(e.target.value)}
               >
                 {templates.map(t => (
-                  <option key={t.id} value={t.id}>{t.name} — {t.description}</option>
+                  <option key={t.id} value={t.id}>{t.name} - {t.description}</option>
                 ))}
               </select>
               {template && (
                 <p className="text-[11px] text-gray-500 mt-1">
-                  {template.scope} · {template.modifiers.map(modifierSummary).join(', ') || '—'}
+                  {template.scope} - {template.modifiers.map(modifierSummary).join(', ') || '-'}
                 </p>
               )}
             </div>
@@ -138,7 +138,7 @@ export function AddEffectModal({
               )}
             </div>
 
-            <label className="block text-xs text-gray-400">Count on the turn of…
+            <label className="block text-xs text-gray-400">Count on the turn of...
               <select className="w-full bg-gray-800 border border-gray-600 rounded px-2 py-1 text-sm mt-1" value={tempo} onChange={(e) => setTempo(e.target.value)}>
                 <option value="every-turn">Every alliance activation (DM)</option>
                 {teamOptions.map(t => <option key={t} value={t}>{t} team</option>)}
@@ -176,13 +176,13 @@ export function AddEffectModal({
                   <span className="flex items-center gap-2">
                     <span className="inline-block w-3 h-3 rounded-full" style={{ background: e.color }} />
                     {e.name}
-                    <span className="text-gray-400 text-xs">{effectAmountText(e)} · {e.turnsLeft} turn{e.turnsLeft === 1 ? '' : 's'}</span>
+                    <span className="text-gray-400 text-xs">{effectAmountText(e)} - {e.turnsLeft} turn{e.turnsLeft === 1 ? '' : 's'}</span>
                   </span>
                   <span className="flex items-center gap-2">
                     {onEditEffect && (
                       <button className="text-yellow-300 hover:text-yellow-200 text-xs" onClick={() => { onEditEffect(e); onClose(); }}>Edit</button>
                     )}
-                    <button className="text-red-400 hover:text-red-300 text-xs" onClick={() => onRemove(e.key)}>✕</button>
+                    <button className="text-red-400 hover:text-red-300 text-xs" onClick={() => onRemove(e.key)}>X</button>
                   </span>
                 </div>
               ))}
@@ -199,12 +199,12 @@ export function AddEffectModal({
                   <span className="flex items-center gap-2">
                     <span className="inline-block w-3 h-3 rounded-full" style={{ background: z.color }} />
                     {z.name}
-                    <span className="text-gray-400 text-xs">{effectAmountText(z)} · {z.turnsLeft} turn{z.turnsLeft === 1 ? '' : 's'}</span>
+                    <span className="text-gray-400 text-xs">{effectAmountText(z)} - {z.turnsLeft} turn{z.turnsLeft === 1 ? '' : 's'}</span>
                   </span>
                   <span className="flex items-center gap-2">
                     {onEditZone && <button className="text-yellow-300 hover:text-yellow-200 text-xs" onClick={() => { onEditZone(z); onClose(); }}>Edit</button>}
                     {onCloneZone && <button className="text-cyan-300 hover:text-cyan-200 text-xs" onClick={() => { onCloneZone(z); onClose(); }}>Clone</button>}
-                    {onDropZone && <button className="text-red-400 hover:text-red-300 text-xs" onClick={() => onDropZone(z)}>✕</button>}
+                    {onDropZone && <button className="text-red-400 hover:text-red-300 text-xs" onClick={() => onDropZone(z)}>X</button>}
                   </span>
                 </div>
               ))}

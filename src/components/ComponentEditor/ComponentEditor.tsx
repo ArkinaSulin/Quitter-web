@@ -1,6 +1,6 @@
 'use client';
 
-// Component Workshop — one editor over the two ship catalogs:
+// Component Workshop - one editor over the two ship catalogs:
 //   Components (ship_components: built-in + optional)
 //   Weapons    (ship_weapons)
 //
@@ -66,7 +66,10 @@ function freshTemplate(kind: ShipCatalogKind): ShipComponentTemplate {
     range: 1,
     maxRange: 1,
     reloadSteps: 0,
-    maxTargets: 1,
+    maxTargets: 0,
+    numberOfAttacks: 1,
+    grapple: false,
+    ramType: 'none',
     magicDimension: 0,
     threat: 0,
     shape: 'circle',
@@ -74,7 +77,6 @@ function freshTemplate(kind: ShipCatalogKind): ShipComponentTemplate {
     saveDC: 10,
     onSaveHalfOrNeg: true,
     ac: 10,
-    isRam: false,
     terrainLegs: false,
     groundMp: 0,
   };
@@ -110,8 +112,8 @@ export default function ComponentEditor({ readOnly: capabilityReadOnly }: { read
     usage: ComponentUsage[];
   } | null>(null);
 
-const COMPONENT_SELECT = 'id,name,mass,crew,cost,hittable,built_in,can_combine,dt,ac,is_ram,is_terrain_legs,ground_mp,owner_id';
-const WEAPON_SELECT = 'id,name,mass,damage,min_range,range,max_range,reload_steps,max_targets,threat,dt,crew,cost,ammo_cost,magic_dimension,shape,saving_throw,save_dc,on_save_half_or_neg,ac,owner_id';
+const COMPONENT_SELECT = 'id,name,mass,crew,cost,hittable,built_in,can_combine,dt,ac,is_terrain_legs,ground_mp,owner_id';
+const WEAPON_SELECT = 'id,name,mass,damage,min_range,range,max_range,reload_steps,number_of_attacks,max_targets,grapple,ram_type,threat,dt,crew,cost,ammo_cost,magic_dimension,shape,saving_throw,save_dc,on_save_half_or_neg,ac,owner_id';
 
   const load = useCallback(async (): Promise<ShipComponentTemplate[]> => {
     const [componentsRes, weaponsRes, armorsRes] = await Promise.all([
@@ -262,7 +264,7 @@ const WEAPON_SELECT = 'id,name,mass,damage,min_range,range,max_range,reload_step
           : null);
       if (saved) {
         if (draft.terrainLegs && !saved.terrainLegs) {
-          setStatus('Terrain legs did not persist — check the ship_components schema/cache.');
+          setStatus('Terrain legs did not persist - check the ship_components schema/cache.');
         } else {
           setStatus('Saved.');
         }
@@ -311,7 +313,7 @@ const WEAPON_SELECT = 'id,name,mass,damage,min_range,range,max_range,reload_step
             .slice(0, 3)
             .join(', ');
           setStatus(
-            `Used by another DM's ship (${names}${foreign.size > 3 ? ', …' : ''}). `
+            `Used by another DM's ship (${names}${foreign.size > 3 ? ', ...' : ''}). `
             + 'Clone it under a new name instead of deleting it.',
           );
           return;
@@ -422,7 +424,7 @@ const WEAPON_SELECT = 'id,name,mass,damage,min_range,range,max_range,reload_step
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search…"
+            placeholder="Search..."
             className="w-full bg-gray-800 text-white text-xs rounded px-2 py-1.5 border border-gray-700 focus:border-amber-400 outline-none mb-2"
           />
           <OwnerFilterSelect
@@ -448,8 +450,8 @@ const WEAPON_SELECT = 'id,name,mass,damage,min_range,range,max_range,reload_step
                 >
                   {row.name || '(unnamed)'}
                   <span className="block text-[10px] text-gray-400">
-                    {Math.round(row.massPct * 100)}% mass · AC {row.ac} · HP ×{row.hpMult}
-                    {' · '}{(row.costPerTon ?? 0).toLocaleString()}gp/ton
+                    {Math.round(row.massPct * 100)}% mass - AC {row.ac} - HP x{row.hpMult}
+                    {' - '}{(row.costPerTon ?? 0).toLocaleString()}gp/ton
                   </span>
                   <span className="mt-0.5 block">
                     <OwnerChip ownership={ownership} ownerId={row.ownerId} />
@@ -470,8 +472,8 @@ const WEAPON_SELECT = 'id,name,mass,damage,min_range,range,max_range,reload_step
                   {row.name || '(unnamed)'}
                   <span className="block text-[10px] text-gray-400">
                     {row.builtIn ? 'Built-in' : KIND_SINGULAR[row.kind]}
-                    {' · '}{row.mass} ton{row.mass === 1 ? '' : 's'} · {row.cost}gp
-                    {row.kind === 'weapon' ? ` · ${row.damage}` : ''}
+                    {' - '}{row.mass} ton{row.mass === 1 ? '' : 's'} - {row.cost}gp
+                    {row.kind === 'weapon' ? ` - ${row.damage}` : ''}
                   </span>
                   <span className="mt-0.5 block">
                     <OwnerChip ownership={ownership} ownerId={row.ownerId} />
@@ -557,7 +559,7 @@ const WEAPON_SELECT = 'id,name,mass,damage,min_range,range,max_range,reload_step
                     </label>
                   </div>
                   <p className="text-[11px] text-gray-500">
-                    Dry-dock armor is billed as cost per ton × tons added. Wood at 0% mass therefore has no equipment line.
+                    Dry-dock armor is billed as cost per ton x tons added. Wood at 0% mass therefore has no equipment line.
                   </p>
                 </div>
                 {!readOnly && (
@@ -647,7 +649,7 @@ const WEAPON_SELECT = 'id,name,mass,damage,min_range,range,max_range,reload_step
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
           <div className="bg-gray-800 p-5 rounded-lg w-[460px] border border-gray-700">
             <h2 className="text-lg font-bold text-white mb-2">
-              Delete {KIND_SINGULAR[deleteTarget.draft.kind].toLowerCase()} “{deleteTarget.draft.name}”?
+              Delete {KIND_SINGULAR[deleteTarget.draft.kind].toLowerCase()} "{deleteTarget.draft.name}"?
             </h2>
             {deleteTarget.usage.length > 0 ? (
               <>
@@ -683,7 +685,7 @@ const WEAPON_SELECT = 'id,name,mass,damage,min_range,range,max_range,reload_step
                 disabled={busy}
                 className="px-4 py-2 bg-red-800 border border-red-400 text-white rounded hover:bg-red-700 disabled:opacity-50"
               >
-                {busy ? 'Deleting…' : 'Delete'}
+                {busy ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>

@@ -25,6 +25,8 @@ interface TopBarProps {
   alliances: Record<string, AllianceGroup>;
   handleEndTurn: () => void;
   isEndingTurn: boolean;
+  /** AI move assist is executing (or planning) - End Turn is blocked until done. */
+  aiBusy?: boolean;
   handleToggleFreeMove: () => void;
   freeMove: boolean;
   /** Seconds left before Free Move auto-disables (null when no countdown is armed). */
@@ -66,6 +68,7 @@ export function TopBar(props: TopBarProps) {
     alliances,
     handleEndTurn,
     isEndingTurn,
+    aiBusy,
     handleToggleFreeMove,
     freeMove,
     freeMoveRemaining,
@@ -114,15 +117,15 @@ export function TopBar(props: TopBarProps) {
           <button
             onClick={onTogglePlayerMode}
             title={gmAsPlayer
-              ? 'Playing as a player — click to return to DM mode'
-              : 'DM mode — click to play as a player'}
+              ? 'Playing as a player - click to return to DM mode'
+              : 'DM mode - click to play as a player'}
             className={`text-lg font-semibold hover:underline ${gmAsPlayer ? 'text-amber-300' : 'text-white'}`}
           >
-            Scenario Map - {roleLabel}{myTeam ? ` · ${myTeam}` : ''}
+            Scenario Map - {roleLabel}{myTeam ? ` - ${myTeam}` : ''}
           </button>
         ) : (
           <span className="text-white text-lg font-semibold">
-            Scenario Map - {roleLabel}{myTeam ? ` · ${myTeam}` : ''}
+            Scenario Map - {roleLabel}{myTeam ? ` - ${myTeam}` : ''}
           </span>
         )}
         {!controlsLocked && (
@@ -178,14 +181,15 @@ export function TopBar(props: TopBarProps) {
         {!controlsLocked && (() => {
           // Alliance-wide End Turn: from turn 1 on, any player whose alliance holds
           // the turn may advance it; free play (null alliance) stays GM-only. A
-          // player needs an assigned team — the server's END_TURN gate requires
+          // player needs an assigned team - the server's END_TURN gate requires
           // sp.team IS NOT NULL, so don't show the button to teamless players.
           const canEndTurn = isGM || (!!myTeam && currentTurnAlliance !== null && allianceOf(myTeam, alliances) === currentTurnAlliance);
+          const endTurnBlocked = isEndingTurn || !!aiBusy;
           return (
             <button
               onClick={canEndTurn ? handleEndTurn : undefined}
-              disabled={!canEndTurn || isEndingTurn}
-              title={canEndTurn ? 'Advance to the next group' : currentTurnAlliance === null ? 'Only the DM can end free play' : 'Only the current alliance can end the turn'}
+              disabled={!canEndTurn || endTurnBlocked}
+              title={aiBusy ? 'Finish or cancel the AI execute first' : canEndTurn ? 'Advance to the next group' : currentTurnAlliance === null ? 'Only the DM can end free play' : 'Only the current alliance can end the turn'}
               className={`px-3 py-1 rounded shadow-lg text-sm ${
                 currentTurnAlliance === null
                   ? 'bg-gray-700 hover:bg-gray-600 text-white'
@@ -194,9 +198,9 @@ export function TopBar(props: TopBarProps) {
                     : currentTurnAlliance === 'neutral'
                       ? 'bg-[#E0E0E0] hover:bg-[#d0d0d0] text-black'
                       : 'bg-[#0072B2] hover:bg-[#00619c] text-white'
-              } ${!canEndTurn || isEndingTurn ? 'opacity-50 cursor-not-allowed' : ''}`}
+              } ${!canEndTurn || endTurnBlocked ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              {`${shipMode === 'wildspace' && currentTurnAlliance !== null ? 'End Step' : 'End Turn'}${isEndingTurn ? '…' : ''}${currentTurnAlliance === null ? ' (Free Play)' : ` (${currentTurnAlliance})`}`}
+              {`${shipMode === 'wildspace' && currentTurnAlliance !== null ? 'End Step' : 'End Turn'}${isEndingTurn ? '...' : ''}${currentTurnAlliance === null ? ' (Free Play)' : ` (${currentTurnAlliance})`}`}
             </button>
           );
         })()}
@@ -235,7 +239,7 @@ export function TopBar(props: TopBarProps) {
             className="px-3 py-1 rounded shadow-lg text-sm bg-indigo-700 hover:bg-indigo-600 text-white"
             title="Scenario statistics (troop kills, levels, HP, status)"
           >
-            📊 Stats
+            Stats
           </button>
         )}
         {(isGM || !!myTeam) && !controlsLocked && (
@@ -244,7 +248,7 @@ export function TopBar(props: TopBarProps) {
             className="px-3 py-1 rounded shadow-lg text-sm bg-gray-800 hover:bg-gray-700 text-white"
             title="Scenario settings"
           >
-            ⚙ Settings
+            Settings
           </button>
         )}
         {!replayMode && editMode && !controlsLocked && (
