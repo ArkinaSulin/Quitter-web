@@ -10,6 +10,7 @@ const KIND_ORDER: ShipRefitLineKind[] = [
   'labour_addition',
   'labour_remove_patch',
   'repair',
+  'box_repair',
   'equipment_component',
   'equipment_weapon',
   'equipment_armor',
@@ -38,6 +39,7 @@ function quantity(value: number, unit: string): string {
   const rounded = Math.round(value * 10) / 10;
   if (unit === 'HP') return `${rounded} HP`;
   if (unit === 'person') return `${rounded} ${rounded === 1 ? 'person' : 'people'}`;
+  if (unit === 'box') return `${rounded} ${rounded === 1 ? 'box' : 'boxes'}`;
   return `${rounded} ${unit}${rounded === 1 ? '' : 's'}`;
 }
 
@@ -74,7 +76,7 @@ export function DryDockInvoice({
 
       <div className="divide-y divide-gray-800 rounded border border-gray-700">
         {ordered.length === 0 && (
-          <div className="p-2 text-gray-500">No billable changes. Crew and cargo edits cost nothing.</div>
+          <div className="p-2 text-gray-500">No billable changes. Crew and most cargo edits cost nothing; restocked repair kits are 1,000 gp each.</div>
         )}
         {ordered.map((line, index) => {
           const header = line.kind !== lastKind && KIND_LABEL[line.kind] ? KIND_LABEL[line.kind] : null;

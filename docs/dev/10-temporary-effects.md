@@ -37,7 +37,7 @@ melee/ranged for `attack`/`damage`).
   `baselineAc − shieldPenalty + max(formationAc, coverAcBonus, wallCover) +
   directAcBonus + auraAc`, with formation AC front/flank-only (rear = 0), zone cover
   360°, and wall cover directional (melee **and** ranged). That single call supplies the
-  unit tooltip's **melee / ranged / rear** AC, the combat roll, verbose combat,
+  unit tooltip's **melee / ranged / rear** AC, the combat roll, verbose messages,
   the AI planner and reactions. (So an `ac` buff is now correct in both the
   tooltip and the roll.)
   - The self readers for the flat combat channels mirror it: `effectAttackBonus` /
@@ -81,7 +81,7 @@ disadvantage — normal roll`).
   uses the hero's own flags + the target's `grant_*` (its own `advantage` /
   `disadvantage` ride `AttackerHeroProfile`).
 - The chat message states the cause on the volley line; verbose adds the
-  `[adv]`/`[dis]` tag and the two-die pair (`units/verboseCombat.formatAttackRolls`).
+  `[adv]`/`[dis]` tag and the two-die pair (`units/verboseMessages.formatAttackRolls`).
 - The AI planner's `hitChance` applies the same mode so expected damage tracks
   the effects.
 
@@ -124,7 +124,7 @@ One sub-step per affected unit, `effects` collapsed to a single from-original
 → to-final change so undo never restores an intermediate draft. Each DoT/entry
 damage resolution also emits an `EffectDamageEvent` (per-troop rolls, saves, troop
 counts) that the engine turns into a chat line — **who**, how many **troops
-affected**, and the **damage taken**; `verbose_combat` adds every roll
+affected**, and the **damage taken**; `verbose_messages` adds every roll
 (`UnitEffects.resolveEffectDamage` / `describeEffectDamage`).
 
 Effect damage follows the **universal damage rule** (`src/packages/primitives/lib/damage.ts`): every
@@ -134,7 +134,7 @@ HP and **never below 1** (`clampDamage`). A full saving-throw negate is the only
 at 1 and capped at the troop's HP too. The verbose line pairs the damage roll with
 its save: `1d2 per troop DC 16 → 2(18→1), 1(13→1), 2(3→2), 1(20→0) (Σ 6)`
 (`damageRoll(saveTotal→applied)`). Magic (`combat/spellDamage.ts`) keeps a **single
-shared damage roll** but the same display: `units/verboseCombat.formatSpellRollLine`
+shared damage roll** but the same display: `units/verboseMessages.formatSpellRollLine`
 prints `21 (1,1,1,2,3,4,4,5) per troop DC 16 → 18→10, 13→21, 3→21, 20→10`.
 
 ## Catalog (apply UI offers; magnitude/duration overridable)

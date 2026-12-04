@@ -4,7 +4,7 @@
 // The form body is the same `WeaponFields` the Add/Edit Weapon modal uses.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/packages/infra/supabase';
-import { blankWeapon, validateWeapon } from '@/packages/units';
+import { blankWeapon, validateWeapon, weaponTypePrefix } from '@/packages/units';
 import { LibraryWeapon, mapWeaponRow, mapWeaponToRow, type OwnershipFilter } from '@/packages/infra';
 import { refreshAndReselect } from '@/packages/world';
 import { WeaponFields } from '@/components/WeaponEditor/WeaponFields';
@@ -159,7 +159,7 @@ export default function WeaponEditor({ readOnly: capabilityReadOnly }: { readOnl
               onClick={() => select(w)}
               className={`w-full text-left text-xs px-2 py-1.5 rounded border ${draft?.id === w.id ? 'bg-yellow-700/40 border-yellow-500' : 'bg-gray-800 border-transparent hover:bg-gray-700'}`}
             >
-              {w.name || '(unnamed)'}
+              {weaponTypePrefix(w)}{w.name || '(unnamed)'}
               <span className="block text-[10px] text-gray-400">
                 {w.damageDice}{w.isHealing ? ' heal' : ''} - {w.range}hex{w.magicDimension > 0 ? ` - ${w.magicDimension}ft` : ''}
               </span>

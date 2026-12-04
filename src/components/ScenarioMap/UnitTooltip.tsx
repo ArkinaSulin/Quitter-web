@@ -4,7 +4,7 @@ import React from 'react';
 import { Unit, AllianceGroup, Formation, GroundEffect } from '@/types/gameProtocol';
 import { computeEffectiveMoraleModifier, exertedThreatRating, calcWounds, calcIsolation, calcEnemyThreats, isUnitRouted, calcMoraleBoostInfo, isHeroMoraleBoostEnabled, HERO_HALF_THREAT_MAX_SIZE } from '@/packages/morale';
 import { computeEffectiveMovement, computeEffectiveAttackBonus, getShieldPenalty, effectiveAc as effectiveAcFor, acVsWarMachine, heroAuraBonus } from '@/packages/units';
-import { parseWeapons } from '@/packages/units';
+import { parseWeapons, weaponTypePrefix } from '@/packages/units';
 import { heroMovePerAction } from '@/packages/movement';
 import { unitAttackCap } from '@/packages/combat';
 import { getSetting } from '@/packages/infra';
@@ -100,7 +100,7 @@ function unitInfo(unit: Unit, units: Unit[], alliances: Record<string, AllianceG
                   : `range:${w.minRange ?? 0}-${w.range ?? 1}, max:${w.maxRange ?? w.range ?? 1}`;
                 return (
                   <div key={i}>
-                    {w.name}{w.isTwoHanded && <span className="text-red-400 ml-1" title="Two-handed (no shield, no Shield Wall)">[2H]</span>} ({attacks} attack{attacks === 1 ? '' : 's'}, {atkBreakdown}, {w.damageDice}{w.isHealing ? '(h)' : ''}, {rangeDesc})
+                    {weaponTypePrefix(w)}{w.name}{w.isTwoHanded && <span className="text-red-400 ml-1" title="Two-handed (no shield, no Shield Wall)">[2H]</span>} ({attacks} attack{attacks === 1 ? '' : 's'}, {atkBreakdown}, {w.damageDice}{w.isHealing ? '(h)' : ''}, {rangeDesc})
                   </div>
                 );
               })}

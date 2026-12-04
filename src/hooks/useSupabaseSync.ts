@@ -6,7 +6,7 @@ import { supabase } from '@/packages/infra/supabase';
 import { Unit, Hex, UnitTemplate, SizeCategory, getOrganizationLevel, UnitEffect } from '@/types/gameProtocol';
 import { parseWeapons } from '@/packages/units';
 import { alphaLabel } from '@/packages/units';
-import { mergeRefreshedUnits, mergeTurnResources, TurnResourcePatch } from '@/packages/units';
+import { mergeRefreshedUnits, mergeTurnResources, mergeUnitDeltas, TurnResourcePatch } from '@/packages/units';
 import { normalizeLocalAssetUrl, raceIconFromName } from '@/packages/infra';
 import { getSetting } from '@/packages/infra';
 import { expandInheritedEffects } from '@/packages/effects';
@@ -278,6 +278,9 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
   // a stale authoritative refetch (older SELECT overtaken by a newer command)
   // cannot overwrite newer local state. See mergeRefreshedUnits.
   const unitRevisionRef = useRef(new Map<string, number>());
+  // Watermark for the delta catch-up: the newest units.updated_at seen. Any
+  // missed realtime/refetch is recovered by querying rows newer than this.
+  const unitsSyncedAtRef = useRef<string | null>(null);
   const bumpUnitRevision = useCallback((unitId: string) => {
     unitRevisionRef.current.set(unitId, (unitRevisionRef.current.get(unitId) ?? 0) + 1);
   }, []);
@@ -301,6 +304,9 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
           if (unitsRes.data) {
             const mapped = unitsRes.data.map(mapRowToUnit);
             setUnits(mapped);
+            const newest = unitsRes.data.reduce((max: string | null, r: any) =>
+              r.updated_at && (!max || r.updated_at > max) ? r.updated_at : max, null);
+            if (newest) unitsSyncedAtRef.current = newest;
           }
           if (sizeCatRes.data) setSizeCategories(sizeCatRes.data);
           setLoading(false);
@@ -325,6 +331,10 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
       const id = (payload.new as any)?.id;
       if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && typeof id === 'string') {
         bumpUnitRevision(id);
+        const at = (payload.new as any)?.updated_at;
+        if (typeof at === 'string' && (!unitsSyncedAtRef.current || at > unitsSyncedAtRef.current)) {
+          unitsSyncedAtRef.current = at;
+        }
       }
       setUnits((prevUnits) => {
         const { eventType, new: newRow, old: oldRow } = payload;
@@ -388,7 +398,7 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
   // undo/redo so local state can never diverge from the server - a stale local
   // snapshot (e.g. a hero still marked attached after an undo's optimistic paint)
   // would otherwise corrupt the NEXT command computed from it.
-  const refreshUnitsByIds = useCallback(async (ids: string[]): Promise<void> => {
+  const refreshUnitsByIds = useCallback(async (ids: string[], opts: { force?: boolean } = {}): Promise<void> => {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (unique.length === 0) return;
     // Snapshot revisions BEFORE the SELECT: a unit changed while the query is in
@@ -405,15 +415,67 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
       return;
     }
     const rows = new Map((data ?? []).map((r: any) => [r.id, mapRowToUnit(r)]));
+    for (const r of data ?? []) {
+      const at = (r as any).updated_at;
+      if (at && (!unitsSyncedAtRef.current || at > unitsSyncedAtRef.current)) unitsSyncedAtRef.current = at;
+    }
     setUnits(prev =>
       mergeRefreshedUnits(
         prev,
         rows,
         revisionsAtRequest,
         id => unitRevisionRef.current.get(id) ?? 0,
+        !!opts.force,
       ),
     );
   }, [scenarioId]);
+
+  /**
+   * Full authoritative unit reload. Used as the undo/redo fallback when the
+   * command payload could not be hydrated: it is exactly what a page reload does.
+   */
+  const refreshAllUnits = useCallback(async (): Promise<void> => {
+    const { data, error } = await supabase
+      .from('units')
+      .select('*')
+      .eq('scenario_id', scenarioId);
+    if (error) {
+      console.error('[refreshAllUnits] Failed:', error);
+      return;
+    }
+    const mapped = (data ?? []).map(mapRowToUnit);
+    const newest = (data ?? []).reduce((max: string | null, r: any) =>
+      r.updated_at && (!max || r.updated_at > max) ? r.updated_at : max, null);
+    if (newest) unitsSyncedAtRef.current = newest;
+    setUnits(mapped);
+  }, [scenarioId]);
+
+  /**
+   * Watermark delta catch-up. Realtime unit events are lossy (and the command-log
+   * header no longer carries sub_steps, so per-command touched-id refetches cannot
+   * be derived on remote clients). Fetch only rows changed since the last seen
+   * `updated_at` and merge them - a tiny query that is empty when nothing changed.
+   */
+  const syncUnitDeltas = useCallback(async (): Promise<void> => {
+    const since = unitsSyncedAtRef.current;
+    let query = supabase
+      .from('units')
+      .select('*')
+      .eq('scenario_id', scenarioId);
+    if (since) query = query.gt('updated_at', since);
+    const { data, error } = await query.order('updated_at', { ascending: true });
+    if (error) {
+      console.error('[syncUnitDeltas] Failed:', error);
+      return;
+    }
+    if (!data || data.length === 0) return;
+    const fetched = new Map((data as any[]).map(r => [r.id, mapRowToUnit(r)]));
+    for (const id of Array.from(fetched.keys())) bumpUnitRevision(id);
+    const newest = (data as any[]).reduce((max: string | null, r) =>
+      r.updated_at && (!max || r.updated_at > max) ? r.updated_at : max, unitsSyncedAtRef.current);
+    if (newest) unitsSyncedAtRef.current = newest;
+    setUnits(prev => mergeUnitDeltas(prev, fetched));
+  }, [scenarioId, bumpUnitRevision]);
 
   // Turn-boundary micro-sync: Refetch ONLY the turn-resource columns for the new
   // active alliance's teams. Realtime unit events are lossy under a burst (the
@@ -632,6 +694,8 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
     setUnits,
     applyLocalUnit,
     refreshUnitsByIds,
+    refreshAllUnits,
+    syncUnitDeltas,
     refreshTurnResources,
     loading,
     error,

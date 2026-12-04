@@ -13,7 +13,7 @@ import { planAiMoves, AiUnitPlan, AiMark, AiClimbObjective, isAiControllable, al
 import { isUnitRouted } from '@/packages/morale';
 import { computeReachableMap, computeMovePool, movePoolMode, flyMax, moveBudgetUnit, isHorizontalClimbMove, structureSurfaceAt, structureClimbPerStep10 } from '@/packages/movement';
 import { isFormationChangeAffordable } from '@/packages/movement';
-import { computeOccupiedHexes, computeThreatHexes, computeVisibleHexes, makeCostOfHex, makeBlockedEdge, TerrainCosts, DEFAULT_GRID_RADIUS, isHexOnGrid } from '@/packages/world';
+import { airOccupiedHexes, computeOccupiedHexes, computeThreatHexes, computeVisibleHexes, makeCostOfHex, makeBlockedEdge, TerrainCosts, DEFAULT_GRID_RADIUS, isHexOnGrid } from '@/packages/world';
 import { Walls, MapStructures, doorPassThroughHexes, entryBreakFormation, formationOrgLevels, loosePassThroughHexes, unitStandingSurface } from '@/packages/movement';
 import { unitIgnoresClimb } from '@/packages/effects';
 import { StructureTemplate } from '@/types/structure';
@@ -530,8 +530,9 @@ export function AiPanel({
         const maxMP = mode === 'fly' ? flyMax(live) : props.unitMaxMP(live);
         const budgetUnit = mode === 'fly' ? moveBudgetUnit(live, 'fly') : live;
         const budget = computeMovePool(budgetUnit, maxMP);
-        const occSurface = mode === 'fly' ? Math.max(1, originSurface) : originSurface;
-        const occ = computeOccupiedHexes(props.units, live.id, occSurface);
+        const occ = mode === 'fly'
+          ? airOccupiedHexes(props.units, live.id, h => structureSurfaceAt(h, props.structures, props.structureTemplates))
+          : computeOccupiedHexes(props.units, live.id, originSurface);
         const threat = computeThreatHexes(props.units, live.id, props.alliances, props.formationsMap, props.structures, props.structureTemplates);
         const mounted = !!live.mountId || !!live.mountName;
         const waiveClimb = unitIgnoresClimb(live, props.groundZones);
@@ -552,7 +553,7 @@ export function AiPanel({
         const passThrough = new Set<string>(
           Array.from(doorPassThroughHexes(props.structures, props.structureTemplates, occ)),
         );
-        for (const k of Array.from(loosePassThroughHexes(props.units, live, props.formationsMap, props.alliances, mode === 'fly' ? 'fly' : 'ground', originSurface))) {
+        for (const k of Array.from(loosePassThroughHexes(props.units, live, props.formationsMap, props.alliances, mode === 'fly' ? 'fly' : 'ground', originSurface, h => structureSurfaceAt(h, props.structures, props.structureTemplates)))) {
           passThrough.add(k);
         }
         const movementMultipliers: Record<string, number> = {};

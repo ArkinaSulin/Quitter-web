@@ -8,7 +8,7 @@ import {
   formatStructureAttackRolls,
   formatStructureToHit,
   formatWarMachineToHit,
-} from '@/packages/units/lib/verboseCombat';
+} from '@/packages/units/lib/verboseMessages';
 import type { SingleAttackResult } from '@/packages/combat';
 import type { SpellDamageResult } from '@/packages/combat';
 
@@ -24,7 +24,7 @@ function atk(partial: Partial<SingleAttackResult>): SingleAttackResult {
     ...partial,
   };
 }
-describe('verboseCombat', () => {
+describe('verboseMessages', () => {
   describe('formatAttackRolls', () => {
     it('prints bonus, AC and sorted rolls', () => {
       const attacks = [atk({ roll: 15 }), atk({ roll: 3 }), atk({ roll: 11 }), atk({ roll: 20 })];

@@ -194,12 +194,17 @@ export function signedBonus(value: number): string {
 }
 
 /**
- * Intelligence captaincy: `Int + PB - 5` (docs/dev/21). It may be negative and
- * is the bonus awarded by the Bridge Command button. Generic crew keep their
- * CrewSkill +2, matching every other crew ship check (crew never captain).
+ * Captaincy uses `Int + PB - 5` by default. `captaincyBonusFor` allows the
+ * Charisma variant used only by the captain's auto-load waive check
+ * (`Cha + PB - 5`); generic crew keep their CrewSkill +2.
  */
+export function captaincyBonusFor(actor: CheckActor, stat: 'int' | 'cha', crew = false): number {
+  return heroCheckBonus(actor, stat) + (crew ? CREW_SKILL_BONUS : 0) - 5;
+}
+
+/** Intelligence captaincy: `Int + PB - 5` (docs/dev/21). */
 export function captaincyBonus(actor: CheckActor, crew = false): number {
-  return heroCheckBonus(actor, 'int') + (crew ? CREW_SKILL_BONUS : 0) - 5;
+  return captaincyBonusFor(actor, 'int', crew);
 }
 
 /**
@@ -316,6 +321,25 @@ export function computeHullMass(totalMass: number): number {
   return m * (HULL_MASS_BASE_PCT + m / HULL_MASS_DIVISOR);
 }
 
+/**
+ * Split the whole-ton hull allocation into Hull boxes and Deck boxes.
+ *
+ * The Deck is 20% of the hull allocation, minimum 1 box - but a ship with only
+ * ONE point of hull puts that point in the HULL, not the Deck. A one-point ship
+ * must be destroyable (the Hull is the structural spine), and the Deck is the
+ * open entry point; when there is no Deck card the ship is entered via Cargo
+ * (the backup entrance).
+ *
+ * Examples: allocation 1 -> hull 1 / deck 0 (no Deck card); 2 -> 1/1;
+ * 3 -> 2/1; 10 -> 8/2.
+ */
+export function splitHullMass(hullAllocated: number): { hull: number; deck: number } {
+  const allocated = Math.max(0, roundTons(hullAllocated));
+  if (allocated < 2) return { hull: allocated, deck: 0 };
+  const deck = Math.max(1, Math.min(allocated - 1, Math.round(allocated * DECK_HULL_PCT)));
+  return { hull: allocated - deck, deck };
+}
+
 /** Armor mass = % of the designated total mass. */
 export function computeArmorMass(build: ShipBuild): number {
   return Math.max(0, build.totalMass) * build.armor.massPct;
@@ -374,8 +398,9 @@ export interface ShipMassBreakdown {
 export function computeMassBreakdown(build: ShipBuild): ShipMassBreakdown {
   const c = build.components;
   const hullAllocated = roundTons(computeHullMass(build.totalMass));
-  const deck = hullAllocated > 0 ? Math.max(1, Math.round(hullAllocated * DECK_HULL_PCT)) : 0;
-  const hull = Math.max(0, hullAllocated - deck);
+  const split = splitHullMass(hullAllocated);
+  const deck = split.deck;
+  const hull = split.hull;
   const armor = roundTons(computeArmorMass(build));
   const helm = roundTons(build.helm * componentByName(c, COMPONENT_NAMES.helm).mass);
   const commandBridge = roundTons(build.commandBridge * componentByName(c, COMPONENT_NAMES.commandBridge).mass);

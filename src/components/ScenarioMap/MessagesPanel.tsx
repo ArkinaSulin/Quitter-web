@@ -37,14 +37,14 @@ interface MenuState {
   messageIndex: number | null;
 }
 
-export function MessagesPanel({ verboseCombat = false }: { verboseCombat?: boolean }) {
+export function MessagesPanel({ verboseMessages = false }: { verboseMessages?: boolean }) {
   const { messages } = useMessages();
   const listRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
 
   // Every message records both the plain and the full verbose text; the scenario's
-  // "verbose combat" setting only decides which one is DISPLAYED.
-  const display = (m: { text: string; verboseText?: string }) => (verboseCombat ? m.verboseText ?? m.text : m.text);
+  // "verbose messages" setting only decides which one is DISPLAYED.
+  const display = (m: { text: string; verboseText?: string }) => (verboseMessages ? m.verboseText ?? m.text : m.text);
 
   useEffect(() => {
     // Scroll the messages' own overflow container directly. `scrollIntoView`

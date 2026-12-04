@@ -3,7 +3,7 @@
 // The shared weapon form body - used by the Weapon Editor page (mid panel) and
 // the Add/Edit Weapon modal, so both always look and behave identically.
 import React from 'react';
-import { Weapon, SaveStat, SAVE_STATS, AreaShape, AREA_SHAPES, unitAreaCrewTargets } from '@/packages/units';
+import { Weapon, SaveStat, SAVE_STATS, AreaShape, AREA_SHAPES, unitAreaCrewTargets, unitWeaponType } from '@/packages/units';
 
 export const WEAPON_INPUT =
   'w-full bg-gray-700 text-white text-sm rounded px-3 py-1.5 border border-gray-600 focus:border-yellow-400 outline-none disabled:opacity-50';
@@ -91,7 +91,9 @@ interface WeaponFieldsProps {
 
 export function WeaponFields({ value, onChange, meta, onMetaChange, error }: WeaponFieldsProps) {
   const patch = (p: Partial<Weapon>) => onChange({ ...value, ...p });
-  const attackClass = value.attackClass ?? (value.warMachine ? 'warmachine' : 'personal');
+  // Legacy weapons without an authored class infer Magic from an area or
+  // healing effect, so an old spell never displays as Personal.
+  const attackClass = unitWeaponType(value);
   const isWarMachineWeapon = attackClass === 'warmachine';
   const isPersonal = attackClass === 'personal';
   const maxCrewTargets = unitAreaCrewTargets(value.magicDimension);

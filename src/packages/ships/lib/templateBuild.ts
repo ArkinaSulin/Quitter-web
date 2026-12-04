@@ -3,7 +3,7 @@
 // catalogs, deck layout, and derived stats.
 
 import { ShipArmor, ShipComponent, ShipTemplate, ShipWeapon } from '@/types/ship';
-import { COMPONENT_NAMES, ShipBuild, componentById, componentByName, computeCargoCapacity } from './shipStats';
+import { COMPONENT_NAMES, ShipBuild, componentById, componentByName, computeCargoCapacity, computeHullMass, roundTons, splitHullMass } from './shipStats';
 import { cargoManifestMass } from './cargoManifest';
 import { DeckCard, syncDeckLayout } from './deckLayout';
 
@@ -35,8 +35,12 @@ export function buildShipFromTemplate(
   pushComponentCards(`component:${helmComponent.id || 'helm'}`, template.helm, helmComponent.canCombine);
   const bridgeComponent = componentByName(components, COMPONENT_NAMES.commandBridge);
   pushComponentCards(`component:${bridgeComponent.id || 'command_bridge'}`, template.commandBridge, bridgeComponent.canCombine);
-  // Deck is mandatory and always present (hittable, 20% of hull mass min 1).
-  deckCards.push({ key: componentKey(COMPONENT_NAMES.deck, 'deck'), kind: 'component' });
+  // Deck card: 20% of the hull allocation, min 1 - but a one-point hull goes to
+  // the Hull instead (no Deck card; boarding uses Cargo). See splitHullMass.
+  const deckBoxes = splitHullMass(roundTons(computeHullMass(template.totalMass))).deck;
+  if (deckBoxes > 0) {
+    deckCards.push({ key: componentKey(COMPONENT_NAMES.deck, 'deck'), kind: 'component' });
+  }
   // Hull is always present, even when its remaining boxes are 0 (no-box Hull
   // exception: it remains the repair station).
   deckCards.push({ key: componentKey(COMPONENT_NAMES.hull, 'hull'), kind: 'component' });

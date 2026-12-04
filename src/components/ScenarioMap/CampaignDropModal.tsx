@@ -11,6 +11,7 @@ import {
   romanNumeral,
   type CampaignShip,
 } from '@/packages/ships';
+import { ModalShell, ModalCard } from '@/components/shared/ModalShell';
 
 export interface CampaignDropChoice {
   versionId: string;
@@ -51,8 +52,8 @@ export function CampaignDropModal({
   const effectiveName = nameTouched ? name : defaultName;
 
   return (
-    <div className="fixed inset-0 z-[260] grid place-items-center bg-black/60 p-4">
-      <div className="w-full max-w-md rounded-lg border border-gray-600 bg-gray-800 p-3 text-sm text-white shadow-xl">
+    <ModalShell z={300}>
+      <ModalCard className="w-full max-w-md p-3 text-sm">
         <div className="mb-1 font-semibold text-amber-200">Place Campaign Ship</div>
         <p className="mb-2 text-[11px] text-gray-400">
           Pick a version and the state it starts in. "Full" restores hull and crew
@@ -150,7 +151,7 @@ export function CampaignDropModal({
             Place
           </button>
         </div>
-      </div>
-    </div>
+      </ModalCard>
+    </ModalShell>
   );
 }

@@ -363,12 +363,15 @@ export function ShipLayout({
 }) {
   const c = build.components;
   const m = stats.massBreakdown;
+  const hasDeck = m.deck > 0;
   const deckComponent = componentByName(c, COMPONENT_NAMES.deck);
-  const deckKey = `component:${deckComponent.id || 'deck'}`;
+  const deckKey = hasDeck ? `component:${deckComponent.id || 'deck'}` : null;
   const hullComponentForSlot = build.components.find(c => c.name === 'Hull');
   const hasLayout = !!build.deckLayout;
   const visibleCardSet = new Set(visibleCardKeys ?? []);
-  let layout = build.deckLayout ? ensureDeckSlot(build.deckLayout, deckKey) : createDefaultDeckLayout();
+  let layout = build.deckLayout
+    ? (deckKey ? ensureDeckSlot(build.deckLayout, deckKey) : build.deckLayout)
+    : createDefaultDeckLayout();
   if (hullComponentForSlot) {
     layout = ensureCardSlot(layout, `component:${hullComponentForSlot.id || 'hull'}`);
   }
@@ -498,27 +501,28 @@ export function ShipLayout({
     });
   }
 
-  cards[deckKey] = {
-    id: deckKey,
-    cardKey: deckKey,
-    name: 'Deck',
-    tons: m.deck,
-    ac: cardAc(deckComponent.ac),
-    dt: cardDt(deckComponent.dt),
-    crewRequired: 0,
-    safe: !deckComponent.hittable,
-    note: 'open deck',
-    kind: 'component',
-    reinforced: reinforced(build, deckKey),
-  };
+  if (deckKey) {
+    cards[deckKey] = {
+      id: deckKey,
+      cardKey: deckKey,
+      name: 'Deck',
+      tons: m.deck,
+      ac: cardAc(deckComponent.ac),
+      dt: cardDt(deckComponent.dt),
+      crewRequired: 0,
+      safe: !deckComponent.hittable,
+      note: 'open deck',
+      kind: 'component',
+      reinforced: reinforced(build, deckKey),
+    };
+  }
 
   // No-box Hull exception: Hull is always shown, even at 0 tons/boxes, because
-  // it remains the repair station.
+  // it remains the repair station - and it keeps its 3 slots even when the hull
+  // is fully destroyed, so the wreck can be restored (the only legit way back).
   {
     const hullComponent = componentByName(c, COMPONENT_NAMES.hull);
     const hullKey = `component:${hullComponent.id || 'hull'}`;
-    const hullDestroyed = m.hull > 0
-      && Math.max(0, Number(boxState?.[hullKey] ?? 0)) >= m.hull;
     cards[hullKey] = {
       id: hullKey,
       cardKey: hullKey,
@@ -526,7 +530,7 @@ export function ShipLayout({
       tons: m.hull,
       ac: cardAc(hullComponent.ac),
       dt: cardDt(hullComponent.dt),
-      crewRequired: hullDestroyed ? 0 : 3,
+      crewRequired: 3,
       // Hull circles only appear while occupied (heroes/crew placed by hand).
       crewSlots: [],
       safe: !hullComponent.hittable,

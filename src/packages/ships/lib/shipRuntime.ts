@@ -8,7 +8,7 @@ import { ShipBuild, ShipDerivedStats, computeMassBreakdown, computeShipBuild } f
 import { ShipComponent, ShipTemplate } from '@/types/ship';
 import { deckOrderedCardKeys, ensureCardSlot, normalizeDeckLayout } from './deckLayout';
 import { cargoManifestMass, normalizeCargoManifest } from './cargoManifest';
-import { ShipCardStepState, normalizeCardStepState } from './cardSteps';
+import { ShipCardStepState, canSpendCardStep, cardStepsRemaining, normalizeCardStepState } from './cardSteps';
 
 const DEFAULT_HULL_COMPONENT: ShipComponent = {
   id: 'Hull',
@@ -66,6 +66,46 @@ export interface ShipReloadState {
 }
 
 /** One scenario ship instance (row of `ship_spelljammer`). */
+export interface ShipHelmTurnWindow {
+  /** Alliance turn the window was opened on. */
+  turn: number;
+  /** Wildspace ship step the window was opened on (ignored in atmosphere). */
+  step: number;
+  /** Hex key the window belongs to. */
+  hex: string;
+}
+
+export const EMPTY_HELM_TURN_WINDOW: ShipHelmTurnWindow = { turn: 0, step: 0, hex: '' };
+
+/** Parse the stored MC-0 free-turn window (empty object = no window). */
+export function parseHelmTurnWindow(raw: unknown): ShipHelmTurnWindow {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...EMPTY_HELM_TURN_WINDOW };
+  const value = raw as Record<string, unknown>;
+  return {
+    turn: Math.max(0, Math.floor(Number(value.turn) || 0)),
+    step: Math.max(0, Math.floor(Number(value.step) || 0)),
+    hex: typeof value.hex === 'string' ? value.hex : '',
+  };
+}
+
+/**
+ * Whether the MC-0 free-turn window still applies. The window is limited to one
+ * hex and one alliance turn; wildspace additionally limits it to the ship step
+ * it was opened on.
+ */
+export function helmTurnWindowActive(
+  window: ShipHelmTurnWindow | null | undefined,
+  turn: number,
+  step: number,
+  hex: string,
+  mode: 'atmosphere' | 'wildspace',
+): boolean {
+  if (!window || !window.hex || window.hex !== hex) return false;
+  if (window.turn !== turn) return false;
+  if (mode === 'wildspace' && window.step !== step) return false;
+  return true;
+}
+
 export interface ShipRuntime {
   id: string;
   scenarioId: string;
@@ -101,10 +141,16 @@ export interface ShipRuntime {
   crewTeam: string | null;
   /** Temporary MC reduction for the current turn (rudder trim). */
   mcReduction: number;
+  /** MC-0 free-turn window: the turn/step/hex of the last paid turn. */
+  helmTurnState: ShipHelmTurnWindow;
   /** Turn number a sail speed adjustment succeeded (0 = none). */
   sailMaxStep: number;
   /** Turn number a rudder MC trim succeeded (0 = none). */
   sailTrimStep: number;
+  /** Turn number the first HP-healing repair got the repair skill bonus (0 = none). */
+  repairBonusTurn: number;
+  /** Turn number a component box was successfully repaired (0 = none). */
+  componentRepairTurn: number;
   /** Turn number a ram was used (0 = none). */
   ramUsedTurn: number;
   reload: Record<string, ShipReloadState>;
@@ -222,6 +268,16 @@ export function shipHullBoxes(build: ShipBuild): number {
   return Math.max(0, Math.round(computeMassBreakdown(build).hull));
 }
 
+/** Tonnage (boxes) of the Deck card. 0 = no Deck card (one-point hull). */
+export function shipDeckBoxes(build: ShipBuild): number {
+  return Math.max(0, Math.round(computeMassBreakdown(build).deck));
+}
+
+/** Deck card key, or null when the ship has no Deck (one-point hull: enter via Cargo). */
+export function shipDeckCardKey(build: ShipBuild): string | null {
+  return shipDeckBoxes(build) > 0 ? findCardKeyForComponent(build, 'Deck') : null;
+}
+
 /**
  * Hull is the ship's structural spine: once every hull box is destroyed the
  * ship falls apart and its HP is 0 regardless of any HP left.
@@ -243,6 +299,58 @@ export function effectiveShipHp(
   shipHp: number,
 ): number {
   return shipHullDestroyed(snapshot, boxState) ? 0 : shipHp;
+}
+
+/**
+ * A destroyed ship: hull destroyed (structural spine) or HP 0. Deck loss alone
+ * never destroys. Operational again only when the hull has a box and HP > 0.
+ */
+export function shipIsDestroyed(
+  snapshot: ShipSnapshot | null | undefined,
+  boxState: Record<string, unknown> | null | undefined,
+  shipHp: number,
+): boolean {
+  return effectiveShipHp(snapshot, boxState, shipHp) <= 0;
+}
+
+/** Card steps left. A destroyed ship has 0 steps on every card, with one
+ *  exception: when the Hull still has a box (HP 0 only), the Hull repair station
+ *  keeps its 5 steps so the wreck can be restored. A hull with 0 boxes loses the
+ *  Hull step too (dry dock is the only recovery). Weapons are not special: they
+ *  read 0 like every other card. The stored ledger is untouched, so restoring the
+ *  ship restores the same steps (destroyed cards stay destroyed). */
+export function shipCardStepsRemaining(
+  ship: Pick<ShipRuntime, 'snapshot' | 'boxState' | 'shipHp' | 'cardState'>,
+  cardKey: string,
+  turn: number,
+): number {
+  if (!shipCardKeepsStepsWhileDestroyed(ship, cardKey)) return 0;
+  return cardStepsRemaining(ship.cardState, cardKey, turn);
+}
+
+/** Card-step gate for a ship card action, with the destroyed-ship override. */
+export function shipCanSpendCardStep(
+  ship: Pick<ShipRuntime, 'snapshot' | 'boxState' | 'shipHp' | 'cardState'>,
+  cardKey: string,
+  turn: number,
+  step: number,
+  mode: 'atmosphere' | 'wildspace',
+): boolean {
+  if (!shipCardKeepsStepsWhileDestroyed(ship, cardKey)) return false;
+  return canSpendCardStep(ship.cardState, cardKey, turn, step, mode);
+}
+
+/** Whether a card may spend steps in the current ship state. A hull wreck
+ *  (0 hull boxes) stops every card. At 0 HP with the Hull intact, only the Hull
+ *  repair station keeps working. */
+function shipCardKeepsStepsWhileDestroyed(
+  ship: Pick<ShipRuntime, 'snapshot' | 'boxState' | 'shipHp'>,
+  cardKey: string,
+): boolean {
+  if (shipHullDestroyed(ship.snapshot, ship.boxState)) return false;
+  if (!shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp)) return true;
+  const build = ship.snapshot?.build;
+  return !!build && cardKey === shipHullCardKey(build);
 }
 
 export function mapShipRuntimeRow(row: any): ShipRuntime {
@@ -281,8 +389,11 @@ export function mapShipRuntimeRow(row: any): ShipRuntime {
     crewState: obj(row.crew_state),
     crewTeam: row.crew_team || 'blue',
     mcReduction: num(row.mc_reduction),
+    helmTurnState: parseHelmTurnWindow(row.helm_turn_state),
     sailMaxStep: num(row.sail_max_step),
     sailTrimStep: num(row.sail_trim_step),
+    repairBonusTurn: num(row.repair_bonus_turn),
+    componentRepairTurn: num(row.component_repair_turn),
     ramUsedTurn: num(row.ram_used_turn),
     reload: obj(row.reload),
     cardState: normalizeCardStepState(row.card_state ?? row.weapon_state),
@@ -404,8 +515,11 @@ export function shipRowFromParts(args: {
     stations: {},
     crewTeam: 'blue',
     mcReduction: 0,
+    helmTurnState: { ...EMPTY_HELM_TURN_WINDOW },
     sailMaxStep: 0,
     sailTrimStep: 0,
+    repairBonusTurn: 0,
+    componentRepairTurn: 0,
     ramUsedTurn: 0,
     reload: {},
     cardState: {},

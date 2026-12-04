@@ -145,7 +145,7 @@ hit** (a roll **below** DT is shrugged; **at or above** deals full), surviving h
 are summed, and `applyWallDamage` / `resolveHexStructureAttack`
 apply the total to the HP (and door) pool(s). Attacking costs **1 action** and
 counts toward the attack cap (soft-confirmed when over), with no AGR/retaliation.
-Under **verbose combat** the message is **chronological**:
+Under **verbose messages** the message is **chronological**:
 `[attacked → to-hit → damage past DT] · [outcome] · [consequences]` — the to-hit
 clause (`formatStructureToHit`, e.g. `3 attacks (d20 +5 vs AC 12: 7,18,20 → 2 hit)`)
 and the dice clause

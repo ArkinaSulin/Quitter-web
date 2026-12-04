@@ -10,12 +10,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/packages/infra/supabase';
-import { Weapon, blankWeapon, validateWeapon } from '@/packages/units';
+import { Weapon, blankWeapon, validateWeapon, weaponTypePrefix } from '@/packages/units';
 import { LibraryWeapon, mapWeaponRow } from '@/packages/infra';
 import { WeaponFields } from '@/components/WeaponEditor/WeaponFields';
 import type { OwnershipFilter } from '@/packages/infra';
 import { useContentOwnership } from '@/hooks/useContentOwnership';
 import { OwnerChip, OwnerFilterSelect } from '@/components/shared/ContentOwnership';
+import { WindowFrame } from '@/components/shared/WindowFrame';
 
 interface WeaponEditorModalProps {
   /** The weapon being edited, or null for a fresh Add. */
@@ -74,9 +75,17 @@ export function WeaponEditorModal({ initial, title, onSave, onClose }: WeaponEdi
   );
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-      <div className="bg-gray-800 p-6 rounded-lg w-[800px] max-h-[90vh] overflow-hidden border border-gray-700 flex flex-col">
-        <h2 className="text-xl font-bold mb-4 text-white">{title}</h2>
+    <WindowFrame
+      title={title}
+      onClose={onClose}
+      z={360}
+      modal
+      backdropClassName="bg-black/70"
+      resizable
+      initialSize={{ w: 800, h: 620 }}
+      minSize={{ w: 420, h: 320 }}
+      bodyClassName="flex min-h-0 flex-col p-6 pt-4"
+    >
         <div className="flex flex-1 overflow-hidden gap-6">
           <div className="flex-1 overflow-y-auto space-y-4 pr-2">
             <WeaponFields value={weapon} onChange={setWeapon} error={error} />
@@ -112,7 +121,7 @@ export function WeaponEditorModal({ initial, title, onSave, onClose }: WeaponEdi
                     onClick={() => { setWeapon({ ...lib }); setError(''); }}
                     className="w-full text-left px-3 py-2 rounded bg-gray-700 hover:bg-gray-600 transition text-sm flex items-center justify-between gap-2"
                   >
-                    <span className="truncate">{lib.name}</span>
+                    <span className="truncate">{weaponTypePrefix(lib)}{lib.name}</span>
                     <span className="flex shrink-0 items-center gap-2">
                       <OwnerChip ownership={ownership} ownerId={lib.ownerId} />
                       <span className="text-xs text-gray-400">{lib.damageDice}</span>
@@ -138,7 +147,6 @@ export function WeaponEditorModal({ initial, title, onSave, onClose }: WeaponEdi
             {initial ? 'Update' : 'Add'}
           </button>
         </div>
-      </div>
-    </div>
+    </WindowFrame>
   );
 }

@@ -11,6 +11,7 @@ import { supabase } from '@/packages/infra/supabase';
 import { EffectTemplate, mapEffectRow, modifierSummary } from '@/packages/effects';
 import { isAttackRollEffect } from '@/packages/effects';
 import { EffectFormValue } from './EffectFormModal';
+import { WindowFrame } from '@/components/shared/WindowFrame';
 
 /** Amount label for a placed effect: flag kinds have no amount. */
 function effectAmountText(e: { kind: UnitEffect['kind']; dice?: string; healing?: boolean }): string {
@@ -88,13 +89,19 @@ export function AddEffectModal({
   });
 
   return (
-    <div className="absolute inset-0 z-[260] bg-black/50 flex items-center justify-center" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-5 w-[460px] text-white space-y-3" onMouseDown={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between">
-          <p className="font-semibold text-yellow-300">Effects - {unit.unitName}</p>
-          <button className="text-gray-400 hover:text-white" onClick={onClose}>X</button>
-        </div>
-
+    <WindowFrame
+      title={`Effects - ${unit.unitName}`}
+      onClose={onClose}
+      closeLabel="X"
+      z={300}
+      modal
+      backdropClassName="bg-black/50"
+      onBackdropMouseDown={onClose}
+      resizable
+      initialSize={{ w: 460, h: 480 }}
+      minSize={{ w: 340, h: 260 }}
+      bodyClassName="overflow-y-auto px-5 pt-4 pb-5 space-y-3"
+    >
         {templates.length === 0 ? (
           <p className="text-xs text-gray-400">No effects in the library yet. Author some in the Effect Workshop.</p>
         ) : (
@@ -211,7 +218,6 @@ export function AddEffectModal({
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </WindowFrame>
   );
 }

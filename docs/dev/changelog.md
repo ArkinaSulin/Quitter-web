@@ -1,5 +1,368 @@
 # QuiTTER Changelog
 
+## Ship command roles + hero-action/card-step economy (2026-12-03)
+**Files:** src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx}, src/packages/ships/{lib/shipStats.ts,tests/shipStats.test.ts}, docs/dev/{21-ship-runtime.md,changelog.md}, AGENTS.md
+
+- **General rule documented and enforced:** a ship-card hero action spends 1
+  hero action + 1 step on the hero's home card; an action that controls another
+  card also spends that card's step(s). A home card with 0 steps hard-blocks the
+  action (negative-action approval does not bypass the step). Movement and the
+  Bridge crew redirect are free of actions/steps; movement still spends the
+  ship's MP/FP/speed pool.
+- **Captain:** auto-load is still 1 action + Bridge step + weapon step(s); when
+  `Cha + PB - 5 > 0` an automatic DC 15 check waives the action and Bridge step
+  (weapon steps always spent). Fire now spends 1 action + Bridge step + weapon
+  step. Turning through an NPC helm now costs the captain's action + Bridge step
+  + Helm step. Command bonus requires a **positive** `Int + PB - 5` and is hidden
+  otherwise.
+- **Helmsman:** fire spends 1 action + Helm step + weapon step (captain outranks
+  when both are aboard); turning is 1 action + Helm step; **Send/Recall crew**
+  costs 1 action + Helm step on any card, even with a captain present (the other
+  crew-management controls keep the old no-captain rule). Auto-load is
+  captain-only; the free NPC-crew batch remains when no captain/helmsman order is
+  available. Movement is unchanged.
+- **Hero on a weapon card:** manual load stays 1 action + 1 weapon step per step;
+  fire stays 1 action + weapon step.
+- **DM:** waives the hero requirement only; all card-state rules and normal card
+  steps still apply.
+
+## Content modals auto-fit their content height (2026-12-03)
+**Files:** src/components/shared/{useClampedWindow.ts,WindowFrame.tsx,DraggablePanel.tsx}, src/components/ScenarioMap/MagicCastModal.tsx, docs/dev/{19-ui-panels-and-floating.md,changelog.md}, AGENTS.md
+
+- **No more hidden OK/Cancel.** Resizable `WindowFrame` windows now measure their
+  real content on first draw and set the height to fit (clamped to the viewport
+  and the window's minimum), with the width unchanged. Content taller than the
+  viewport still scrolls. A manual corner resize disables auto-fit from then on.
+- `autoFitKey` re-runs the fit when later content appears (Magic Cast passes the
+  `resolved` flag so the result block is included) unless the user already
+  resized the window. `DraggablePanel` opts out (`autoFit={false}`) and keeps its
+  own/persisted size.
+- This fixes the Magic AoE window needing a scroll to reach OK/Cancel.
+
+## Leading-hero ranged reach uses the vertical rule (2026-12-02)
+**Files:** src/packages/combat/{lib/{verticalReach.ts,meleeFallback.ts},tests/verticalReach.test.ts,index.ts}, src/components/ScenarioMap/useCombatActions.ts, docs/dev/changelog.md
+
+- **Fixed the pre-existing distance mismatch.** `performAttack`'s front-attached
+  hero auto-join used plain horizontal `dist` for its active-weapon check and
+  `weaponIndicesReaching`, while the attack-request gate used
+  `dist + upHex`. A hero shooting at a target 10+ ft above could keep a weapon
+  that cannot reach (or miss one that can). Both paths now use the same
+  vertical-adjusted reach.
+- **One formula.** New `rangedReachDistance(dist, fromElev, toElev)` /
+  `rangedUpHex` in `combat/lib/verticalReach.ts`: each 10 ft climbed adds one
+  hex; descending never extends. Used by `performAttack`,
+  `handleAttackRequest` and `canWeaponAttack` (`meleeFallback.ts`), with unit
+  tests. No behaviour change for level or downward shots.
+
+## Unified floating windows: viewport clamping + standard resize handles (2026-12-02)
+**Files:** src/components/shared/{windowGeometry.ts,windowGeometry.test.ts,useClampedWindow.ts,ResizeHandles.tsx,WindowFrame.tsx,ModalShell.tsx,DraggablePanel.tsx}, src/components/{WeaponEditorModal.tsx,ImagePickerModal.tsx}, src/components/ScenarioMap/{MagicCastModal.tsx,UnitEditorModal.tsx,HalloweenSiegeWindow.tsx,ScenarioStatsModal.tsx,AddEffectModal.tsx,EffectFormModal.tsx,ConfirmModal.tsx,CampaignDropModal.tsx,FreePlacementModal.tsx,FreePlacementAirModal.tsx,SpeedDeclarationPanel.tsx,ScenarioMap.tsx}, docs/dev/{19-ui-panels-and-floating.md,changelog.md}, AGENTS.md
+
+- **One window engine.** `useClampedWindow` (with pure `windowGeometry.ts` and
+  unit tests) owns drag, both-corner resize and measured viewport clamping, and
+  re-clamps on browser resize. `WindowFrame` is the one body-portaled frame;
+  `DraggablePanel` is now a thin non-modal wrapper over it.
+- **Standard handles.** Every resizable window shows **both lower corners**
+  (`ResizeHandles`): bottom-right keeps the top-left fixed, bottom-left keeps the
+  top-right fixed. Speed declaration is now resizable too.
+- **Previously unclamped windows fixed:** Magic Cast (both axes now resize; the
+  canvas scales and the body scrolls), the routed-retreat card, and the
+  "Effects at hex" menu (now a `Floating` popover). Unit Editor, Halloween Siege,
+  Scenario Stats, Add/Edit Effect, Weapon Editor and Image Picker moved onto
+  `WindowFrame`, so their fixed widths can no longer overflow a small window.
+- **Prompt dialogs** (confirmations, free placement/altitude, campaign drop) use
+  `ModalShell` + `ModalCard`: centered, capped to the viewport, scrollable, and
+  deliberately non-resizable. Inline ScenarioMap prompt cards gained the same
+  viewport width/height caps.
+- Layer table updated: content modals 300, nested pickers 360, blockers 400.
+
+## Unit multi-attacks vs ships, multi-blast area magic, verbose messages rename (2026-12-02)
+**Files:** src/packages/units/{lib/{unitShipAttack.ts,verboseMessages.ts},tests/{unitShipAttack.test.ts,verboseMessages.test.ts},index.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,useCombatActions.ts,useReactionActions.ts,MagicCastModal.tsx,MessagesPanel.tsx,LeftPanel.tsx,routeUnit.ts}, src/hooks/{useMagicCast.ts,useGameEngine.ts}, src/contexts/MessageContext.tsx, src/packages/ships/lib/shipVerbose.ts, supabase/migrations/200_verbose_messages.sql, docs/dev/{01,02,06,08,09,10,13,21,changelog}.md, docs/players/player-manual.md, AGENTS.md
+
+- **Unit weapons fire every authored attack at a ship.** `unitShipAttackCount(cls,
+  numberOfAttacks)` returns `max(1, numberOfAttacks)` for every damaging class
+  (Magic single/area, War Machine, Huge), so Eldritch Blast `4x` now rolls four
+  independent d20 + damage attacks against AC/DT and sums the penetrating damage
+  (HP only for magic). Each attack still hits components/crew per its class
+  (area magic always destroys one box per blast). The plain message appends
+  `(x/N attacks)` and a fully deflected volley reports the **best** damage.
+- **Area spells place one blast per attack.** The magic window opens with
+  `maxMarkers = max(1, numberOfAttacks)` for a caster's own cast and a reaction
+  cast, so a `2x` spell allows two shapes and placing a third replaces the oldest
+  (existing `appendReplacingOldest` FIFO). `useCastActions` already sums every
+  marker's affected troops and damage, so each blast resolves independently into
+  one applied blow. War-machine bombardments keep their hit-count markers; a
+  ship firing an area weapon keeps its single marker per shot.
+- **"Verbose combat" is now "Verbose messages".** Migration 200 renames
+  `scenarios.verbose_combat` to `verbose_messages`; the UI checkbox, code
+  identifiers (`verboseCombat` -> `verboseMessages`), and the helper module
+  (`units/lib/verboseMessages.ts` + test) follow. The description now says it
+  prints the full detail behind each result (dice, modifiers, target numbers),
+  matching the setting's actual scope. Historical changelog entries keep their
+  original wording.
+
+## Unit weapon class prefixes (p)/(m)/(w) (2026-12-02)
+**Files:** src/packages/units/{lib/{weaponParser.ts,unitShipAttack.ts},tests/weaponParser.test.ts}, src/components/{UnitEditor.tsx,WeaponEditorModal.tsx,WeaponEditor/{WeaponEditor.tsx,WeaponFields.tsx},ScenarioMap/{WeaponSelect.tsx,UnitTooltip.tsx,UnitTemplateTooltip.tsx,ContextMenu.tsx,ScenarioMap.tsx,useCanvasDraw.ts}}, docs/dev/{08-combat.md,changelog.md}, AGENTS.md
+
+- **Unit weapon names now carry a runtime class tag** wherever they are shown on
+  a unit/hero: `(p) ` Personal, `(m) ` Magic, `(w) ` War Machine. The prefix is
+  computed on render by `weaponTypePrefix` / `unitWeaponType` and is never stored
+  in `weapon.name` or `weaponString`.
+- **Classification** uses the explicit `attackClass`, then legacy flags (war
+  machine, `magicDimension > 0`, `isHealing`) and falls back to Personal.
+  `classifyUnitShipAttack` and the Weapon Editor's class selector reuse the same
+  helper, so a legacy area/healing weapon no longer displays as Personal and
+  display, editing and ship damage agree. Unclassified single-target magic with
+  no other marker still reads Personal (author the class to change it).
+- **Surfaces:** Unit Editor and its scenario Unit Editor Modal weapon rows, the
+  shared add/edit weapon library list and the Weapon Editor page list, the shared
+  weapon picker (`WeaponSelect`, including the ship-attack picker), unit and
+  template tooltips, the context-menu active/weapon list, and the deployed
+  war-machine card on the map. `formatWeaponDisplay` prepends the tag and no
+  longer appends `[WM]`; the ship-attack dialog drops its redundant class
+  suffix because the tag already names it. Messages and cast text are unchanged.
+- Ship weapons are always war machines and are deliberately untagged.
+
+## Ship attack prompt names the weapon; reach = board; war-machine fire cursor (2026-12-02)
+**Files:** src/packages/units/{lib/unitShipAttack.ts,tests/unitShipAttack.test.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,WeaponSelect.tsx,ContextMenu.tsx,useMoveActions.ts}, src/hooks/useHexGrid.ts, docs/dev/{08-combat.md,21-ship-runtime.md,changelog.md}
+
+- **The unit-vs-ship prompt now names the weapon** and reuses the shared
+  `WeaponSelect`. One ship-specific helper, `shipAttackWeaponIndices(unit,
+  weapons, distance)`, wraps the existing `weaponIndicesReaching` (min/max range,
+  healing excluded) with the distance clamped to at least 1, so a hero sharing
+  the ship's hex counts the hull as adjacent. A deployed war machine offers only
+  its War Machine weapon.
+- **Auto-resolve when only one weapon reaches.** If exactly one eligible weapon
+  remains the attack fires with no dialog; two or more open the picker (out-of-
+  range weapons stay visible but disabled as `cannot reach`); zero posts an
+  error. The picker defaults with `defaultAttackWeaponIndex` and never writes
+  `activeWeaponIndex`. It shows the selected weapon's full text plus its class
+  (`Personal`, `Magic`, `Magic (area)`, `War Machine`, `Huge`) and flags that a
+  Personal weapon deals no ship damage below Huge.
+- **"Can reach = can board."** Boarding now uses the universal
+  `isMeleeReachable`: beside the ship at the same elevation (walls block), or the
+  same hex within 10 ft above OR below (ships hover). This replaces the
+  adjacency-only/same-elevation boarding rule and also drives ship engagement.
+  A hero sharing the ship's hex boards by dragging its token onto the ship
+  sprite (new `onBoardShipDrop` in `useHexGrid`) or via the context-menu **Board
+  {ship}** entry, costing the normal 1 MP (a previous 0 MP call was corrected to
+  match the documented move cost).
+- **Weapon selection matrix.** Friendly hero in reach boards; friendly hero out
+  of reach is told to close in. Hostile hero in reach gets **Board** plus the
+  weapon picker. Hostile hero out of reach, and every non-hero, uses the
+  auto-resolve/picker rules above.
+- **War-machine Fire cursor.** Clicking a deployed war machine's Fire button now
+  sets the existing amber `ship-target-cursor` while the fire mode is armed, like
+  ship fire and ram.
+- **Example.** A Siege Engineer carrying a Dagger and a Trebuchet: beside or
+  directly under the Bee Hive J, every offensive weapon is offered (Dagger
+  flagged no ship damage); 5 hexes away only the Trebuchet reaches, so the shot
+  fires with no prompt.
+
+## Captain auto-load cost and MC-0 free turning (2026-12-01)
+**Files:** src/packages/ships/{lib/{shipCombat.ts,shipRuntime.ts},tests/{shipCombat,shipRuntime}.test.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx}, src/components/ShipRenderer/ShipComponentCard.tsx, src/hooks/useGameEngine.ts, supabase/migrations/199_ship_helm_turn_window.sql, docs/dev/{02-schema-and-migrations,21-ship-runtime,changelog}.md, AGENTS.md
+
+- **Captain auto-load is now an action, not a free instant arm.** The captain no
+  longer arms every weapon for 0 steps at turn start or from `Auto`. A captain
+  order costs **1 captain action + 1 bridge card step**, and the weapon card
+  spends `N = min(remaining reload steps, its remaining card steps)` card steps,
+  advancing reload by N. It needs the weapon's full crew and works in atmosphere
+  and wildspace. Missing action/step uses the existing negative-action soft
+  block. This is the "big gun" lever: a 19-step bombard loads 5 per order (plus
+  the normal free crew auto-load), not instantly.
+- **Weapon buttons show both options.** `Load` is the hero's manual path (1 hero
+  action + 1 weapon card step per step); `Auto` is the captain batch. With a
+  same-team hero on the card the hero wins and `Auto` is disabled. With a
+  different-team hero both are shown and each is disabled for a viewer who
+  cannot spend its payer's action (a captain cannot spend a hero's action and
+  vice versa; the DM can spend either).
+- **MC 0 free-turn window.** At effective MC 0 (after rudder trim), the first
+  60-degree turn still costs the normal active-pool point + helm card step + PC
+  helmsman action; further 60-degree changes in the same window are free (no
+  pool/step/action/distance gate). The window is tied to the ship's hex and the
+  alliance turn, and in wildspace also to the ship step; it resets when the ship
+  leaves the hex or the turn/step advances. NPC helm crews also benefit.
+- **Migration 199** adds `ship_spelljammer.helm_turn_state` and extends
+  `ship_field_to_column`. **Apply 199 in Supabase.**
+
+## Repair rules, hull-wreck steps, cargo-drop elevation, dry-dock box/kit costs (2026-11-30)
+**Files:** src/packages/ships/{lib/{shipRuntime.ts,shipRepair.ts,shipRefit.ts},tests/{shipDestroyed,shipRepair,shipRefit}.test.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx,DryDockWindow.tsx,DryDockInvoice.tsx}, src/hooks/useGameEngine.ts, supabase/migrations/198_ship_repair_turns.sql, docs/{dev/{02-schema-and-migrations,16-ship-builder,21-ship-runtime,changelog}.md,players/campaign-ships.md}, AGENTS.md
+
+- **Destroyed card steps are now two routes.** At **HP 0 with at least one Hull
+  box**, only the Hull card keeps its 5 steps (it can still repair); every other
+  card, **weapons included**, reads 0. With **0 Hull boxes**, every card reads 0,
+  the Hull included, and only a dry dock can restore the ship. Weapons are not
+  special: no hard block and no weapon-only rule - they are stopped by the same
+  0-step rule as every other card. Justification: a wreck that can still fire
+  contradicts "destroyed", while a hull wreck has no functional station at all.
+  Example: HP 0/Hull 1 box -> Hull 5, weapon 0; Hull 0 boxes -> Hull 0, weapon 0.
+- **Repair HP roll is 1d8.** The first **HP-healing** repair of the turn adds the
+  repair skill (`1d8 + best Str`); every later repair that turn rolls `1d8`
+  only. The 80% cap is unchanged, and the skill bonus is not consumed when HP is
+  already at the cap. Messages state which roll applied.
+- **One component repair per turn.** The DC 15 check is unchanged, but after one
+  successful component box that turn no further component can be restored until
+  the next turn. Failed checks still consume the kit and card step; the plain and
+  verbose messages say "no further component repairs this turn" after a success.
+- **Hull boxes are dry-dock only.** A field repair never restores a Hull box;
+  clicking the Hull card means HP only. The Repair button is enabled only with a
+  kit **and** (`HP < 80% max` or a damaged **non-Hull** card) **and** at least one
+  Hull box. At/above the cap with damaged components it still spends a kit to
+  attempt a component; with no components available it heals HP only.
+- **Cargo barrels land correctly.** In atmosphere a destroyed Cargo box drops its
+  barrels onto the **structure top** when the ship is over one, otherwise at
+  ground level; in **space** the drop is always elevation 0, so no elevation mark
+  is drawn. Previously barrels inherited the ship's altitude.
+- **Dry dock restores all boxes at 500 gp each.** Save / Save as new version now
+  clears `boxState`, reviving a hull wreck, and bills **500 gp per destroyed
+  component box** (Hull included). **Restocked Ship repair kits cost 1,000 gp
+  each**; all other cargo stays free (crew too). Example: a ship with 3 lost
+  boxes and 2 kits added shows `3 x 500 = 1,500 gp` and `2 x 1,000 = 2,000 gp`.
+- **Migration 198** adds `ship_spelljammer.repair_bonus_turn` /
+  `component_repair_turn` and extends `ship_field_to_column`; both reset at
+  END_TURN. **Apply 198 in Supabase.**
+
+## Destroyed ships, hull/deck split, helm turn cost, F labels (2026-11-29)
+**Files:** src/packages/ships/{lib/{shipStats.ts,shipRuntime.ts,shipAccess.ts,templateBuild.ts},tests/{shipStats,shipRuntime,templateBuild,shipAccess}.test.ts}, src/components/{ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx,useOverlay.ts,useOverlay.test.ts,useCanvasDraw.ts},ShipRenderer/ShipLayout.tsx}, src/packages/world/lib/placedShips.ts, docs/dev/{07-movement-economy,16-ship-builder,19-ui-panels-and-floating,21-ship-runtime,changelog}.md, AGENTS.md
+
+- **Destroyed ships**: destruction is **Hull alone** (all Hull boxes gone) or
+  **HP 0**. A destroyed Deck alone never destroys. The token greys like a dead
+  hero, players cannot drag/rotate/declare speed, and the **DM may drag** the
+  wreck as a free reposition. No atmospheric fall or space drift is simulated
+  (explicitly out of game scope). Operational again when **Hull boxes > 0 and
+  HP > 0** (Deck optional; entry via Cargo).
+- **Card steps**: every **non-weapon** card reads 0 steps while destroyed
+  (Helm/Sail/Rudder/Bridge/generic components), making the ship immobile;
+  **weapons and the Hull repair station keep their steps**. Weapons keep
+  firing/loading; the Hull keeps its 3 crew slots and can be repaired even at 0
+  hull boxes (3 crew + a repair kit + the Hull card step, restoring one hull box
+  and HP) - the only legit restoration path. The stored ledger is untouched, so
+  restoration returns the same steps.
+- **Deck split**: a **one-point hull allocation goes to the Hull** (`hull 1 /
+  deck 0`); no 0-box Deck card is created and entry uses **Cargo** (the backup).
+  Justification: a one-point ship must be destroyable and the Hull is the
+  structural spine. Example: allocation 1 -> Hull 1/no Deck; 3 -> 2/1.
+- **Helm turning**: normal turns cost the existing active-pool point + MC gate,
+  plus **1 helm card step** and **1 action from the helmsman if that helmsman is
+  a PC hero**. Helm is now in the card-step ledger; `shipHelmOwner.cardKey`
+  identifies the charged card.
+- **F labels**: fly-pool numbers in movement previews carry an **F** prefix
+  (`F3`, `2-F1`); ground is the default bare number, and wildspace/speed has no
+  prefix. Ship atmosphere previews use `F` airborne and a bare number grounded.
+
+## End charge/swoop survives a reload (2026-11-29)
+**Files:** src/components/ScenarioMap/{ScenarioMap.tsx,ContextMenu.tsx}, docs/dev/{08-combat,changelog}.md, AGENTS.md
+
+- The context menu now shows **End swoop / End charge** whenever the unit is
+  `isCharging` (a persisted field), not only while the local armed-swoop mode is
+  active. A reload lost `swoopUnitId`, so the old item and toolbar disappeared and
+  a charging flyer could only be freed from the DM editor.
+- One `endCharge(unit)` helper clears the armed mode when it matches and calls
+  `performChargeEnd(unit, false)` (no org drop, undoable). The toolbar/Esc use the
+  same helper. Gated by `canControlUnit` (GM always).
+
+## Auto-fill crewed optional components (2026-11-29)
+**Files:** src/packages/ships/{lib/shipStations.ts,tests/shipStations.test.ts}, src/components/ScenarioMap/ShipWindow.tsx, docs/dev/{21-ship-runtime,changelog}.md, AGENTS.md
+
+- `shipStationCards` now includes every **optional component card with a crew
+  slot** (`optional:<id>` combined or `optional:<id>:N` per unit; `crewRequired`
+  = ceil(crew) / ceil(crew x count)), so the Ship Window **Auto** fills it (e.g.
+  the new **Scorpion Legs**) and the manual Fill/Empty station actions work.
+- New station kind `component`: **no skill check** (crew only), so it takes any
+  reserve crew after the check-based stations. The **Hull** stays explicitly
+  excluded; zero-crew parts and Deck/Cargo are untouched.
+- Fully destroyed optional cards keep the existing 0-crew behaviour.
+
+## Morale roster fix + non-atomic swoop (2026-11-29)
+**Files:** src/components/ScenarioMap/useCombatActions.ts, src/packages/morale/{index.ts,lib/moraleRoster.ts,tests/moraleRoster.test.ts}, docs/dev/{08-combat,09-morale-routing-pursuit,changelog}.md, AGENTS.md
+
+- **Morale check uses the resolved combatants.** `withCombatantSnapshots` swaps
+  the passed attacker/target into the morale roster by id, and the roster is read
+  through a live ref. Atomic move+attacks (swoop, climb-and-attack, pursuit) now
+  count the attacker's FINAL hex/elevation - a swooping flyer's same-hex kill-zone
+  threat is no longer missed, which is what left units at -2 without routing.
+- **Verbose combat** now prints the check-time defender/attacker morale (with
+  `(routed)` when it broke), so it can be compared with the live tooltip.
+- **Swoop is no longer one atomic command**: (1) landing (`MOVE` + `ELEVATE` +
+  `CHARGE` tick) and (2) the free charge attack, as separate commands/undo steps.
+  The attack ends the charge as before.
+- Rule unchanged: **attack-only** - morale that falls to <=0 from a later threat
+  move does not rout until the unit is attacked again. Documented in `09`.
+
+## Stacking layers: ground / roof / air (2026-11-29)
+**Files:** src/packages/{movement/lib/{flying.ts,passThrough.ts},world/lib/mapGeometry.ts,combat/lib/swoop.ts,ai/lib/board.ts}, src/packages/{world,movement,combat}/tests/*, src/components/ScenarioMap/{ScenarioMap.tsx,useOverlay.ts,useMoveActions.ts,AiPanel.tsx}, docs/dev/{07-movement-economy,08-combat,18-map-structures,changelog}.md, AGENTS.md
+
+- Occupancy is now **one standing slot per walkable surface** (ground 0, each
+  structure top) plus **one shared air slot**. `computeOccupiedHexes(...,
+  surface)` counts units at that exact elevation; `airOccupiedHexes(...,
+  surfaceOf)` counts only actually-airborne units, so a unit standing on a roof
+  no longer blocks a flyer and a flyer no longer blocks the roof.
+- A ground unit, a roof unit and a flyer can share a hex (walk under a door while
+  the roof is held; hover above a roof). `elevationSliderRange` now takes the
+  destination surface and hovers `surface + 10` above a roof occupant, so a
+  flyer/swoop never lands at roof height.
+- `loosePassThroughHexes` / `friendlyAirPassThroughHexes` take an optional
+  `surfaceOf` and use the same layers; the AI board, drag overlay, move executor
+  and ship disembark all use the air/standing helpers.
+- **Swooping a roof occupant** now works: the dive lands 10 ft above it. Swoop
+  refusal text now says "land unit" (ground or structure top).
+- No migration, no new rows; tests: standing layers + shared air layer, roof hover
+  minimum, roof swoop verdict.
+
+## Swoop targeting mode (2026-11-29)
+**Files:** src/components/ScenarioMap/{ScenarioMap.tsx,useOverlay.ts,useOverlay.test.ts,ContextMenu.tsx}, src/packages/combat/{lib/swoop.ts,tests/swoop.test.ts}, docs/dev/{08-combat,changelog}.md, AGENTS.md
+
+- Declaring **Swoop!** now arms a persistent targeting mode: the swoop resolves
+  only by dropping the flyer on a legal land target (ground or structure top).
+  Empty-hex drops, ships, allies, airborne units and targets outside the charge
+  route/full-charge distance all post a refusal in Messages and **keep the mode
+  armed** - the player can keep trying.
+- The swoop preview is the charge fan alone; the hovered target is no longer
+  tinted green (or red). No adjacent/occupied area highlight.
+- **Esc**, the new swoop toolbar **End swoop**, and the context-menu **End swoop**
+  finish the charge via `performChargeEnd(unit, false)` (no org drop). Other units
+  and ships are locked while armed.
+- Shared `swoopDropVerdict` gives one refusal message to every UI path; Part A is
+  deliberately ground-only (roof targets arrive with the stacking-layer update).
+
+## Reliable unit reconciliation + ZoC zero label (2026-11-29)
+**Files:** src/hooks/{useGameEngine.ts,useSupabaseSync.ts}, src/packages/units/lib/unitRefresh.ts, src/packages/units/tests/unitRefresh.test.ts, src/components/ScenarioMap/{ScenarioMap.tsx,useOverlay.ts,useOverlay.test.ts}, docs/dev/{05-realtime-concurrency,changelog}.md, AGENTS.md
+
+- **Undo not reverting movement** (needed a reload / a second undo): substep
+  hydration now reports an `incomplete` payload instead of silently using `[]`,
+  and an undo/redo with missing payload (or no touched units) falls back to a
+  **full unit resync**. A healthy undo/redo refetch is **forced** past the
+  revision guard because the undo RPC result is the latest state.
+- **Watermark delta catch-up** (`syncUnitDeltas`): fetches only rows with
+  `updated_at` newer than the last seen stamp and merges them without regressing
+  a newer optimistic `command_seq`. Runs after each command-log event (debounced
+  400 ms), on focus/visibility, and every 15 s while visible - recovers any missed
+  Realtime event without a reload.
+- **ZoC labels read `0`**: a reachable hostile kill-zone hex shows `0` leftover
+  movement, matching the rule that entering a ZoC ends the move and spends the
+  remaining pool.
+
+## Unified overlay colour theme + filled range previews (2026-11-29)
+**Files:** src/components/ScenarioMap/{overlayColors.ts,useOverlay.ts,useOverlay.test.ts,ScenarioMap.tsx,useCanvasDraw.ts}, src/packages/movement/lib/moveCost.ts, docs/dev/{07-movement-economy,19-ui-panels-and-floating,changelog}.md, AGENTS.md
+
+- **Theme:** red = hazard (ZoC, blocking structures/debris), green = good/optimal,
+  yellow = beneficial but sub-optimal, blue = movement (light/medium/dark),
+  transparent = invalid, grey = fog. All values live in `overlayColors.ts` and
+  the legend is in `19-ui-panels-and-floating.md`.
+- **Ranged preview** now fills the whole targetable area ship-style: green
+  optimal band, yellow extended band, transparent out of arc/range. Hovered
+  targets are green (optimal), yellow (extended), or red with a **red X** marker
+  when invalid. Ship weapon preview uses the same green/yellow bands.
+- **Movement** is painted in three blue tiers: light = current action/no turn;
+  medium = needs a turn; darkest = heavy effort (second action, hero action, 180
+  about-turn, withdraw, climb up/down). `MovePathEntry` gained `aboutTurn`.
+- **Charge**: legal full-charge destinations light blue; speed-up-only positions
+  yellow.
+- **Structure hazards** are red only for the mover they block (ship/flyer above
+  or occupied top; mounted when a climb is required); foot/heroes are unaffected.
+  Cargo debris is red. A structure/edge under attack is a **green** valid target.
+- **AI routes** keep cyan/yellow lines and gain a pennant at each stop (final
+  stop larger).
+
 ## ZoC stop-before is independent of the archer setting (2026-11-29)
 **Files:** src/components/ScenarioMap/{useOverlay.ts,useMoveActions.ts,useReactionActions.ts,AiPanel.tsx}, src/packages/ai/lib/board.ts, docs/dev/{06-turn-system,07-movement-economy,changelog}.md, AGENTS.md
 

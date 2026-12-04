@@ -5,6 +5,7 @@ import { isInKillZone, isUnitRouted } from '@/packages/morale';
 import { isHostile } from '@/packages/primitives';
 import { withinVerticalGap, MapStructures, edgeStructureHeightBetween } from '@/packages/movement';
 import { StructureTemplate } from '@/types/structure';
+import { rangedReachDistance } from './verticalReach';
 
 /**
  * Fists: the last-resort melee weapon used by a unit whose active weapon is
@@ -118,9 +119,8 @@ export function canWeaponAttack(
   const kind = attackKind(weapon, isAdjacent, isInKillZone(target, attacker.hex, attacker.elevation, 0, structures, templates));
   if (kind === 'none') return false;
   if (kind === 'ranged' && (weapon.magicDimension ?? 0) <= 0) {
-    const upHex = Math.max(0, Math.floor(((target.elevation ?? 0) - (attacker.elevation ?? 0)) / 10));
     const bonus = (weapon.maxRange ?? 1) > 1 ? rangeBonus : 0;
-    return dist + upHex <= (weapon.maxRange ?? 1) + bonus;
+    return rangedReachDistance(dist, attacker.elevation ?? 0, target.elevation ?? 0) <= (weapon.maxRange ?? 1) + bonus;
   }
   return true;
 }

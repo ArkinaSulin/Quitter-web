@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyUnitShipAttack, unitAreaCrewTargets, unitShipAttackWeapon } from '@/packages/units';
+import { classifyUnitShipAttack, unitAreaCrewTargets, unitShipAttackWeapon, shipAttackWeaponIndices, shipAttackClassLabel, unitShipAttackCount } from '@/packages/units';
 import type { Weapon } from '@/packages/units';
 
 const weapon = (over: Partial<Weapon>): Weapon => ({
@@ -46,6 +46,58 @@ describe('unit ship attack classification', () => {
     expect(unitShipAttackWeapon([melee, bow, far], 3)?.name).toBe('far');
     expect(unitShipAttackWeapon([melee, bow], 5)?.name).toBe('bow');
     expect(unitShipAttackWeapon([melee], 2)).toBeNull();
+  });
+});
+
+describe('ship attack weapon indices', () => {
+  const dagger = weapon({ name: 'Dagger', maxRange: 1, attackClass: 'personal' });
+  const trebuchet = weapon({ name: 'Trebuchet', maxRange: 8, minRange: 2, warMachine: true });
+
+  it('lists every offensive weapon in range (min/max range respected)', () => {
+    // Only the Trebuchet reaches 5 hexes; the Dagger is left out.
+    expect(shipAttackWeaponIndices({}, [dagger, trebuchet], 5)).toEqual([1]);
+    // Adjacent: the Dagger reaches, the Trebuchet is below its minimum range.
+    expect(shipAttackWeaponIndices({}, [dagger, trebuchet], 1)).toEqual([0]);
+    // Same hex (hero directly under the ship) counts as adjacent.
+    expect(shipAttackWeaponIndices({}, [dagger, trebuchet], 0)).toEqual([0]);
+  });
+
+  it('excludes healing weapons and reports when nothing reaches', () => {
+    const heal = weapon({ name: 'Heal', isHealing: true, range: 1, maxRange: 1 });
+    expect(shipAttackWeaponIndices({}, [heal, trebuchet], 5)).toEqual([1]);
+    expect(shipAttackWeaponIndices({}, [dagger], 5)).toEqual([]);
+  });
+
+  it('a deployed war machine offers only its War Machine weapon', () => {
+    const bow = weapon({ name: 'Bow', maxRange: 10 });
+    expect(shipAttackWeaponIndices({ deployedWarMachine: true }, [bow, dagger, trebuchet], 5)).toEqual([2]);
+    expect(shipAttackWeaponIndices({ deployedWarMachine: true }, [bow, dagger], 5)).toEqual([]);
+  });
+});
+
+describe('unit ship attack count', () => {
+  it('every damaging class uses the authored attack count', () => {
+    expect(unitShipAttackCount('magic-single', 4)).toBe(4);
+    expect(unitShipAttackCount('magic-aoe', 4)).toBe(4);
+    expect(unitShipAttackCount('warmachine', 3)).toBe(3);
+    expect(unitShipAttackCount('huge', 2)).toBe(2);
+  });
+
+  it('defaults to one attack and never returns less', () => {
+    expect(unitShipAttackCount('magic-single', undefined)).toBe(1);
+    expect(unitShipAttackCount('magic-single', 0)).toBe(1);
+    expect(unitShipAttackCount('magic-single', -2)).toBe(1);
+    expect(unitShipAttackCount('personal', 4)).toBe(1);
+  });
+});
+
+describe('ship attack class labels', () => {
+  it('uses full names', () => {
+    expect(shipAttackClassLabel('personal')).toBe('Personal');
+    expect(shipAttackClassLabel('magic-single')).toBe('Magic');
+    expect(shipAttackClassLabel('magic-aoe')).toBe('Magic (area)');
+    expect(shipAttackClassLabel('warmachine')).toBe('War Machine');
+    expect(shipAttackClassLabel('huge')).toBe('Huge');
   });
 });
 

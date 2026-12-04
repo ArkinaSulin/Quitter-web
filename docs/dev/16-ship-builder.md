@@ -239,6 +239,15 @@ The player designates a **total ship mass**. Hull and armor are paid out of it:
 reference rows sum exactly to their total mass. The exact hull/armor formula
 values are still shown in the editor's formula panel.
 
+**Hull / Deck split.** The Deck is 20% of the hull allocation, minimum 1 box -
+except a **one-point hull allocation, which goes to the Hull** (`hull 1 / deck 0`).
+A one-point ship must be destroyable (the Hull is the structural spine), and a
+ship with no Deck card is entered through **Cargo** (the backup entrance).
+Examples: allocation 1 → Hull 1 / no Deck; 2 → 1/1; 3 → 2/1; 10 → 8/2.
+The Deck card is created only when its mass is above 0; the Hull card is always
+present, even at 0 boxes (the no-box Hull exception). It remains the field repair
+station only while at least one Hull box survives; a hull wreck needs a dry dock.
+
 ### Armor
 
 | Armor | MassFactor (percent of ship total mass) | AC | HP |
@@ -496,8 +505,10 @@ New/Clone/Delete). `dryDock` edits one campaign ship version inside the scenario
 
 The dock's summary is player-facing and prices one rule for every part: **cost
 per ton × tons added**. Components/weapons derive it from their unit price and
-mass; armor authors `ship_armors.cost_per_ton`. Crew and cargo changes are listed
-but never charged, and no invoice is stored. The Component Workshop has an
+mass; armor authors `ship_armors.cost_per_ton`. It also charges **500 gp for each
+destroyed component box** (Hull included, all restored) and **1,000 gp per
+restocked Ship repair kit**. Other crew and cargo changes are listed but never
+charged, and no invoice is stored. The Component Workshop has an
 **Armors** tab for name, mass %, AC, HP multiplier and cost per ton. Armor rows
 are edit-only.
 

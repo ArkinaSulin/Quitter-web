@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultDeckLayout, shipRowFromParts } from '@/packages/ships';
+import { createDefaultDeckLayout, shipRowFromParts, helmTurnWindowActive, EMPTY_HELM_TURN_WINDOW } from '@/packages/ships';
 import type { ShipTemplate } from '@/types/ship';
 
 const template: ShipTemplate = {
@@ -52,5 +52,23 @@ describe('shipRowFromParts elevation', () => {
   it('clamps negative values and rounds', () => {
     expect(shipRowFromParts({ ...base, elevation: -10 }).elevation).toBe(0);
     expect(shipRowFromParts({ ...base, elevation: 20.6 }).elevation).toBe(21);
+  });
+});
+
+describe('helmTurnWindowActive', () => {
+  const window = { turn: 3, step: 2, hex: '1,-1' };
+
+  it('needs the same hex and alliance turn', () => {
+    expect(helmTurnWindowActive(window, 3, 2, '1,-1', 'atmosphere')).toBe(true);
+    expect(helmTurnWindowActive(window, 4, 2, '1,-1', 'atmosphere')).toBe(false);
+    expect(helmTurnWindowActive(window, 3, 2, '2,-1', 'atmosphere')).toBe(false);
+    expect(helmTurnWindowActive(EMPTY_HELM_TURN_WINDOW, 3, 2, '', 'atmosphere')).toBe(false);
+  });
+
+  it('also needs the same ship step in wildspace', () => {
+    expect(helmTurnWindowActive(window, 3, 2, '1,-1', 'wildspace')).toBe(true);
+    expect(helmTurnWindowActive(window, 3, 3, '1,-1', 'wildspace')).toBe(false);
+    // Atmosphere ignores the step.
+    expect(helmTurnWindowActive(window, 3, 3, '1,-1', 'atmosphere')).toBe(true);
   });
 });

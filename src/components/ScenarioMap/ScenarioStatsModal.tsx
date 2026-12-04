@@ -8,12 +8,13 @@
 // Rows are grouped by alliance (Friendly -> Enemy -> Neutral) with an alliance
 // summary line, then by team (color chip) - empty teams and an empty Neutral
 // alliance are hidden.
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo } from 'react';
 import { Unit, AllianceGroup, ALLIANCE_COLORS } from '@/types/gameProtocol';
 import type { ShipRuntime } from '@/packages/ships';
 import { CommandLogRow } from '@/packages/infra';
 import { buildStats, type BattleStats } from '@/packages/battle';
 import { TEAM_COLORS } from '@/packages/units';
+import { WindowFrame } from '@/components/shared/WindowFrame';
 
 interface Props {
   rows: CommandLogRow[];
@@ -61,64 +62,21 @@ export function ScenarioStatsModal({ rows, units, ships = [], alliances, stats, 
   );
   const shipIds = useMemo(() => new Set(ships.map(s => s.id)), [ships]);
 
-  const MIN_W = 700;
-  const MIN_H = 300;
-  const defaultW = () => Math.min(940, (typeof window === 'undefined' ? 1280 : window.innerWidth) - 32);
-  const defaultH = () => Math.min(560, (typeof window === 'undefined' ? 800 : window.innerHeight) - 32);
-  const [layout, setLayout] = useState<{ w: number; h: number }>({ w: defaultW(), h: defaultH() });
-
-  // Keep the modal inside the viewport when the window shrinks.
-  useEffect(() => {
-    const clamp = () => setLayout(current => {
-      const maxW = Math.max(320, window.innerWidth - 16);
-      const maxH = Math.max(240, window.innerHeight - 16);
-      return {
-        w: Math.max(Math.min(MIN_W, maxW), Math.min(maxW, current.w)),
-        h: Math.max(Math.min(MIN_H, maxH), Math.min(maxH, current.h)),
-      };
-    });
-    clamp();
-    window.addEventListener('resize', clamp);
-    return () => window.removeEventListener('resize', clamp);
-  }, []);
-
-  const startResize = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const start = { x: e.clientX, y: e.clientY, w: layout.w, h: layout.h };
-    const move = (ev: MouseEvent) => {
-      const maxW = Math.max(320, window.innerWidth - 16);
-      const maxH = Math.max(240, window.innerHeight - 16);
-      const minW = Math.min(MIN_W, maxW);
-      const minH = Math.min(MIN_H, maxH);
-      setLayout({
-        w: Math.max(minW, Math.min(maxW, start.w + ev.clientX - start.x)),
-        h: Math.max(minH, Math.min(maxH, start.h + ev.clientY - start.y)),
-      });
-    };
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-  };
-
   const num = 'py-1 pr-2 text-right tabular-nums';
 
   return (
-    <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/50" onMouseDown={onClose}>
-      <div
-        className="relative bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-5 flex flex-col"
-        style={{ width: layout.w, height: layout.h }}
-        onMouseDown={e => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-white text-sm font-semibold">Scenario Statistics</p>
-          <button onClick={onClose} className="text-gray-400 hover:text-white text-xs">
-            Close
-          </button>
-        </div>
+    <WindowFrame
+      title="Scenario Statistics"
+      onClose={onClose}
+      z={300}
+      modal
+      backdropClassName="bg-black/50"
+      onBackdropMouseDown={onClose}
+      resizable
+      initialSize={{ w: 940, h: 560 }}
+      minSize={{ w: 700, h: 300 }}
+      bodyClassName="flex min-h-0 flex-col p-5"
+    >
         <div className="overflow-y-auto flex-1 text-xs text-gray-200">
           <table className="w-full border-collapse">
             <thead>
@@ -220,14 +178,6 @@ export function ScenarioStatsModal({ rows, units, ships = [], alliances, stats, 
             Done
           </button>
         </div>
-        <div
-          onMouseDown={startResize}
-          title="Resize"
-          className="absolute bottom-0 right-0 h-5 w-5 cursor-nwse-resize"
-        >
-          <div className="absolute bottom-1 right-1 h-2.5 w-2.5 border-b-2 border-r-2 border-amber-400/80" />
-        </div>
-      </div>
-    </div>
+    </WindowFrame>
   );
 }

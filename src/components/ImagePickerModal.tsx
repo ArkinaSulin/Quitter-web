@@ -9,6 +9,8 @@ import { useCallback, useEffect, useState } from 'react';
 import NextImage from 'next/image';
 import { supabase } from '@/packages/infra/supabase';
 import { raceIconFromName } from '@/packages/infra';
+import { WindowFrame } from '@/components/shared/WindowFrame';
+import { ModalShell, ModalCard } from '@/components/shared/ModalShell';
 
 function resizeImage(file: File, maxWidth: number, maxHeight: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
@@ -179,9 +181,18 @@ export function ImagePickerModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[300]">
-      <div className="bg-gray-800 p-6 rounded-lg w-[600px] max-h-[80vh] flex flex-col border border-gray-700">
-        <h2 className="text-xl font-bold mb-4 text-white">{title}</h2>
+    <>
+    <WindowFrame
+      title={title}
+      onClose={onClose}
+      z={360}
+      modal
+      backdropClassName="bg-black/70"
+      resizable
+      initialSize={{ w: 600, h: 560 }}
+      minSize={{ w: 360, h: 280 }}
+      bodyClassName="flex min-h-0 flex-col px-6 pb-6 pt-4"
+    >
         <div className="flex-1 overflow-y-auto">
           {deleteMode && (
             <div className="mb-3 flex items-center justify-between rounded border border-red-500/60 bg-red-900/30 px-3 py-2 text-xs text-red-200">
@@ -274,11 +285,11 @@ export function ImagePickerModal({
             Close
           </button>
         </div>
-      </div>
+    </WindowFrame>
 
       {pendingDelete && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[310]">
-          <div className="bg-gray-800 p-6 rounded-lg w-80 border border-gray-700 text-center">
+        <ModalShell z={400} backdropClassName="bg-black/80" onBackdropMouseDown={() => { if (!deleting) setPendingDelete(null); }}>
+          <ModalCard className="w-80 p-6 text-center">
             <h3 className="text-lg font-bold mb-3 text-white">Remove this image?</h3>
             <NextImage
               src={pendingDelete}
@@ -307,9 +318,9 @@ export function ImagePickerModal({
                 {deleting ? 'Removing...' : 'Remove'}
               </button>
             </div>
-          </div>
-        </div>
+          </ModalCard>
+        </ModalShell>
       )}
-    </div>
+    </>
   );
 }

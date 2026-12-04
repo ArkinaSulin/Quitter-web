@@ -44,9 +44,10 @@ corner to fit your screen; each player’s size is their own. The game’s left 
 (including Messages) stays available while the dry dock is open, but placing new
 units or ships is paused.
 
-The left side shows what the refit changes and what it costs. Labour and
-equipment are charged; **crew and cargo changes are free**. Total ship mass is
-locked.
+The left side shows what the refit changes and what it costs. Labour, equipment
+and the **500 gp per restored component box** (Hull included) are charged, and a
+restocked **Ship repair kit costs 1,000 gp**; **other crew and cargo changes are
+free**. Total ship mass is locked.
 
 Three buttons (only the DM sees **Cancel**):
 

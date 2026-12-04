@@ -108,6 +108,9 @@ export interface UseHexGridProps {
   ships?: GrabbableShip[];
   /** Dropped a ship onto a hex. */
   onShipMove?: (shipId: string, targetHex: Hex) => void;
+  /** A unit was released on its OWN hex while a ship occupies that hex (board from
+   *  directly above/below the ship instead of an inert same-hex drop). */
+  onBoardShipDrop?: (unitId: string) => void;
   /** Click (no drag) on a ship image. */
   onShipClick?: (ship: GrabbableShip, clientX: number, clientY: number) => void;
   /** Right-click on a ship image (DM/controller menu). */
@@ -159,6 +162,7 @@ export function useHexGrid({
   readOnly = false,
   ships = [],
   onShipMove,
+  onBoardShipDrop,
   onShipClick,
   onShipRightClick,
   canGrabShip,
@@ -749,8 +753,13 @@ export function useHexGrid({
         } else if (!targetUnit) {
           // Climbing units: an adjacent lower empty hex means climb down onto it;
           // the climb target means continue up. Same-hex drops are inert (the
-          // context menu has Climb down).
-          if (unit.hex.q !== targetHex.q || unit.hex.r !== targetHex.r || unit.climbTo) {
+          // context menu has Climb down) UNLESS a ship occupies the hex - then the
+          // drop boards the ship from directly above/below it.
+          const sameHex = unit.hex.q === targetHex.q && unit.hex.r === targetHex.r;
+          const shipHere = sameHex && ships.some(s => s.hex.q === targetHex.q && s.hex.r === targetHex.r);
+          if (shipHere && onBoardShipDrop) {
+            onBoardShipDrop(draggingUnitId);
+          } else if (!sameHex || unit.climbTo) {
             onUnitMove(draggingUnitId, targetHex);
           }
         }
@@ -775,7 +784,7 @@ export function useHexGrid({
     setIsPanning(false);
     setPanStart(null);
     setMouseDownTarget('none');
-  }, [draggingUnitId, draggingShipId, dragStartPos, getHexFromScreen, units, ships, getUnitAtScreen, targetFilter, onAttack, onAttackWall, canAttemptWallEdge, onAttackStructure, canAttemptStructure, getWallEdgeAt, onHoverWallEdge, onHoverStructureHex, onUnitMove, onUnitClick, onShipMove, onShipClick, mouseDownTarget, onHexClick]);
+  }, [draggingUnitId, draggingShipId, dragStartPos, getHexFromScreen, units, ships, getUnitAtScreen, targetFilter, onAttack, onAttackWall, canAttemptWallEdge, onAttackStructure, canAttemptStructure, getWallEdgeAt, onHoverWallEdge, onHoverStructureHex, onUnitMove, onUnitClick, onShipMove, onBoardShipDrop, onShipClick, mouseDownTarget, onHexClick]);
 
   const handleRightClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     e.preventDefault();

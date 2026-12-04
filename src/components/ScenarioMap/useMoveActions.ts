@@ -18,7 +18,7 @@ import { WITHDRAW_ACTION_COST } from '@/packages/movement';
 import { parseWeapons, damageDiceCount } from '@/packages/units';
 import { SubStep, UnitChange } from '@/packages/infra';
 import { findAttachedHero, heroRideMoveStep } from '@/packages/units';
-import { computeOccupiedHexes, computeThreatHexes, makeCostOfHex, makeBlockedEdge, makeChargeBlockedEdge, TerrainCosts, type ThreatShip } from '@/packages/world';
+import { airOccupiedHexes, computeOccupiedHexes, computeThreatHexes, makeCostOfHex, makeBlockedEdge, makeChargeBlockedEdge, TerrainCosts, type ThreatShip } from '@/packages/world';
 import { canFly, elevationSliderRange, carryRule, moveBudgetUnit, movePoolMode, parseClimbTo, rollFallDamage, isAirborne, flyMax, usesFlyPool, loosePassThroughHexes, friendlyAirPassThroughHexes, formationOrgLevels } from '@/packages/movement';
 import { Walls, directionBetween, edgeRef } from '@/packages/movement';
 import { MapStructures, doorPassThroughHexes, entryBreakFormation, standingMaxOrg, structureSurfaceAt, flightBlockedHexes, climbPlan, CLIMB_MP_PER_STEP, unitStandingSurface, groundFloorAt, structureDoorState, structureHasDoor, edgeStructureHeightBetween, structureElevation, structureClimbCostBetween, structureClimbPerStep10, crossedEdgeClimbPerStep10, climbDownQuote, isClimbingUnit, isHorizontalClimbMove, type FreePlacementOption } from '@/packages/movement';
@@ -683,15 +683,15 @@ export function useMoveActions(deps: MoveActionsDeps) {
     // above the flyer's height (it can't pass them at this elevation). The drop
     // DESTINATION is kept reachable so the elevation modal can clear it (checked
     // on confirm); blocked intermediate hexes are avoided.
-    const flyOccupied = withShipObstacles(computeOccupiedHexes(units, unitId, 1), true);
+    const flyOccupied = withShipObstacles(airOccupiedHexes(units, unitId, h => structureSurfaceAt(h, structures, structureTemplates)), true);
     for (const k of Array.from(flightBlockedHexes(structures, structureTemplates, unit.elevation ?? 0, `${targetHex.q},${targetHex.r}`))) flyOccupied.add(k);
     // Friendly pass-through: a pass-eligible mover may TRAVERSE pass-eligible
     // friendly hexes (Open Order/Scattered/Routed, or a hero <= Large) - never
     // stop on them (the search excludes pass hexes from its results -> no stacking).
-    const loosePass = loosePassThroughHexes(units, unit, formationsMap, alliances, flying ? 'fly' : 'ground', originSurface);
+    const loosePass = loosePassThroughHexes(units, unit, formationsMap, alliances, flying ? 'fly' : 'ground', originSurface, h => structureSurfaceAt(h, structures, structureTemplates));
     // Airborne friendly units may always be crossed (never landed on), regardless
     // of their formation: the air slot only blocks a STOP.
-    if (flying) for (const k of Array.from(friendlyAirPassThroughHexes(units, unit, alliances))) loosePass.add(k);
+    if (flying) for (const k of Array.from(friendlyAirPassThroughHexes(units, unit, alliances, h => structureSurfaceAt(h, structures, structureTemplates)))) loosePass.add(k);
 
     // Climb / hang movement (mounted units cannot climb). A climbing unit moves
     // linearly: up toward `climbTo`, down on its own hex, or - when its own base
@@ -849,8 +849,8 @@ export function useMoveActions(deps: MoveActionsDeps) {
             return;
           }
           if (option.kind === 'air') {
-            const groundOccupied = units.some(u => u.id !== unitId && !u.isDeleted && !u.attachedToUnitId && (u.elevation ?? 0) <= 0 && u.hex.q === targetHex.q && u.hex.r === targetHex.r);
-            const range = elevationSliderRange(unit.elevation ?? 0, hexDistance(unit.hex, targetHex), groundOccupied);
+            const groundOccupied = units.some(u => u.id !== unitId && !u.isDeleted && !u.attachedToUnitId && (u.elevation ?? 0) === endSurface && u.hex.q === targetHex.q && u.hex.r === targetHex.r);
+            const range = elevationSliderRange(unit.elevation ?? 0, hexDistance(unit.hex, targetHex), groundOccupied, endSurface);
             const rangeWithTop = raisedTarget
               ? {
                 ...range,
@@ -899,14 +899,14 @@ export function useMoveActions(deps: MoveActionsDeps) {
       // behavior (detach is handled above).
       const occupied = flying
         ? flyOccupied
-        : withShipObstacles(computeOccupiedHexes(units, unitId, raisedTarget ? 1 : 0), raisedTarget);
+        : withShipObstacles(computeOccupiedHexes(units, unitId, raisedTarget ? targetTop : 0), raisedTarget);
       if (occupied.has(`${targetHex.q},${targetHex.r}`)) {
         addMessage(`${unit.unitName} cannot move to (${targetHex.q}, ${targetHex.r}) - hex occupied`);
         return;
       }
       if (canFly(unit)) {
-        const groundOccupied = units.some(u => u.id !== unitId && !u.isDeleted && !u.attachedToUnitId && (u.elevation ?? 0) <= 0 && u.hex.q === targetHex.q && u.hex.r === targetHex.r);
-        const range = elevationSliderRange(unit.elevation ?? 0, hexDistance(unit.hex, targetHex), groundOccupied);
+        const groundOccupied = units.some(u => u.id !== unitId && !u.isDeleted && !u.attachedToUnitId && (u.elevation ?? 0) === endSurface && u.hex.q === targetHex.q && u.hex.r === targetHex.r);
+        const range = elevationSliderRange(unit.elevation ?? 0, hexDistance(unit.hex, targetHex), groundOccupied, endSurface);
         const rangeWithTop = raisedTarget
           ? {
             ...range,
@@ -937,7 +937,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     const targetIsShip = !!shipObstacles
       && (shipObstacles.ground.has(shipDropKey) || shipObstacles.air.has(shipDropKey));
     if (targetIsShip) {
-      if (await onBoardShip?.(unit, targetHex, 0, unitMaxMP(unit), false)) return;
+      if (await onBoardShip?.(unit, targetHex, 1, unitMaxMP(unit), false)) return;
       if (await onAttackShip?.(unit, targetHex, 0, unitMaxMP(unit), false)) return;
       addMessage(`${unit.unitName} cannot enter ${targetHex.q}, ${targetHex.r} - ship occupied`);
       return;
@@ -1021,8 +1021,8 @@ export function useMoveActions(deps: MoveActionsDeps) {
     // A flyable unit dropping on an empty hex picks its destination elevation
     // before the move commits (climb is free, bounded to 10 ft per hex moved).
     if (canFly(unit)) {
-      const groundOccupied = units.some(u => u.id !== unitId && !u.isDeleted && !u.attachedToUnitId && (u.elevation ?? 0) <= 0 && u.hex.q === targetHex.q && u.hex.r === targetHex.r);
-      const range = elevationSliderRange(unit.elevation ?? 0, reachEntry.cost, groundOccupied);
+      const groundOccupied = units.some(u => u.id !== unitId && !u.isDeleted && !u.attachedToUnitId && (u.elevation ?? 0) === endSurface && u.hex.q === targetHex.q && u.hex.r === targetHex.r);
+      const range = elevationSliderRange(unit.elevation ?? 0, reachEntry.cost, groundOccupied, endSurface);
       setPendingElevation({ unit, targetHex, cost: reachEntry.cost, maxMP: finalMax, attachedHero: attachedHero ?? null, heroMaxMP: heroMax, breakToFormation, range, originAir: flying, originSurface, endSurface, occupant: null, canSwoop: false, isHostile: false, weaponIndex: unit.activeWeaponIndex ?? 0, damageDiceCount: damageDiceCount(parseWeapons(unit.weaponString || '')[unit.activeWeaponIndex ?? 0]?.damageDice ?? ''), mainTarget: 'rider' });
       return;
     }
@@ -1360,7 +1360,7 @@ export function useMoveActions(deps: MoveActionsDeps) {
     const attachedHero = unit.attachedToUnitId ? null : (units.find(u => u.attachedToUnitId === unit.id && !u.isDeleted) ?? null);
     const maxMP = unit.flySpeed ?? 0;
     const budgetUnit = moveBudgetUnit(unit, 'fly');
-    const occupied = withShipObstacles(computeOccupiedHexes(units, unit.id, 1), true);
+    const occupied = withShipObstacles(airOccupiedHexes(units, unit.id, h => structureSurfaceAt(h, structures, structureTemplates)), true);
     for (const k of Array.from(flightBlockedHexes(structures, structureTemplates, unit.elevation ?? 0, `${targetHex.q},${targetHex.r}`))) occupied.add(k);
     const threatHexes = computeThreatHexes(units, unit.id, alliances, formationsMap, structures, structureTemplates, threatShips);
     const hopCap = unit.isHero ? computeHeroMovePool(budgetUnit, maxMP) : computeMovePool(budgetUnit, maxMP);
@@ -1382,9 +1382,10 @@ export function useMoveActions(deps: MoveActionsDeps) {
       return true;
     }
     if (reach.kind === 'blocked') return false;
-    const range = elevationSliderRange(unit.elevation ?? 0, reach.cost, true);
     const originSurface = structureSurfaceAt(unit.hex, structures, structureTemplates);
     const endSurface = structureSurfaceAt(occupant.hex, structures, structureTemplates);
+    // The occupant stands on `endSurface`; the hover minimum is one 10-ft step above it.
+    const range = elevationSliderRange(unit.elevation ?? 0, reach.cost, true, endSurface);
     // Default the attack picker to the ACTIVE weapon when it can reach the
     // occupant, else the first reachable weapon (mirrors the other pickers).
     const weapons = parseWeapons(unit.weaponString || '');

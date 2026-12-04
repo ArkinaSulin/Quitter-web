@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceShipReload,
+  batchShipWeaponLoad,
   fireShipWeapon,
   manualShipWeaponLoad,
   planShipWeaponAutoLoad,
@@ -167,6 +168,37 @@ describe('manualShipWeaponLoad', () => {
     });
     expect(manualShipWeaponLoad({ progress: 1, armed: false }, 2)).toEqual({
       progress: 2,
+      armed: true,
+    });
+  });
+});
+
+describe('batchShipWeaponLoad', () => {
+  it('loads several steps in one captain order', () => {
+    expect(batchShipWeaponLoad({ progress: 0, armed: false }, 19, 5)).toEqual({
+      progress: 5,
+      armed: false,
+    });
+    expect(batchShipWeaponLoad({ progress: 15, armed: false }, 19, 5)).toEqual({
+      progress: 19,
+      armed: true,
+    });
+  });
+
+  it('never exceeds the reload maximum or the current progress', () => {
+    expect(batchShipWeaponLoad({ progress: 2, armed: false }, 4, 100)).toEqual({
+      progress: 4,
+      armed: true,
+    });
+    expect(batchShipWeaponLoad({ progress: 2, armed: false }, 4, 0)).toEqual({
+      progress: 2,
+      armed: false,
+    });
+  });
+
+  it('reload 0 is armed immediately', () => {
+    expect(batchShipWeaponLoad({ progress: 0, armed: false }, 0, 5)).toEqual({
+      progress: 0,
       armed: true,
     });
   });

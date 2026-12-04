@@ -7,7 +7,8 @@ tooltip / context menu.
 
 Key files: `src/components/ScenarioMap/LeftPanel.tsx`,
 `PanelsContainer.tsx`, `PanelSection.tsx`, `Floating.tsx`,
-`useTooltipClamp.ts`, `UnitEditorModal.tsx`.
+`useTooltipClamp.ts`, `src/components/shared/{WindowFrame,useClampedWindow,
+ResizeHandles,ModalShell,windowGeometry}.tsx`, `UnitEditorModal.tsx`.
 
 ## 1. Left-panel tab standard
 
@@ -99,6 +100,7 @@ tooltip/menu as a plain child of a tab.
 | `TeamContextMenu` (boarded hero) | 250 | yes |
 | `ShipWindow` card/slot menu | 250 | yes |
 | `MessagesPanel` menu | 200 | yes |
+| Effects-at-hex menu (`zoneMenu`) | 241 | yes |
 
 Every context menu (existing or new) opens at the pointer and bottom-aligns when
 it would overflow — no flip, no per-menu clamp. Register it in this table.
@@ -116,8 +118,8 @@ must be able to draw above it. Never pick an ad-hoc `z`; use this table:
 | Tooltips / popovers / banners | 200 | unit + hex tooltips, `StatValueHint`, red error banner, reaction toolbar, messages popover |
 | Context menus | 250 | `ContextMenu`, `ShipContextMenu`, `TeamContextMenu`, ship-window card menu |
 | Menu backdrops | 240 | the transparent full-screen click-catcher under the zone/effects menu |
-| Modal overlays | 260 | unit editor, effects, confirmations, free placement, magic cast, siege, stats, ship confirms, cargo/crew dialogs, Ship Editor clone/delete |
-| Nested pickers | 300 | image picker and its preview |
+| Modal windows | 300 | unit editor, effects, confirmations, free placement, magic cast, siege, stats, campaign drop |
+| Nested pickers | 360 | weapon editor, image picker (and its delete prompt at 400) |
 | Full-screen blockers | 400 | kicked-from-scenario |
 
 The dry dock is a **window** (`DraggablePanel`) at **z 150**, above the ship
@@ -131,8 +133,8 @@ handles: bottom-right (grows right/down) and bottom-left (right edge fixed,
 grows left/down).
 
 **Rule:** a context menu must sit above every panel, and every modal must sit
-above the ship window. Add new UI at 150 / 200 / 250 / 260 / 400 rather than
-inventing another value.
+above the ship window. Add new UI at 150 / 200 / 250 / 300 / 360 / 400 rather
+than inventing another value.
 
 ## 3. Tooltip lifecycle (the other one rule)
 
@@ -153,14 +155,34 @@ drag or another window:
   dismisses — except the target-filter modifiers.** Add new tooltips under this
   rule rather than bespoke timers.
 
-## 4. Draggable modals
+## 4. Draggable windows and modals
 
-The unit editor (`UnitEditorModal.tsx`) is a draggable `position: absolute`
-panel inside a full-screen overlay. Its position must be **clamped using the
-modal's measured size** on mount, on every drag move, and on window resize
-(`clampPos` + `useLayoutEffect`), so it can never be dragged off-screen. Keep
-`max-h-[92vh]` with an inner `overflow-y-auto` for tall content. Do not center
-with a hard-coded height.
+There is **one** window engine, `useClampedWindow` (+ pure `windowGeometry`),
+and **one** frame, `WindowFrame` (portal to `document.body`). Both are shared by
+`DraggablePanel` (non-modal utility windows) and every content modal:
+
+- The frame is measured from the real DOM (never an estimated size), clamped on
+  mount, on every drag move, on every corner resize, and on browser resize. On
+  first draw a content modal **auto-fits its height to the real content** (capped
+  to the viewport), so buttons/footers are not below the fold; extra content
+  later scrolls, and a manual resize switches auto-fit off. `DraggablePanel`
+  passes `autoFit={false}` because its content can be huge and it keeps its
+  own/persisted size.
+- Resizable windows show the **standard two lower handles** (`ResizeHandles`):
+  bottom-right (top-left fixed) and bottom-left (top-right fixed). New resizable
+  windows must use `WindowFrame`/`DraggablePanel` rather than hand-rolling drag
+  or resize logic.
+- Content modals are draggable/resizable: Unit Editor, Magic Cast, Halloween
+  Siege, Scenario Stats, Add/Edit Effect, Weapon Editor and Image Picker.
+- Small prompts (confirmations, free-placement/altitude pickers, campaign-ship
+  drop) use `ModalShell` + `ModalCard`: centered, `max-w/max-h` capped to the
+  viewport and scrollable. They stay auto-sized (no resize handles) because they
+  are short-lived. Inline `ScenarioMap` prompts keep the same clamped card
+  classes.
+- `MagicCastModal` keeps its transparent, non-interactive overlay
+  (`modal={false}`) so map clicks still work while it is open.
+- Never hard-code a modal width/height without a `max-w`/`max-h` viewport cap.
+  `windowGeometry.test.ts` covers the clamp math.
 
 ## 5. Scenario toasts
 
@@ -198,3 +220,36 @@ the bar buttons instead of being covered.
 - The map root (`ScenarioMap`) is `relative w-full h-screen overflow-hidden` at
   the viewport origin, so viewport coords == map coords today; `Floating` keeps
   that true even if that ever changes.
+
+## 4. Overlay colour legend (the one theme)
+
+All map highlights use `src/components/ScenarioMap/overlayColors.ts`. Keep this
+legend and the constants in sync - never add a new colour meaning locally.
+
+| Role | Colour |
+|---|---|
+| ZoC / hostile kill zone | red fill |
+| Hazardous structure (blocks this mover) | lighter red fill |
+| Cargo/space debris hazard | red fill |
+| Invalid target / out-of-range target | strong red + **red X** on the target token |
+| Structure/edge under attack | green target emphasis |
+| Optimal weapon range | low-alpha green fill |
+| Extended (max) weapon range | yellow fill |
+| Valid target: optimal / extended | green / yellow target emphasis |
+| Below minimum range, out of arc, out of range | transparent |
+| Movement: current action, no turn | light blue |
+| Movement: needs a turn first | medium blue |
+| Movement: heavy effort (2nd action, hero action, 180 about-turn, withdraw, climb up/down) | darkest blue |
+| Fly-pool number | `F` prefix = flying points; ground is a bare number (default); space/speed has no prefix |
+| Charge: full legal destination | light blue |
+| Charge: speed-up position only | yellow |
+| Climbing unit's own hex (climb-down point) | blue |
+| Editor brush / placement preview | yellow (editor mode only) |
+| Fog of war | greys |
+
+A **structure is only red when it blocks the specific mover**: ship/flyer when
+the top is above its elevation (or equal and occupied), mounted units when the
+structure requires a climb. Foot/heroes can climb, so structures stay neutral
+for them. AI routes keep their cyan/yellow lines and gain a pennant at each stop
+(final stop larger).
+

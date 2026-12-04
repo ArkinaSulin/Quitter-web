@@ -15,6 +15,8 @@ export interface MovePathEntry {
   /** Formation after reaching this hex (present only when a max_org_level_allowed
    *  gate broke the formation en route). */
   finalFormation?: string;
+  /** True when the cheapest path used a 180-degree about-turn (heavy effort). */
+  aboutTurn?: boolean;
 }
 
 /** Organization-gate context for `computeReachableMap`: how a `max_org_level_allowed`
@@ -414,12 +416,12 @@ export function computeReachableMap(
     bestCost === undefined || cost < bestCost || (cost === bestCost && hops < (bestHops ?? Infinity));
 
   type State = {
-    q: number; r: number; facing: number; formation: string; turned: boolean; d: number; hops: number; path: Hex[];
+    q: number; r: number; facing: number; formation: string; turned: boolean; aboutTurn: boolean; d: number; hops: number; path: Hex[];
   };
   const stateKeyOf = (s: State): string => `${s.q},${s.r},${s.facing},${s.formation},${s.turned ? 1 : 0}`;
   const start: State = {
     q: unit.hex.q, r: unit.hex.r, facing: unit.facing, formation: unit.currentFormation,
-    turned: false, d: 0, hops: 0, path: [],
+    turned: false, aboutTurn: false, d: 0, hops: 0, path: [],
   };
 
   const best = new Map<string, { cost: number; hops: number }>();
@@ -479,7 +481,7 @@ export function computeReachableMap(
       // Reaction-only stop-before: don't advance a multi-step move onto a threat
       // hex (must stop before, then enter on the next move).
       if (stopBeforeThreat && nh > 1 && threatHexes.has(nk)) continue;
-      push({ q: nq, r: nr, facing: cur.facing, formation: nf, turned: cur.turned, d: nc, hops: nh, path: [...cur.path, { q: nq, r: nr, s: -nq - nr }] });
+      push({ q: nq, r: nr, facing: cur.facing, formation: nf, turned: cur.turned, aboutTurn: cur.aboutTurn, d: nc, hops: nh, path: [...cur.path, { q: nq, r: nr, s: -nq - nr }] });
     }
 
     // Turns: 60deg +/-1 (1 MP each) and a 180deg about-turn (setting cost). Formed
@@ -491,7 +493,7 @@ export function computeReachableMap(
         push({ ...cur, facing: nf, turned: true, d: cur.d + 1 });
       }
       if (!aboutTurnBlocked(cur.formation)) {
-        push({ ...cur, facing: (cur.facing + 3) % 6, turned: true, d: cur.d + aboutTurnCost });
+        push({ ...cur, facing: (cur.facing + 3) % 6, turned: true, aboutTurn: true, d: cur.d + aboutTurnCost });
       }
     }
   }
@@ -502,6 +504,7 @@ export function computeReachableMap(
     path: needsTurn ? [] : s.path,
     finalFacing: s.facing,
     needsTurn,
+    aboutTurn: s.aboutTurn,
     ...(s.formation !== unit.currentFormation ? { finalFormation: s.formation } : {}),
   });
   greyBest.forEach((s, k) => {

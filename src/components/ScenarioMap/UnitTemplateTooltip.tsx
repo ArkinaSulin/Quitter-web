@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { UnitTemplate } from '@/types/gameProtocol';
-import { parseWeapons } from '@/packages/units';
+import { parseWeapons, weaponTypePrefix } from '@/packages/units';
 import { Floating } from './Floating';
 
 interface UnitTemplateTooltipProps {
@@ -81,7 +81,7 @@ export function UnitTemplateTooltip({ template, x, y }: UnitTemplateTooltipProps
             <div className="ml-2 text-gray-300">
               {weapons.map((w, i) => (
                 <div key={i}>
-                  {w.name}{w.isTwoHanded && <span className="text-red-400 ml-1" title="Two-handed (no shield, no Shield Wall)">[2H]</span>} (+{w.attackBonus} atk, {w.damageDice}{w.isHealing ? '(h)' : ''}{w.numberOfAttacks > 1 ? `, ${w.numberOfAttacks} att` : ''}{w.magicDimension > 0 ? `, ${w.magicDimension}ft ${w.shape}` : ''})
+                  {weaponTypePrefix(w)}{w.name}{w.isTwoHanded && <span className="text-red-400 ml-1" title="Two-handed (no shield, no Shield Wall)">[2H]</span>} (+{w.attackBonus} atk, {w.damageDice}{w.isHealing ? '(h)' : ''}{w.numberOfAttacks > 1 ? `, ${w.numberOfAttacks} att` : ''}{w.magicDimension > 0 ? `, ${w.magicDimension}ft ${w.shape}` : ''})
                 </div>
               ))}
             </div>

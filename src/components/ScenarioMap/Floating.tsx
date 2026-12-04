@@ -52,7 +52,7 @@ export const Floating = forwardRef<HTMLDivElement, FloatingProps>(function Float
   return createPortal(
     <div
       ref={setRefs}
-      className={`fixed ${interactive ? 'pointer-events-auto' : 'pointer-events-none'} ${className}`}
+      className={`fixed max-h-[calc(100vh-16px)] overflow-y-auto ${interactive ? 'pointer-events-auto' : 'pointer-events-none'} ${className}`}
       style={{ ...style, zIndex: z }}
     >
       {children}

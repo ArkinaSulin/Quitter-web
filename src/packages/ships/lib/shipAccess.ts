@@ -48,6 +48,9 @@ export interface ShipHelmOwner {
   hero: Unit | null;
   crewCount: number;
   team: string | null;
+  /** The functional helm card providing control (null = no helm). The helm
+   *  card step is charged here on a turn. */
+  cardKey: string | null;
 }
 
 /** True when the card still has at least one box; missing hit-card data is functional. */
@@ -72,7 +75,7 @@ function functionalStationCards(
  */
 export function shipHelmOwner(ship: ShipRuntime, units: Unit[]): ShipHelmOwner {
   const build = ship.snapshot?.build;
-  if (!build) return { hero: null, crewCount: 0, team: null };
+  if (!build) return { hero: null, crewCount: 0, team: null, cardKey: null };
   const helmCards = functionalStationCards(
     ship,
     shipStationCards(build, { boxState: ship.boxState }).filter(card => card.kind === 'helm'),
@@ -85,11 +88,12 @@ export function shipHelmOwner(ship: ShipRuntime, units: Unit[]): ShipHelmOwner {
   };
   const crewed = helmCards.map(card => ({ key: card.key, ...read(card.key) }));
   const chosen = crewed.find(c => !!c.hero) ?? crewed.find(c => c.crewCount > 0) ?? null;
-  if (!chosen) return { hero: null, crewCount: 0, team: null };
+  if (!chosen) return { hero: null, crewCount: 0, team: null, cardKey: null };
   return {
     hero: chosen.hero,
     crewCount: chosen.crewCount,
     team: chosen.hero?.team ?? (chosen.crewCount > 0 ? ship.crewTeam : null),
+    cardKey: chosen.key,
   };
 }
 

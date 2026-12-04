@@ -14,7 +14,6 @@ import {
   deckOrderedCardKeys,
   ensureDeckSlot,
   findCardKeyForComponent,
-  findCardKeysForComponent,
   resolveShipWeaponDamage,
   SHIP_HULL_REPAIR_CAPACITY,
   shipCardFunctionHeroes,
@@ -22,14 +21,17 @@ import {
   shipCardCrewCount,
   shipCommandHero,
   shipCaptainHero,
-  canSpendCardStep,
-  cardStepsRemaining,
+  shipCaptainBridgeAutoload,
+  shipCanSpendCardStep,
+  shipCardStepsRemaining,
   cardCommandBonus,
   shipMC,
   shipHullCardKey,
+  shipIsDestroyed,
   shipHullDestroyed,
-  shipDamagedCards,
-  shipHasRepairableDamage,
+  shipDeckCardKey,
+  shipRepairableComponentCards,
+  repairHpCap,
   shipStationCards,
   type ShipHitCard,
   shipStationStats,
@@ -90,11 +92,17 @@ export interface ShipWindowProps {
   canEditSpeed: boolean;
   onOpenSpeedPanel: () => void;
   onClose: () => void;
+  /** Viewer's alliance team (null = spectator). */
+  viewerTeam: string | null;
+  /** Viewer is the DM (can spend any hero's action). */
+  isGM: boolean;
   boardedHeroes: BoardedHero[];
   onFireWeapon: (cardKey: string, approvedNegative?: boolean) => void;
   onLoadWeapon: (cardKey: string, approvedNegative?: boolean) => void;
-  onAutoLoadWeapon: (cardKey: string) => void;
+  onAutoLoadWeapon: (cardKey: string, approvedNegative?: boolean) => void;
   canManageCrew: boolean;
+  /** Viewer may open Send/Empty on any card (captain, helmsman or DM). */
+  canRedirectCrew?: boolean;
   /** Viewer may use the Bridge Command bonus control (captain or DM). */
   canAwardCommandBonus?: boolean;
   /** Int + PB - 5 for the current captain (may be negative). */
@@ -147,11 +155,14 @@ export function ShipWindow({
   canEditSpeed,
   onOpenSpeedPanel,
   onClose,
+  viewerTeam,
+  isGM,
   boardedHeroes,
   onFireWeapon,
   onLoadWeapon,
   onAutoLoadWeapon,
   canManageCrew,
+  canRedirectCrew = false,
   canAwardCommandBonus,
   commandBonusValue = 0,
   onAwardCommandBonus,
@@ -208,10 +219,9 @@ export function ShipWindow({
   // Helm is excluded: its Dodge placeholder spends no card steps.
   const cardStepsByCard: Record<string, number> = {};
   if (build?.deckLayout) {
-    const helmKeys = new Set(findCardKeysForComponent(build, 'Helm'));
+    // Every card that can spend a step (Helm included now that turning costs one).
     for (const key of deckOrderedCardKeys(build.deckLayout)) {
-      if (helmKeys.has(key)) continue;
-      cardStepsByCard[key] = cardStepsRemaining(ship.cardState, key, turnNumber);
+      cardStepsByCard[key] = shipCardStepsRemaining(ship, key, turnNumber);
     }
   }
   const [autoArmed, setAutoArmed] = useState(false);
@@ -232,7 +242,7 @@ export function ShipWindow({
     noCardSteps: boolean;
   } | null>(null);
   const [cardActionConfirm, setCardActionConfirm] = useState<{
-    kind: 'sail' | 'rudder' | 'weapon-load' | 'weapon-fire' | 'repair' | 'command-bonus';
+    kind: 'sail' | 'rudder' | 'weapon-load' | 'weapon-fire' | 'weapon-auto' | 'repair' | 'command-bonus';
     cardKey: string;
     delta?: 1 | -1;
     /** Repair only: damaged card to restore, or null for hull HP only. */
@@ -259,7 +269,7 @@ export function ShipWindow({
   }, [cardMenu]);
 
   const canManageCard = (cardKey: string) =>
-    canManageCrew || manageableCardKeys.includes(cardKey);
+    canManageCrew || canRedirectCrew || manageableCardKeys.includes(cardKey);
   const presentCrewByCard: Record<string, number> = {};
   for (const [key, entry] of Object.entries(ship.stations ?? {})) {
     const heroIds = new Set([...(entry.heroIds ?? []), ...(entry.heroId ? [entry.heroId] : [])]);
@@ -286,12 +296,18 @@ export function ShipWindow({
       ? `${helmCrewCount} crew${ship.crewTeam ? ` (${ship.crewTeam})` : ''}`
       : 'unmanned';
   const cargoCardKey = build ? findCardKeyForComponent(build, 'Cargo') : null;
-  const deckCardKey = build ? findCardKeyForComponent(build, 'Deck') : null;
+  const deckCardKey = build ? shipDeckCardKey(build) : null;
   const hullCardKey = build ? shipHullCardKey(build) : null;
-  const hullDestroyed = shipHullDestroyed(ship.snapshot, ship.boxState);
   const canRepairHull = !!hullCardKey
     && (canManageCrew || manageableCardKeys.includes(hullCardKey));
-  const repairableHull = shipHasRepairableDamage(ship.snapshot, ship.boxState, ship.shipHp, ship.shipHpMax);
+  // A hull with 0 boxes is a dry-dock job: field repair is disabled while the
+  // Hull is gone. Otherwise repair is offered below the 80% HP cap or while a
+  // non-Hull card has a destroyed box.
+  const hullWreck = shipHullDestroyed(ship.snapshot, ship.boxState);
+  const componentRepairAvailable = !(turnNumber > 0 && ship.componentRepairTurn === turnNumber);
+  const hpBelowCap = ship.shipHp < repairHpCap(ship.shipHpMax);
+  const hasComponentDamage = !!build && shipRepairableComponentCards(build, ship.boxState).length > 0;
+  const repairableHull = !hullWreck && (hpBelowCap || (componentRepairAvailable && hasComponentDamage));
   const hullStation = hullCardKey ? ship.stations?.[hullCardKey] : undefined;
   const hullLivingCrew = (hullStation?.crewIds ?? []).filter(id => !crewState[id]?.dead).length;
   const hullLivingHeroes = boardedHeroes.filter(
@@ -353,7 +369,10 @@ export function ShipWindow({
 
   const cardChecks: Record<string, { label: string; bonus: number; name: string }> = {};
   for (const card of stationCards) {
-    const best = bestOnCard(card.key, shipStationStats(card.kind));
+    // Generic crewed components have no skill check - just bodies.
+    const stats = shipStationStats(card.kind);
+    if (stats.length === 0) continue;
+    const best = bestOnCard(card.key, stats);
     if (best) {
       cardChecks[card.key] = {
         ...best,
@@ -425,62 +444,157 @@ export function ShipWindow({
     const heroes = shipHeroesOnCard(ship, boardedUnits, card.key);
     const crewCount = shipCardCrewCount(ship, boardedUnits, card.key);
     const fullCrew = crewCount >= Math.ceil(card.weapon.crew);
-    const stepsAvailable = canSpendCardStep(ship.cardState, card.key, turnNumber, shipStep, shipMode);
+    const stepsAvailable = shipCanSpendCardStep(ship, card.key, turnNumber, shipStep, shipMode);
     const authorized = canManageCrew || manageableCardKeys.includes(card.key);
+    const bridgeCaptain = shipCaptainBridgeAutoload(ship, boardedUnits)
+      ? shipCaptainHero(ship, boardedUnits)
+      : null;
+    const captainCardKey = bridgeCaptain?.shipStationKey ?? null;
+    const sameTeamHero = !!bridgeCaptain && heroes.some(hero => hero.team === bridgeCaptain.team);
+    const viewerCanSpendHero = isGM || (heroes.length > 0 && heroes.every(hero => hero.team === viewerTeam));
+    const viewerCanSpendCaptain = isGM || (!!bridgeCaptain && bridgeCaptain.team === viewerTeam);
     const firePayers = heroes.length > 0 ? heroes : commandHero ? [commandHero] : [];
-    const actionPayers = heroes.length > 0 ? heroes : armed && commandHero ? [commandHero] : [];
-    const zeroActionNames = actionPayers
+    const viewerCanSpendFire = isGM
+      || (firePayers.length > 0 && firePayers.every(hero => hero.team === viewerTeam));
+    const loadZeroActionNames = heroes
       .filter(hero => (hero.actionsAvailable ?? 0) < 1)
       .map(hero => hero.unitName);
-    const label = armed ? 'Fire' : heroes.length > 0 ? 'Load' : 'Auto';
-    const canUse = !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
-      && (armed
-        ? crewCount > 0 && firePayers.length > 0 && (stepsAvailable || firePayers.length > 0)
-        : heroes.length > 0
-          ? fullCrew && (stepsAvailable || actionPayers.length > 0)
-          : shipMode === 'atmosphere' && fullCrew && stepsAvailable);
-    const title = canUse
-      ? undefined
-      : readOnly
-        ? 'Read only.'
-        : !weaponActionsAllowed
-          ? 'Not your alliance\'s turn.'
-          : !authorized
-            ? 'Only a hero on the card, the captain, a helmsman (when no captain exists), or the DM can operate this weapon.'
-            : remainingTons <= 0
+    const fireZeroActionNames = firePayers
+      .filter(hero => (hero.actionsAvailable ?? 0) < 1)
+      .map(hero => hero.unitName);
+    const weaponSteps = shipCardStepsRemaining(ship, card.key, turnNumber);
+    const remainingReload = Math.max(
+      0,
+      card.weapon.reloadSteps - Math.max(0, Math.floor(reload.progress ?? 0)),
+    );
+    const batchLoads = Math.min(weaponSteps, remainingReload);
+    const bridgeSteps = captainCardKey
+      ? shipCanSpendCardStep(ship, captainCardKey, turnNumber, shipStep, shipMode)
+      : false;
+    const captainActionReady = (bridgeCaptain?.actionsAvailable ?? 0) >= 1;
+    const baseTitle = readOnly
+      ? 'Read only.'
+      : !weaponActionsAllowed
+        ? 'Not your alliance\'s turn.'
+        : !authorized
+          ? 'Only a hero on the card, the captain, a helmsman (when no captain exists), or the DM can operate this weapon.'
+          : remainingTons <= 0
             ? 'This weapon is destroyed.'
-            : !stepsAvailable && actionPayers.length === 0
-              ? 'No card steps left on that card this turn.'
-              : armed
-                ? 'A hero on the card, captain, or helmsman plus at least one crew member is needed to fire.'
-                : heroes.length > 0
-                  ? 'The weapon needs its full crew to load.'
-                  : shipMode === 'atmosphere'
-                    ? 'The weapon needs its full crew to load.'
-                    : 'In wildspace the crew load automatically at the start of each step.';
-    const requestUse = () => {
-      const needsApproval = actionPayers.length > 0 && (!stepsAvailable || zeroActionNames.length > 0);
-      if (needsApproval) {
-        setCardActionConfirm({
-          kind: armed ? 'weapon-fire' : 'weapon-load',
-          cardKey: card.key,
-          names: zeroActionNames,
-          noCardSteps: !stepsAvailable,
+            : undefined;
+
+    const actions: ShipCardWeaponInfo['actions'] = [];
+    if (armed) {
+      const fireTitle = baseTitle
+        ?? (!viewerCanSpendFire
+          ? 'Only the firing hero\'s player or the DM can spend that hero\'s action.'
+          : crewCount <= 0
+            ? 'No crew is manning that weapon.'
+            : firePayers.length === 0
+              ? 'No hero on the card, captain, or helmsman to fire the weapon.'
+              : !stepsAvailable && fireZeroActionNames.length === 0
+                ? 'No card steps left on that card this turn.'
+                : undefined);
+      actions.push({
+        label: 'Fire',
+        canUse: !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
+          && crewCount > 0 && firePayers.length > 0 && viewerCanSpendFire
+          && (stepsAvailable || firePayers.length > 0),
+        title: fireTitle,
+        onUse: () => {
+          const needsApproval = firePayers.length > 0
+            && (!stepsAvailable || fireZeroActionNames.length > 0);
+          if (needsApproval) {
+            setCardActionConfirm({
+              kind: 'weapon-fire',
+              cardKey: card.key,
+              names: fireZeroActionNames,
+              noCardSteps: !stepsAvailable,
+            });
+            return;
+          }
+          onFireWeapon(card.key);
+        },
+      });
+    } else {
+      if (heroes.length > 0) {
+        const loadTitle = baseTitle
+          ?? (!fullCrew
+            ? 'The weapon needs its full crew to load.'
+            : !viewerCanSpendHero
+              ? 'Only the hero\'s player or the DM can spend that hero\'s action.'
+              : undefined);
+        actions.push({
+          label: 'Load',
+          canUse: !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
+            && fullCrew && viewerCanSpendHero && (stepsAvailable || heroes.length > 0),
+          title: loadTitle,
+          onUse: () => {
+            const needsApproval = !stepsAvailable || loadZeroActionNames.length > 0;
+            if (needsApproval) {
+              setCardActionConfirm({
+                kind: 'weapon-load',
+                cardKey: card.key,
+                names: loadZeroActionNames,
+                noCardSteps: !stepsAvailable,
+              });
+              return;
+            }
+            onLoadWeapon(card.key);
+          },
         });
-        return;
       }
-      if (armed) onFireWeapon(card.key);
-      else if (heroes.length > 0) onLoadWeapon(card.key);
-      else onAutoLoadWeapon(card.key);
-    };
+      if (bridgeCaptain && captainCardKey) {
+        const autoTitle = baseTitle
+          ?? (sameTeamHero
+            ? 'A same-team hero on the card controls this weapon; use Load.'
+            : !fullCrew
+              ? 'The weapon needs its full crew to load.'
+              : !viewerCanSpendCaptain
+                ? 'Only the captain\'s player or the DM can spend the captain\'s action.'
+                : batchLoads <= 0
+                  ? 'No weapon card steps left on that card this turn.'
+                  : undefined);
+        actions.push({
+          label: 'Auto',
+          canUse: !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
+            && fullCrew && viewerCanSpendCaptain && !sameTeamHero && batchLoads > 0,
+          title: autoTitle,
+          onUse: () => {
+            const needsApproval = !captainActionReady || !bridgeSteps;
+            if (needsApproval) {
+              setCardActionConfirm({
+                kind: 'weapon-auto',
+                cardKey: card.key,
+                names: captainActionReady ? [] : [bridgeCaptain.unitName],
+                noCardSteps: !bridgeSteps,
+              });
+              return;
+            }
+            onAutoLoadWeapon(card.key);
+          },
+        });
+      } else if (!bridgeCaptain && heroes.length === 0) {
+        // No captain and no hero: the ordinary crew batch load (atmosphere only).
+        const crewTitle = baseTitle
+          ?? (!fullCrew
+            ? 'The weapon needs its full crew to load.'
+            : shipMode === 'atmosphere'
+              ? (!stepsAvailable ? 'No card steps left on that card this turn.' : undefined)
+              : 'In wildspace the crew load automatically at the start of each step.');
+        actions.push({
+          label: 'Auto',
+          canUse: !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
+            && fullCrew && shipMode === 'atmosphere' && stepsAvailable,
+          title: crewTitle,
+          onUse: () => onAutoLoadWeapon(card.key),
+        });
+      }
+    }
     weaponInfoByCard[card.key] = {
       damage: resolveShipWeaponDamage(card.weapon),
       reloadLabel: armed ? 'Armed' : `load ${reload.progress ?? 0}/${card.weapon.reloadSteps}`,
       armed,
-      label,
-      canUse,
-      title,
-      onUse: requestUse,
+      actions,
     };
   }
 
@@ -557,16 +671,16 @@ export function ShipWindow({
 
   const cardFunctions: Record<string, ShipCardFunction[]> = {};
   if (build?.deckLayout) {
-    const deck = build.components.find(c => c.name === 'Deck');
-    const deckKeyForLayout = deck ? `component:${deck.id || 'Deck'}` : 'component:Deck';
-    for (const key of deckOrderedCardKeys(ensureDeckSlot(build.deckLayout, deckKeyForLayout))) {
+    const deckKeyForLayout = shipDeckCardKey(build);
+    const layout = deckKeyForLayout ? ensureDeckSlot(build.deckLayout, deckKeyForLayout) : build.deckLayout;
+    for (const key of deckOrderedCardKeys(layout)) {
       if (!key.startsWith('component:')) continue;
       const id = key.slice('component:'.length).replace(/:\d+$/, '');
       const component = componentById(build.components, id);
       const present = presentCrewByCard[key] ?? 0;
       const canUse = !readOnly && present > 0;
       const authorized = canManageCrew || manageableCardKeys.includes(key);
-      const stepsAvailable = canSpendCardStep(ship.cardState, key, turnNumber, shipStep, shipMode);
+      const stepsAvailable = shipCanSpendCardStep(ship, key, turnNumber, shipStep, shipMode);
       const payers = shipCardFunctionHeroes(ship, boardedUnits, key);
       const zeroActionNames = payers
         .filter(hero => (hero.actionsAvailable ?? 0) < 1)
@@ -630,16 +744,18 @@ export function ShipWindow({
           },
         ];
       } else if (component.name === 'Hull') {
-        const repairTitle = hullDestroyed
-          ? 'The hull is destroyed; the ship cannot be repaired.'
-          : !hasRepairKit
-            ? 'No Ship repair kit in cargo'
+        const repairTitle = !hasRepairKit
+          ? 'No Ship repair kit in cargo'
+          : hullWreck
+            ? 'The hull is destroyed; only a dry dock can restore it.'
             : hullPresent < SHIP_HULL_REPAIR_CAPACITY
               ? `Needs ${SHIP_HULL_REPAIR_CAPACITY} heroes or crew on the hull card`
               : !canRepairHull
                 ? 'Only a hero on the hull card, the captain, a helmsman (when no captain exists), or the DM can repair.'
                 : !repairableHull
-                  ? 'Nothing to repair (HP at 80% cap and no damaged equipment).'
+                  ? componentRepairAvailable
+                    ? 'Nothing to repair (HP at the 80% cap and no damaged equipment).'
+                    : 'Nothing to repair (HP at the 80% cap; a component was already repaired this turn).'
                   : shipActionNeedsCardStepTitle;
         cardFunctions[key] = [
           {
@@ -651,7 +767,9 @@ export function ShipWindow({
             onClick: () => {
               if (!build) return;
               if (repairTargetMode) { setRepairTargetMode(null); return; }
-              const damaged = shipDamagedCards(build, ship.boxState);
+              const damaged = componentRepairAvailable
+                ? shipRepairableComponentCards(build, ship.boxState)
+                : [];
               const needsActionApproval = needsRepairActionApproval;
               if (damaged.length === 0 && !needsActionApproval && stepsAvailable) {
                 onRepair(key, null);
@@ -703,7 +821,7 @@ export function ShipWindow({
     }
     for (const key of ramCardKeys) {
       const ramPayerReady = (commandHero?.actionsAvailable ?? 0) >= 1;
-      const stepsAvailable = canSpendCardStep(ship.cardState, key, turnNumber, shipStep, shipMode);
+      const stepsAvailable = shipCanSpendCardStep(ship, key, turnNumber, shipStep, shipMode);
       const ramTitle = readOnly
         ? undefined
         : !canRam
@@ -759,6 +877,11 @@ export function ShipWindow({
         <div className="min-h-0 space-y-3 overflow-y-auto pr-1">
           <div className="rounded-lg border border-gray-700 p-2">
             <div className="mb-1 text-[10px] uppercase tracking-wide text-gray-500">Ship summary</div>
+            {shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp) && (
+              <div className="mb-1 rounded border border-red-700/60 bg-red-950/30 px-1.5 py-1 text-[10px] text-red-200">
+                Destroyed - immobile. Restore a hull box and HP to return to service.
+              </div>
+            )}
             {stats ? (
               <div className="space-y-0.5 text-[11px]">
                 <div className="flex justify-between"><span className="text-gray-400">AC / DT</span><span>{stats.ac} / {stats.damageThreshold}</span></div>
@@ -992,7 +1115,9 @@ export function ShipWindow({
                     ? 'Grant command bonus'
                     : cardActionConfirm.kind === 'weapon-fire'
                       ? 'Fire the weapon'
-                      : 'Load the weapon'}
+                      : cardActionConfirm.kind === 'weapon-auto'
+                        ? 'Captain order: load the weapon'
+                        : 'Load the weapon'}
           </div>
           <p className="mb-2 rounded border border-amber-600/60 bg-amber-900/30 px-2 py-1 text-[11px] text-amber-200">
             {cardActionConfirm.noCardSteps
@@ -1017,6 +1142,7 @@ export function ShipWindow({
                 else if (confirm.kind === 'repair') onRepair(confirm.cardKey, confirm.repairTarget ?? null, true);
                 else if (confirm.kind === 'command-bonus') onAwardCommandBonus?.(confirm.cardKey, true);
                 else if (confirm.kind === 'weapon-fire') onFireWeapon(confirm.cardKey, true);
+                else if (confirm.kind === 'weapon-auto') onAutoLoadWeapon?.(confirm.cardKey, true);
                 else onLoadWeapon(confirm.cardKey, true);
               }}
               className="rounded border border-amber-600 px-2 py-1 text-xs text-amber-200 hover:bg-amber-700/30"

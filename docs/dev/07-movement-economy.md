@@ -151,10 +151,10 @@ the executed move matches it (`budget = hopCap`, so distance ↔ MP are consiste
 Both use `allowBeyondBudget = false` for the **highlight**, so **over-budget hexes
 are never highlighted**; the *drop* still keeps `allowBeyondBudget = true`, so
 dropping on one opens the over-budget confirm + red message (the soft gate stays).
-Droppable (no-turn) hexes are **white**, turn-required hexes the desaturated
-**grey** hint (never droppable), and BOTH **dim as more actions are spent**
-(brightness, colour-blind safe). Withdraw rear hexes are a **dimmer white** (the
-only 2-action action) in both modes.
+Movement uses three **blue** tiers (`overlayColors.ts`): light = current action,
+no turn; medium = needs a turn first; darkest = heavy effort (2nd action, hero
+action, 180 about-turn, withdraw, climb up/down). Withdraw rear hexes use the
+darkest tier (the only 2-action action).
 
 ### Movement-preview leftover-MP labels
 
@@ -172,10 +172,17 @@ grey (turn-required; the turn cost is in `entry.cost`) — plus the **withdraw**
 hexes (2 actions spent, MP untouched → the value is the unit's remaining MP). The
 toggle changes only *which* hexes show a number, never the value. The reach the
 labels follow is the **drag-preview mode** above (one action / all actions).
-**Format:** hexes that fall within the **one-action reach** print just the MP left;
-hexes beyond it print `{actions left}-{MP left}` (the actions remaining after the
+**Format:** hexes that fall within the **one-action reach** print just the pool
+left; hexes beyond it print `{actions left}-{pool left}` (the actions remaining
+after the
 move); **withdraw** hexes print `{actions left}-{MP left}` too (2 actions spent,
 MP untouched).
+
+**Fly-pool prefix.** A **flying-point** number carries an `F` prefix (`F3`,
+`2-F1`) so it cannot be mistaken for ground MP. The ground pool is the default
+and stays a bare number; wildspace speed (spelljammer/space monsters) has no
+prefix. Ship atmosphere previews follow the same rule (`F` airborne, bare number
+grounded; wildspace bare).
 
 ### Zone of control (universal rule)
 
@@ -202,12 +209,28 @@ candidate hex at that hex's surface (a grounded mover stepping onto a 10-ft
 structure is threatened by hostiles up there), or at the mover's flight
 elevation when airborne. Occupied hexes are skipped at the destination surface.
 
+**Occupancy layers (ground / roof / air).** Occupancy is a **standing slot per
+walkable surface** plus **one shared air slot**:
+- `computeOccupiedHexes(units, excludeId, surface)` returns units whose
+  `elevation === surface` — surface 0 (ground) and each structure top (10/20 ft)
+  are separate layers. A ground unit and a roof unit on the same hex do not block
+  each other (a doorway can be walked under while the roof is held).
+- `airOccupiedHexes(units, excludeId, surfaceOf)` returns only **actually
+  airborne** units (`elevation > surfaceAt(hex)`). Every flyer (unit, hero, ship)
+  shares that one air slot at any altitude. A unit **standing** on a structure top
+  is NOT airborne, so it no longer occupies/block the air slot.
+- `elevationSliderRange(current, hexes, occupant, surface)` puts the hover minimum
+  one 10-ft step above the **destination surface** (`surface + 10`), so a swoop or
+  hover onto a roof occupant lands clear of it instead of at roof height.
+- `loosePassThroughHexes(..., layer, surface, surfaceOf)` and
+  `friendlyAirPassThroughHexes(..., surfaceOf)` match the same layers.
+
 **Flyer landing / hover.** Dropping a fly-capable unit on a hex occupied by a
-**ground** unit opens the elevation modal with a **10-ft minimum** — the flyer
-**hovers above** the occupant and can never land at the occupant's elevation
-(`elevationSliderRange` clamps the default into `[min, max]`, and
-`confirmElevation` clamps the committed value, so even a grounded flyable can't
-stack at 0).
+**standing** unit (ground OR a structure top) opens the elevation modal with the
+minimum **10 ft above that surface** — the flyer **hovers above** the occupant and
+can never land at the occupant's elevation (`elevationSliderRange` clamps the
+default into `[min, max]`, and `confirmElevation` clamps the committed value, so
+even a grounded flyable can't stack at 0).
 
 **Movement rule — stop, not pass-through.** A threat hex is a destination a
 unit may *stop* on but never move *through*; entering one ends the move. The

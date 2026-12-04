@@ -6,6 +6,7 @@ export * from './lib/structureCombat';
 export * from './lib/spellDamage';
 export * from './lib/archerReaction';
 export * from './lib/meleeFallback';
+export * from './lib/verticalReach';
 export * from './lib/attackBlock';
 export * from './lib/attackCap';
 export * from './lib/lineOfSight';

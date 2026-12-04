@@ -70,13 +70,13 @@ interface LeftPanelProps {
   /** Optional AI-assist tab content. ScenarioMap only passes this when the
    *  viewer may use AI assist (GM, or an assigned player the GM allowed). */
   aiPanelContent?: React.ReactNode;
-  /** Scenario "verbose combat" setting - MessagesPanel picks the verbose variant. */
-  verboseCombat?: boolean;
+  /** Scenario "verbose messages" setting - MessagesPanel picks the verbose variant. */
+  verboseMessages?: boolean;
   side: 'left' | 'right';
   onToggleSide: () => void;
 }
 
-export function LeftPanel({ scenarioId, playerId, onUnitDragStart, onShipDragStart, onCampaignDragStart, canViewShipLibrary, isGM, alliances, onMoveTeam, participants, roomOpen, onSetRoomOpen, onSetParticipantTeam, onSetParticipantRole, onKickParticipant, backgroundConfig, onSaveBackground, onPreviewMapConfig, currentMapId, onAssignMap, onClearMap, structureTemplates, structurePaletteId, onSetStructurePaletteId, structures, selectedStructureKey, onPatchStructure, onRemoveStructure, canUseEffects, aiPanelContent, verboseCombat, side, onToggleSide }: LeftPanelProps) {
+export function LeftPanel({ scenarioId, playerId, onUnitDragStart, onShipDragStart, onCampaignDragStart, canViewShipLibrary, isGM, alliances, onMoveTeam, participants, roomOpen, onSetRoomOpen, onSetParticipantTeam, onSetParticipantRole, onKickParticipant, backgroundConfig, onSaveBackground, onPreviewMapConfig, currentMapId, onAssignMap, onClearMap, structureTemplates, structurePaletteId, onSetStructurePaletteId, structures, selectedStructureKey, onPatchStructure, onRemoveStructure, canUseEffects, aiPanelContent, verboseMessages, side, onToggleSide }: LeftPanelProps) {
   // Persist which tabs are open per scenario + user, so a rejoined session
   // restores the same panel layout.
   // Persist which tabs are open per scenario + user. The saved layout is restored
@@ -226,7 +226,7 @@ export function LeftPanel({ scenarioId, playerId, onUnitDragStart, onShipDragSta
         </svg>
       ),
       requiresGM: false,
-      content: <MessagesPanel verboseCombat={verboseCombat} />,
+      content: <MessagesPanel verboseMessages={verboseMessages} />,
     },
     {
       id: 'effects-paint',

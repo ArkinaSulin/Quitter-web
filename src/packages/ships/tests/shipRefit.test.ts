@@ -9,6 +9,8 @@ import {
 import {
   computeShipRefitInvoice,
   createDefaultDeckLayout,
+  isBillableRefitLine,
+  type ShipRefitRepairState,
 } from '@/packages/ships';
 
 const ARMORS: ShipArmor[] = [
@@ -39,7 +41,7 @@ const CARGO: ShipCargoItem[] = [
   { id: 'ore', name: 'Ore', category: 'general_cargo', unit: 'ton', unitMass: 1, unitCost: 20, notes: null },
 ];
 
-const REPAIR_NONE = { currentHp: 0, minHp: 0, maxHp: 0 };
+const REPAIR_NONE: ShipRefitRepairState = { currentHp: 0, minHp: 0, maxHp: 0 };
 
 function template(overrides: Partial<ShipTemplate> = {}): ShipTemplate {
   return {
@@ -185,5 +187,34 @@ describe('shipRefit invoice', () => {
   it('warns when total mass changes', () => {
     const result = invoice({ totalMass: 100 }, { totalMass: 120 });
     expect(result.warnings).toContain('Total ship mass changed; dry-dock refits must keep the declared mass.');
+  });
+
+  it('charges 500 gp for every destroyed component box', () => {
+    const result = invoice(
+      {},
+      {},
+      { currentHp: 80, minHp: 40, maxHp: 100, lostBoxes: 3 },
+    );
+    const line = result.lines.find(l => l.kind === 'box_repair');
+    expect(line).toMatchObject({ rate: 500, quantity: 3, unit: 'box', subtotal: 1500 });
+  });
+
+  it('charges restocked repair kits at 1,000 gp and keeps other cargo free', () => {
+    const result = invoice(
+      {},
+      {
+        manifest: [
+          { name: 'Ship repair kit', category: 'ship_repair_kit', quantity: 2 },
+          { name: 'Ore', category: 'general_cargo', quantity: 5 },
+        ],
+      },
+      REPAIR_NONE,
+      [],
+    );
+    const kit = result.lines.find(l => l.kind === 'cargo' && l.cargoCategory === 'ship_repair_kit');
+    expect(kit).toMatchObject({ rate: 1000, quantity: 2, subtotal: 2000 });
+    const ore = result.lines.find(l => l.kind === 'cargo' && l.cargoCategory === 'general_cargo')!;
+    expect(isBillableRefitLine(kit!)).toBe(true);
+    expect(isBillableRefitLine(ore)).toBe(false);
   });
 });

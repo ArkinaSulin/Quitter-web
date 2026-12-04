@@ -8,6 +8,6 @@ export * from './lib/heroLayout';
 export * from './lib/weaponParser';
 export * from './lib/unitShipAttack';
 export * from './lib/warMachine';
-export * from './lib/verboseCombat';
+export * from './lib/verboseMessages';
 export * from './lib/tokenUtils';
 export * from './lib/unitRefresh';

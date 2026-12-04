@@ -1,5 +1,5 @@
-// src/packages/units/lib/verboseCombat.ts
-// Pure formatting helpers for the per-scenario "verbose combat" setting. When
+// src/packages/units/lib/verboseMessages.ts
+// Pure formatting helpers for the per-scenario "verbose messages" setting. When
 // enabled, attack/spell descriptions print every dice roll (sorted ascending)
 // so players can verify the engine's formulas from the raw faces.
 import type { SingleAttackResult } from '@/packages/combat';

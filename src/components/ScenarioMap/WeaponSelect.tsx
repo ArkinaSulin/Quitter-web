@@ -7,27 +7,31 @@
 // weapon's `[x]d[y]+[z]` with up/down arrows that change ONLY the leading die
 // count `[x]` (upcast - e.g. a caster using a higher slot).
 import { Unit } from '@/types/gameProtocol';
-import { Weapon, withDamageDiceCount } from '@/packages/units';
+import { Weapon, weaponTypePrefix, withDamageDiceCount } from '@/packages/units';
 import { canWeaponAttack } from '@/packages/combat';
 
-export function WeaponSelect({ attacker, target, weapons, value, rangeBonus, onChange, diceCount, onDiceCountChange, isUsable }: {
+export function WeaponSelect({ attacker, target, weapons, value, rangeBonus, onChange, diceCount, onDiceCountChange, isUsable, showDamage = true }: {
   attacker: Unit;
-  target: Unit;
+  /** Attack target. Required for the default reach check; omit when passing `isUsable`. */
+  target?: Unit;
   weapons: Weapon[];
   value: number;
   /** Attacker `range` effect/zone bonus (applies to ranged weapons only). */
   rangeBonus: number;
   onChange: (index: number) => void;
   /** Leading damage-die count `[x]` for the selected weapon (upcast). */
-  diceCount: number;
-  onDiceCountChange: (count: number) => void;
+  diceCount?: number;
+  onDiceCountChange?: (count: number) => void;
   /** Optional override for which weapons are selectable (default: normal attack
    *  reach). A reaction passes its own range-based predicate. */
   isUsable?: (weapon: Weapon, index: number) => boolean;
+  /** Show the upcast Damage field (default true). Ship attacks do not upcast. */
+  showDamage?: boolean;
 }) {
   if (weapons.length === 0) return <p className="text-xs text-gray-400 italic">No weapons</p>;
   const selected = weapons[value];
-  const damage = selected ? withDamageDiceCount(selected.damageDice, diceCount) : '';
+  const dice = diceCount ?? 1;
+  const damage = selected ? withDamageDiceCount(selected.damageDice, dice) : '';
   return (
     <div className="flex flex-col gap-1 text-xs text-gray-300">
       <div className="flex items-center gap-2">
@@ -38,16 +42,16 @@ export function WeaponSelect({ attacker, target, weapons, value, rangeBonus, onC
           onChange={e => onChange(Number(e.target.value))}
         >
           {weapons.map((w, i) => {
-            const usable = isUsable ? isUsable(w, i) : canWeaponAttack(w, attacker, target, rangeBonus);
+            const usable = isUsable ? isUsable(w, i) : (target ? canWeaponAttack(w, attacker, target, rangeBonus) : true);
             return (
               <option key={i} value={i} disabled={!usable}>
-                {w.name}{usable ? '' : ' - cannot reach'}
+                {weaponTypePrefix(w)}{w.name}{usable ? '' : ' - cannot reach'}
               </option>
             );
           })}
         </select>
       </div>
-      {selected && (
+      {showDamage && selected && (
         <div className="flex items-center gap-2">
           <span className="whitespace-nowrap">Damage</span>
           <input
@@ -61,16 +65,16 @@ export function WeaponSelect({ attacker, target, weapons, value, rangeBonus, onC
               type="button"
               aria-label="Increase damage dice"
               className="px-1.5 py-0.5 text-gray-300 hover:text-white hover:bg-gray-700 rounded-t"
-              onClick={() => onDiceCountChange(diceCount + 1)}
+              onClick={() => onDiceCountChange?.(dice + 1)}
             >
               ^
             </button>
             <button
               type="button"
               aria-label="Decrease damage dice"
-              disabled={diceCount <= 1}
-              className={`px-1.5 py-0.5 rounded-b ${diceCount <= 1 ? 'text-gray-600 cursor-not-allowed' : 'text-gray-300 hover:text-white hover:bg-gray-700'}`}
-              onClick={() => onDiceCountChange(Math.max(1, diceCount - 1))}
+              disabled={dice <= 1}
+              className={`px-1.5 py-0.5 rounded-b ${dice <= 1 ? 'text-gray-600 cursor-not-allowed' : 'text-gray-300 hover:text-white hover:bg-gray-700'}`}
+              onClick={() => onDiceCountChange?.(Math.max(1, dice - 1))}
             >
               v
             </button>

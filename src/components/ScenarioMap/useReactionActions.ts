@@ -510,7 +510,8 @@ export function useReactionActions(deps: ReactionActionsDeps) {
         cha: mover.chaSav ?? 0,
       },
       reaction: true,
-      maxMarkers: 1,
+      // An area spell with N attacks places up to N blast shapes (FIFO above N).
+      maxMarkers: Math.max(1, weapon.numberOfAttacks ?? 1),
     });
   }, [magicCast, playerId, playerName]);
 

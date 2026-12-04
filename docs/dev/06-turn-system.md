@@ -78,7 +78,9 @@ direct scenario update — see `useScenarios.updateScenarioField`):
 - `mounted_charge_enabled` — Charge!/Swoop! availability (shown as
   "Charge and Swoop"; see `08`).
 - `hero_morale_boost_enabled` — Hero Commanding Presence / Inspiration (see `09`).
-- `verbose_combat` — per-scenario roll detail in messages (`units/verboseCombat.ts`).
+- `verbose_messages` — per-scenario full detail in messages (`units/verboseMessages.ts`).
+  Renamed from `verbose_combat` by migration 200 because the setting now covers
+  every message, not just combat.
 - `ai_assist_enabled` — the AI tab (see `17`).
 - `zoc_pursuit_enabled` — the ZoC danger layer (see `09`).
 - `fog_of_war` + `sight_radius` — see `11-fog-of-war.md`.

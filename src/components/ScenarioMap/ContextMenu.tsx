@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Unit, getOrganizationLevel, Formation } from '@/types/gameProtocol';
 import { areHexesAdjacent, isUnitRouted } from '@/packages/morale';
-import { parseWeapons, formatWeaponDisplay, isWarMachineUnit, warMachineTurnActionCost } from '@/packages/units';
+import { parseWeapons, formatWeaponDisplay, weaponTypePrefix, isWarMachineUnit, warMachineTurnActionCost } from '@/packages/units';
 import { chargeStanceFor } from '@/packages/combat';
 import { canFly, canAdoptFormation } from '@/packages/movement';
 import { getSetting } from '@/packages/infra';
@@ -38,6 +38,10 @@ interface ContextMenuProps {
   chargeEnabled?: boolean;
   /** True when the unit hovers above its hex surface (elevation > surface). */
   isAirborne?: boolean;
+  /** The unit is mid-charge/swoop (`isCharging`, persisted). Shows End swoop /
+   *  End charge - unlike the local armed-swoop mode, this survives a reload. */
+  charging?: boolean;
+  onEndCharge?: () => void;
   onAttachHero?: (heroId: string, targetUnitId: string) => void;
   /** Swap an attached hero between front/back position (free - same-hex reposition). */
   onSwapHeroPosition?: (hero: Unit) => void;
@@ -62,6 +66,9 @@ interface ContextMenuProps {
   onClimbDown?: () => void;
   /** Crew-served warmachine: deploy costs 2 actions; hidden/disabled once deployed. */
   onDeployWarMachine?: () => void;
+  /** Hero standing in reach of a ship: board it from the context menu. */
+  boardShipName?: string;
+  onBoardShip?: () => void;
   /** Rally (routed, non-fearless units/heroes): leave Routed for Scattered/Hero. */
   canRally?: boolean;
   rallyReason?: string;
@@ -90,6 +97,8 @@ export function ContextMenu({
   onCharge,
   chargeEnabled = true,
   isAirborne = false,
+  charging = false,
+  onEndCharge,
   onAttachHero,
   onSwapHeroPosition,
   attachedHero,
@@ -105,6 +114,8 @@ export function ContextMenu({
   climbDown,
   onClimbDown,
   onDeployWarMachine,
+  boardShipName,
+  onBoardShip,
   canRally,
   rallyReason,
   onRally,
@@ -284,6 +295,15 @@ export function ContextMenu({
         </div>
       )}
       {(attachedHero || hostUnit) && <div className="border-t border-gray-700 my-1" />}
+      {/* A hero beside (or directly above/below) a ship can board it. */}
+      {boardShipName && onBoardShip && (
+        <div
+          className="px-3 py-1 hover:bg-sky-900 cursor-pointer text-sky-200 font-semibold"
+          onClick={() => { onBoardShip(); onClose(); }}
+        >
+          Board {boardShipName}
+        </div>
+      )}
 
       {!unit.isHero && !unit.attachedToUnitId && isWarMachine && onDeployWarMachine && (
         <div
@@ -372,6 +392,21 @@ export function ContextMenu({
         );
       })()}
 
+      {/* End a declared charge/swoop without attacking. Gated on the PERSISTED
+          `isCharging` (not the local armed-swoop mode), so it is still available
+          after a reload; also reachable from the toolbar and Esc while armed. */}
+      {charging && onEndCharge && (
+        <>
+          <div
+            className="px-3 py-1 hover:bg-gray-700 cursor-pointer text-amber-300"
+            onClick={() => { onEndCharge(); onClose(); }}
+          >
+            {isAirborne ? 'End swoop' : 'End charge'}
+          </div>
+          <div className="border-t border-gray-700 my-1" />
+        </>
+      )}
+
       {/* Formation group - the unit's formations (hidden while Routed), then
           Rally directly under Scattered. Heroes have no formations, so Rally only.
           Rally stays visible but disabled until its prerequisites are met. */}
@@ -448,7 +483,7 @@ export function ContextMenu({
 
       {/* Weapons */}
       {weapons.length > 0 && (
-        <div className="px-3 py-1 text-gray-400 text-xs">Select Weapon (active: {weapons[selectedWeapon]?.name ?? '-'}):</div>
+        <div className="px-3 py-1 text-gray-400 text-xs">Select Weapon (active: {weapons[selectedWeapon] ? `${weaponTypePrefix(weapons[selectedWeapon])}${weapons[selectedWeapon].name}` : '-'}):</div>
       )}
       {weapons.map((w, idx) => (
         <div key={idx} className="px-3 py-1 hover:bg-gray-700 cursor-pointer flex items-center gap-2" onClick={() => { onSelectWeapon(idx); onClose(); }}>

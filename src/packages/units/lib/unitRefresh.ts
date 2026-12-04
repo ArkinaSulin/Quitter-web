@@ -51,12 +51,38 @@ export function mergeRefreshedUnits(
   fetched: Map<string, Unit>,
   revisionsAtRequest: Map<string, number>,
   currentRevision: UnitRevisionLookup,
+  force = false,
 ): Unit[] {
   return current.map(unit => {
     const incoming = fetched.get(unit.id);
     if (!incoming) return unit;
+    if (force) return incoming;
     const before = revisionsAtRequest.get(unit.id) ?? 0;
     if (currentRevision(unit.id) !== before) return unit;
     return incoming;
   });
+}
+
+/**
+ * Merge a watermark delta (rows changed since the last sync) into local state.
+ * These rows are authoritative, but an older row must not regress a unit that
+ * already carries a newer command stamp (an optimistic command still in flight).
+ */
+export function mergeUnitDeltas(current: Unit[], fetched: Map<string, Unit>): Unit[] {
+  return current.map(unit => {
+    const incoming = fetched.get(unit.id);
+    if (!incoming) return unit;
+    if (incoming.commandSeq < (unit.commandSeq ?? 0)) return unit;
+    return incoming;
+  });
+}
+
+/**
+ * Decide whether an undo/redo must fall back to a FULL unit resync (what a page
+ * reload does). The command payload can fail to hydrate (query error or missing
+ * substeps), which leaves no deltas and no touched ids - the undo is consumed
+ * server-side but the client paints nothing. A second undo then "fixes" it.
+ */
+export function needsFullUnitResync(hydrationIncomplete: boolean, touched: string[]): boolean {
+  return hydrationIncomplete || touched.length === 0;
 }

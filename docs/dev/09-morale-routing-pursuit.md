@@ -90,9 +90,22 @@ effectiveMorale = baseMorale + currentMoraleModifier
   (attack / AC / damage / save, radius from the modifier — see `08`). See
   `calcMoraleBoost`.
 
-`shouldRout(unit, …)`: routing is consulted **only after an attack** (combat
-or spell). It routs when `effectiveMorale ≤ 0` — subject to `ignoreMoraleChecks`
-(fearless/undead) which never rout. **Movement never routs by itself.**
+`shouldRout(unit, ...)`: routing is consulted **only on the unit that was just
+attacked** (melee / ranged / charge / spell), immediately after that attack
+resolves. It routs when `effectiveMorale <= 0` - subject to `ignoreMoraleChecks`
+(fearless/undead), which never rout.
+
+- **Attack-only.** Movement, a hostile moving into the kill zone, or an
+  isolation change that pushes morale to <=0 does **not** rout a unit by itself.
+  It can stand at -2 until it is attacked again. The live tooltip recomputes the
+  factors, so it always shows the *current* value; the verbose messages line prints
+  the **check-time** morale used for the roll (they can differ after later moves).
+- **Final positions count.** The check builds its roster from the live units with
+  the resolved **attacker and target** snapshots substituted by id
+  (`withCombatantSnapshots`, `morale/lib/moraleRoster.ts`). Atomic move+attacks
+  (a swoop landing, climb-and-attack, pursuit/opportunity) pass a combatant at a
+  hex/elevation the store has not applied yet; without the substitution a
+  swooping flyer's same-hex kill-zone threat would be missed.
 
 A fearless unit can **never enter the `Routed` formation** at all (not just via
 morale): `routeUnit` omits the formation change for fearless carriers (a downed
@@ -102,10 +115,10 @@ editor's formation picker).
 
 ## Rout & cascade
 
-- The attacker's / spell's damage lands → each damaged unit runs
-  `shouldRout`. A broken unit is set to `currentFormation = 'Routed'` as its
-  own **chained ROUT** command. Units *adjacent* to a routing unit also check
-  (cascade), each a chained ROUT — one undo unwinds the whole episode.
+- The attack resolves -> the **attacked unit** (and the attacker, if it took
+  damage) runs `shouldRout`. A broken unit is set to `currentFormation =
+  'Routed'` as its own **chained ROUT** command. There is **no cascade** to
+  adjacent units: only combatants actually struck/retaliating are checked.
 - Routed units: move any direction (loose, 1 MP/hex), cannot attack or cast,
   cannot be in a kill zone, and are +2 AC-vulnerable (shield dropped).
 - **Rally** (context menu, non-fearless units/heroes): while Routed and with

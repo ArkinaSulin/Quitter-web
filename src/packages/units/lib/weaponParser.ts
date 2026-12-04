@@ -276,8 +276,44 @@ export function stringifyWeapons(weapons: Weapon[]): string {
 }
 
 /**
- * Format a weapon for display: "Name Nx +B Dice(h) Range[-Max]hex Radiusft".
- * Example: "Fireball 2x +7 8d6 4hex 2ft", "Long bow 1x +4 1d8 3-12hex".
+ * The three authored unit-weapon classes. Personal weapons are melee sidearms,
+ * Magic weapons are spells, and War Machine weapons are crew-served engines.
+ */
+export type UnitWeaponType = 'personal' | 'magic' | 'warmachine';
+
+/**
+ * Resolve a unit weapon's class. An explicit `attackClass` wins; legacy rows
+ * without one are inferred from their existing flags: a war-machine flag, an
+ * area dimension, or a healing effect. Everything else is Personal.
+ *
+ * This is display/classification only - it never rewrites the weapon.
+ */
+export function unitWeaponType(
+  weapon: Pick<Weapon, 'attackClass' | 'warMachine' | 'magicDimension' | 'isHealing'>,
+): UnitWeaponType {
+  if (weapon.attackClass === 'personal') return 'personal';
+  if (weapon.attackClass === 'magic') return 'magic';
+  if (weapon.attackClass === 'warmachine') return 'warmachine';
+  if (weapon.warMachine) return 'warmachine';
+  if ((weapon.magicDimension ?? 0) > 0 || weapon.isHealing) return 'magic';
+  return 'personal';
+}
+
+/** Runtime display tag for a unit weapon: `(p) `, `(m) ` or `(w) `. */
+export function weaponTypePrefix(
+  weapon: Pick<Weapon, 'attackClass' | 'warMachine' | 'magicDimension' | 'isHealing'>,
+): string {
+  switch (unitWeaponType(weapon)) {
+    case 'personal': return '(p) ';
+    case 'magic': return '(m) ';
+    case 'warmachine': return '(w) ';
+  }
+}
+
+/**
+ * Format a weapon for display: "(tag) Name Nx +B Dice(h) Range[-Max]hex Radiusft".
+ * Example: "(m) Fireball 2x +7 8d6 4hex 2ft", "(p) Long bow 1x +4 1d8 3-12hex".
+ * The `(p)/(m)/(w)` tag is a runtime prefix (never stored on the weapon name).
  * The dice get a `(h)` appendix when the weapon heals instead of dealing damage.
  * The range shows `N-Mhex` when maxRange extends past range (disadvantage band).
  */
@@ -292,8 +328,8 @@ export function formatWeaponDisplay(weapon: Weapon): string {
     : (weapon.maxRange && weapon.maxRange > weapon.range ? `${weapon.range}-${weapon.maxRange}` : `${weapon.range}`);
   const range = ` ${rangeMax}hex`;
   const radius = weapon.magicDimension > 0 ? ` ${weapon.magicDimension}ft` : '';
-  const tags = `${weapon.warMachine ? ' [WM]' : ''}${(weapon.minCrew ?? 0) > 0 ? ` [crew ${weapon.minCrew}]` : ''}`;
-  return `${weapon.name}${attacks}${attack} ${dice}${range}${radius}${tags}`;
+  const tags = `${(weapon.minCrew ?? 0) > 0 ? ` [crew ${weapon.minCrew}]` : ''}`;
+  return `${weaponTypePrefix(weapon)}${weapon.name}${attacks}${attack} ${dice}${range}${radius}${tags}`;
 }
 
 /**

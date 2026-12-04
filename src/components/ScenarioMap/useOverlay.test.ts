@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { Unit, Formation, AllianceGroup } from '@/types/gameProtocol';
 import { computeOverlayMap } from './useOverlay';
+import { OVERLAY } from './overlayColors';
 
 const h = (q: number, r: number) => ({ q, r, s: -q - r });
 const FORMATIONS: Record<string, Formation> = {
-  'Close Order': { name: 'Close Order', movement_multiplier: 1 } as Formation,
+  'Close Order': { name: 'Close Order', movement_multiplier: 1, stop_enemy_movement_arcs: ['front', 'flank', 'rear'] } as Formation,
   Scattered: { name: 'Scattered', movement_multiplier: 1 } as Formation,
 };
 
@@ -25,9 +26,15 @@ function mk(over: Partial<Unit> = {}): Unit {
 }
 
 const ALLIANCES: Record<string, AllianceGroup> = { blue: 'friendly', red: 'enemy' };
-const MOVE_WHITE = 'rgba(255, 255, 255, 0.60)'; // droppable, 1st action
-const WITHDRAW = 'rgba(255, 255, 255, 0.32)';   // withdraw (2-action) rear hexes
-const RED = 'rgba(255, 100, 100, 0.5)';
+const MOVE_LIGHT = 'rgba(120, 200, 255, 0.50)';   // current action, no turn
+const MOVE_MEDIUM = 'rgba(85, 160, 240, 0.40)';   // needs a turn first
+const MOVE_HEAVY = 'rgba(50, 115, 200, 0.32)';    // 2nd action / hero action / 180 / withdraw
+const WITHDRAW = MOVE_HEAVY;
+const GREEN_RANGE = 'rgba(80, 220, 120, 0.18)';
+const YELLOW_RANGE = 'rgba(255, 200, 70, 0.22)';
+const GREEN_TARGET = 'rgba(80, 220, 120, 0.80)';
+const YELLOW_TARGET = 'rgba(255, 200, 70, 0.80)';
+const RED = 'rgba(255, 90, 90, 0.42)';
 const CYAN = 'rgba(120, 200, 255, 0.4)';
 
 function hoverOverlay(unit: Unit, units: Unit[] = [unit]) {
@@ -75,7 +82,7 @@ describe('computeOverlayMap - withdraw rear hexes', () => {
     const map = overlayFor([mk({ id: 'u', hex: h(0, 0), facing: 0, currentFormation: 'Scattered' })]);
     // Scattered moves omnidirectionally, so rear hexes are reachable as a normal
     // (bright) step, not the dim withdraw shade.
-    expect(map['0,1']).toBe(MOVE_WHITE);
+    expect(map['0,1']).toBe(MOVE_LIGHT);
   });
 
   it('a rear hex occupied by another unit is never a withdraw destination', () => {
@@ -107,11 +114,8 @@ describe('computeOverlayMap - drag over a hostile target shows range rings', () 
   const RANGED_FORMS: Record<string, Formation> = {
     'Close Order': { name: 'Close Order', movement_multiplier: 1, ranged_target_arcs: ['front', 'flank', 'rear'] } as Formation,
   };
-  const WHITE_RING = 'rgba(255, 255, 255, 0.9)';
-  const AMBER_RING = 'rgba(255, 180, 60, 0.9)';
-  const AMBER_TARGET = 'rgba(255, 180, 60, 0.85)';
 
-  // Bow: range 2, maxRange 6 -> min ring at 2, max ring at 6.
+  // Bow: optimal range 2, extended max 6 -> filled area (green <=2, yellow 3..6).
   const BOW = 'Bow,1,1d6,false,2,6,0,false,false,false,false,1,true,Dex,circle';
   const archer = (over: Partial<Unit> = {}) =>
     mk({ id: 'archer', team: 'blue', hex: h(0, 0), facing: 0, currentFormation: 'Close Order', weaponString: BOW, ...over });
@@ -133,20 +137,61 @@ describe('computeOverlayMap - drag over a hostile target shows range rings', () 
     }).fills;
   }
 
-  it('shows the white min-ring, amber max-ring, and the amber target hex', () => {
+  it('fills the whole targetable area: green optimal, yellow extended, target banded', () => {
     const e = enemy();
     const map = dragOver(e, [archer(), e]);
-    expect(map['2,0']).toBe(WHITE_RING); // min range ring (dist 2)
-    expect(map['6,0']).toBe(AMBER_RING); // max range ring (dist 6)
-    expect(map['3,0']).toBe(AMBER_TARGET); // target, band range..max
+    expect(map['1,0']).toBe(GREEN_RANGE);  // optimal band (dist 1)
+    expect(map['2,0']).toBe(GREEN_RANGE);  // optimal band (dist 2)
+    expect(map['6,0']).toBe(YELLOW_RANGE); // extended band (max)
+    expect(map['3,0']).toBe(YELLOW_TARGET); // target outside optimal, inside max
   });
 
-  it('shows the same rings when the hostile target is a HERO', () => {
+  it('shows the same bands when the hostile target is a HERO', () => {
     const e = enemy({ isHero: true, currentFormation: 'Hero' });
     const map = dragOver(e, [archer(), e]);
-    expect(map['2,0']).toBe(WHITE_RING);
-    expect(map['6,0']).toBe(AMBER_RING);
-    expect(map['3,0']).toBe(AMBER_TARGET);
+    expect(map['2,0']).toBe(GREEN_RANGE);
+    expect(map['6,0']).toBe(YELLOW_RANGE);
+    expect(map['3,0']).toBe(YELLOW_TARGET);
+  });
+});
+
+describe('computeOverlayMap - swoop preview', () => {
+  // A declared swoop shows ONLY the charge fan: no green/red target tint. The
+  // drop restriction (the map's swoop targeting mode) is what enforces targets.
+  const flyer = (over: Partial<Unit> = {}) => mk({
+    id: 'f', team: 'blue', hex: h(0, 0), facing: 0,
+    elevation: 20, flySpeed: 60, flySpeedAvailable: 60, isCharging: true, chargeDistance: 0,
+    ...over,
+  });
+  const target = (over: Partial<Unit> = {}) => mk({ id: 't', team: 'red', hex: h(0, -1), facing: 0, ...over });
+
+  function dragSwoop(hovered: Unit, units: Unit[]) {
+    return computeOverlayMap({
+      reactionMode: null,
+      draggingUnitId: 'f',
+      hoveredUnit: hovered,
+      units,
+      alliances: ALLIANCES,
+      formationsMap: FORMATIONS,
+      freeMove: false,
+      backgroundConfig: { imageUrl: '', offsetX: 0, offsetY: 0, scale: 1, gridRadius: 12 },
+      rangeViolationHex: null,
+      terrainCosts: {},
+      walls: {},
+    }).fills;
+  }
+
+  it('does not tint the hovered ground target green - the fan is the preview', () => {
+    const t = target();
+    const map = dragSwoop(t, [flyer(), t]);
+    expect(map['0,-1']).not.toBe(OVERLAY.targetOptimal);
+    expect(map['0,-1']).toBe(OVERLAY.chargeSpeedUp); // 1 hex is a speed-up, not a full charge
+  });
+
+  it('does not tint an airborne hovered target green either', () => {
+    const t = target({ elevation: 20 });
+    const map = dragSwoop(t, [flyer(), t]);
+    expect(map['0,-1']).not.toBe(OVERLAY.targetOptimal);
   });
 });
 
@@ -229,23 +274,66 @@ function movesFor(units: Unit[], mode: 'one' | 'all') {
 }
 
 describe('computeOverlayMap - move preview mode', () => {
-  const GREY = 'rgba(190, 190, 190, 0.54)';
   // 2 MP per action, 2 actions, 0 MP: one pool = 2 MP -> (2,0) (turn + 2 steps = 3)
   // needs a 2nd action.
   const unit = () => mk({ id: 'u', hex: h(0, 0), facing: 0, movementPoints: 2, movementPointsAvailable: 0, actionsAvailable: 2 });
 
   it("'one' (default) excludes hexes that need a 2nd action", () => {
     const map = movesFor([unit()], 'one');
-    expect(map['0,-1']).toBe(MOVE_WHITE);   // straight, 1 MP, droppable
-    expect(map['1,0']).toBe(GREY);          // turn + step = 2 MP (within one action)
+    expect(map['0,-1']).toBe(MOVE_LIGHT);   // straight, 1 MP, droppable
+    expect(map['1,0']).toBe(MOVE_MEDIUM);   // turn + step = 2 MP (needs a turn)
     expect(map['2,0']).toBeUndefined();     // turn + 2 steps = 3 MP -> needs a 2nd action
   });
 
-  it("'all' includes them, banded brighter for fewer actions", () => {
+  it("'all' includes them and uses the heavy blue tier", () => {
     const map = movesFor([unit()], 'all');
-    expect(map['2,0']).toBeDefined();       // 2nd-action hex now reachable
-    const alpha = (c: string) => Number(c.match(/([\d.]+)\)$/)?.[1] ?? '0');
-    expect(alpha(map['2,0'])).toBeLessThan(alpha(map['1,0'])); // more actions -> dimmer
+    expect(map['2,0']).toBe(MOVE_HEAVY);    // 2nd-action hex now reachable
+    expect(map['1,0']).toBe(MOVE_MEDIUM);   // turn-required
+    expect(map['0,-1']).toBe(MOVE_LIGHT);   // current action, no turn
+  });
+
+  it('prefixes fly-pool labels with F and leaves ground-pool labels bare', () => {
+    const flyer = mk({
+      id: 'f', hex: h(0, 0), facing: 0, elevation: 20,
+      flySpeed: 3, flySpeedAvailable: 0, movementPoints: 3, movementPointsAvailable: 0, actionsAvailable: 2,
+    });
+    const data = computeOverlayMap({
+      reactionMode: null,
+      draggingUnitId: 'f',
+      hoveredUnit: null,
+      units: [flyer],
+      alliances: ALLIANCES,
+      formationsMap: FORMATIONS,
+      freeMove: false,
+      backgroundConfig: { imageUrl: '', offsetX: 0, offsetY: 0, scale: 1, gridRadius: 12 },
+      rangeViolationHex: null,
+      terrainCosts: {},
+      walls: {},
+    });
+    // Labels sit on the movement border (not every interior hex).
+    expect(data.labels['0,-2']).toBe('F1'); // 3 fly points - 2
+    expect(data.labels['0,-3']).toBe('F0'); // far border
+  });
+  it('labels a reachable ZoC hex 0 (entering ends the move and spends the pool)', () => {
+    const mover = mk({ id: 'u', team: 'blue', hex: h(0, 0), facing: 0, movementPoints: 2, movementPointsAvailable: 0, actionsAvailable: 2 });
+    const enemy = mk({ id: 'e', team: 'red', hex: h(1, -2), facing: 3 });
+    const data = computeOverlayMap({
+      reactionMode: null,
+      draggingUnitId: 'u',
+      hoveredUnit: null,
+      units: [mover, enemy],
+      alliances: ALLIANCES,
+      formationsMap: FORMATIONS,
+      freeMove: false,
+      backgroundConfig: { imageUrl: '', offsetX: 0, offsetY: 0, scale: 1, gridRadius: 12 },
+      rangeViolationHex: null,
+      terrainCosts: {},
+      walls: {},
+      movePreviewMode: 'all',
+    });
+    expect(data.fills['0,-1']).toBe('rgba(255, 90, 90, 0.42)');
+    expect(data.labels['0,-1']).toBe('0');
+    expect(data.labels['1,-1']).toBe('0');
   });
 
   it('does not highlight an over-budget hex (execution soft gate handles it)', () => {
@@ -344,7 +432,7 @@ describe('computeOverlayMap - hero convertible movement', () => {
       movementPointsAvailable: 0, actionsAvailable: 2,
     });
     const map = overlayFor([hero]);
-    expect(map['0,-1']).toBe(MOVE_WHITE);
+    expect(map['0,-1']).toBe(MOVE_HEAVY);
     expect(map['0,-2']).toBeDefined();
   });
 
@@ -359,7 +447,7 @@ describe('computeOverlayMap - hero convertible movement', () => {
       attachedToUnitId: 'u', attachedPosition: 'back',
     });
     const map = overlayFor([host, hero]);
-    expect(map['0,-1']).toBe(MOVE_WHITE);
+    expect(map['0,-1']).toBe(MOVE_HEAVY);
     expect(map['0,-2']).toBeUndefined();
   });
 

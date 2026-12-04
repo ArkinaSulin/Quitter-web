@@ -324,10 +324,13 @@ export function hexRing(center: Hex, radius: number): Hex[] {
  * host + its rider counts as one occupant.
  */
 export function computeOccupiedHexes(allUnits: Unit[], excludeUnitId?: string, surface = 0): Set<string> {
-  if (surface > 0) return airOccupiedHexes(allUnits, excludeUnitId);
+  // Standing layer: units whose (stored) elevation EQUALS the walkable surface.
+  // The ground layer is surface 0; a structure top is its own layer (10/20 ft),
+  // so a roof garrison no longer occupies the air slot. Airborne units are
+  // handled by `airOccupiedHexes` (one shared air layer).
   return new Set(
     allUnits
-      .filter(u => isUnitInteractable(u) && u.id !== excludeUnitId && (u.elevation ?? 0) === 0)
+      .filter(u => isUnitInteractable(u) && u.id !== excludeUnitId && (u.elevation ?? 0) === surface)
       .map(u => `${u.hex.q},${u.hex.r}`),
   );
 }
@@ -389,7 +392,10 @@ export function computeThreatHexes(
       if (!imposesKillZone(unit, H, { targetElevation: destElev, ownSurface, exclude, requireFormed: true, structures, templates })) continue;
       if (!canStopEnemyMovement(formationsMap[unit.currentFormation], 'front')) continue;
       const key = `${H.q},${H.r}`;
-      if (computeOccupiedHexes(allUnits, draggedUnitId, destElev).has(key)) continue;
+      const occupied = moverAirborne
+        ? airOccupiedHexes(allUnits, draggedUnitId, h => surfaceOf(h))
+        : computeOccupiedHexes(allUnits, draggedUnitId, destElev);
+      if (occupied.has(key)) continue;
       threats.add(key);
     }
 

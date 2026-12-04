@@ -5,15 +5,19 @@ import {
   computeMassBreakdown,
   computeShipPatchDamage,
   createDefaultDeckLayout,
+  destroyedBoxCount,
   effectiveShipHp,
   minHpAfterDamage,
   repairHpCap,
   repairOneBox,
+  resolveHullRepair,
   shipDamagedCards,
   shipHasRepairableDamage,
+  shipHitCards,
   shipHullBoxes,
   shipHullCardKey,
   shipHullDestroyed,
+  shipRepairableComponentCards,
 } from '@/packages/ships';
 
 const ARMORS: ShipArmor[] = [
@@ -126,14 +130,42 @@ describe('shipRepair', () => {
     });
   });
 
-  it('repair is available below the 80% cap or when a box is damaged', () => {
+  it('repair is available below the 80% cap or when a non-hull box is damaged', () => {
     const b = build();
     const snap = snapshot(b);
     expect(repairHpCap(100)).toBe(80);
     expect(shipHasRepairableDamage(snap, {}, 79, 100)).toBe(true);
     expect(shipHasRepairableDamage(snap, {}, 80, 100)).toBe(false);
     const hullKey = shipHullCardKey(b)!;
-    expect(shipHasRepairableDamage(snap, { [hullKey]: 1 }, 80, 100)).toBe(true);
-    expect(shipHasRepairableDamage(snap, { [hullKey]: shipHullBoxes(b) }, 0, 100)).toBe(false);
+    // Hull boxes are dry-dock only, so hull damage alone never enables a field repair.
+    expect(shipHasRepairableDamage(snap, { [hullKey]: 1 }, 80, 100)).toBe(false);
+    // A destroyed hull still has HP 0, which is repairable in principle; the
+    // caller additionally blocks the hull wreck (dry dock only).
+    expect(shipHasRepairableDamage(snap, { [hullKey]: shipHullBoxes(b) }, 0, 100)).toBe(true);
+    // A damaged non-Hull card enables repair at the HP cap.
+    const helmKey = shipHitCards(b).find(card => card.key !== hullKey)!.key;
+    expect(shipHasRepairableDamage(snap, { [helmKey]: 1 }, 80, 100)).toBe(true);
+    expect(shipRepairableComponentCards(b, { [helmKey]: 1, [hullKey]: 2 }).map(c => c.key)).toEqual([helmKey]);
+  });
+
+  it('resolves the 80% cap and the first-repair skill bonus', () => {
+    expect(resolveHullRepair({ currentHp: 40, maxHp: 100, rollTotal: 5, skillBonus: 3, bonusUsedThisTurn: false }))
+      .toEqual({ newHp: 48, gained: 8, bonusApplied: true, capped: false });
+    expect(resolveHullRepair({ currentHp: 40, maxHp: 100, rollTotal: 5, skillBonus: 3, bonusUsedThisTurn: true }))
+      .toEqual({ newHp: 45, gained: 5, bonusApplied: false, capped: false });
+    // The cap clamps the heal and the bonus is still consumed by the first heal.
+    expect(resolveHullRepair({ currentHp: 79, maxHp: 100, rollTotal: 8, skillBonus: 3, bonusUsedThisTurn: false }))
+      .toEqual({ newHp: 80, gained: 1, bonusApplied: true, capped: true });
+    expect(resolveHullRepair({ currentHp: 80, maxHp: 100, rollTotal: 8, skillBonus: 3, bonusUsedThisTurn: false }))
+      .toEqual({ newHp: 80, gained: 0, bonusApplied: false, capped: true });
+    // A negative skill never damages the ship.
+    expect(resolveHullRepair({ currentHp: 50, maxHp: 100, rollTotal: 1, skillBonus: -5, bonusUsedThisTurn: false }))
+      .toEqual({ newHp: 50, gained: 0, bonusApplied: true, capped: false });
+  });
+
+  it('counts destroyed boxes for the dry-dock bill', () => {
+    expect(destroyedBoxCount({ a: 2, b: 1, c: 0 })).toBe(3);
+    expect(destroyedBoxCount({ a: -2, b: 'x' })).toBe(0);
+    expect(destroyedBoxCount(null)).toBe(0);
   });
 });

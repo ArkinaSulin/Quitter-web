@@ -166,6 +166,16 @@ branches on the **surface difference** (`handleUnitMove`):
 > Flyers also get an **Air altitude** option. An occupied top does not block the
 > inside/door slot, and vice versa.
 
+> **Three occupancy layers.** A hex has a **standing slot per surface** (ground 0,
+> structure top X) plus **one shared air slot**. `computeOccupiedHexes(...,
+> surface)` counts only units at that exact elevation; `airOccupiedHexes(...,
+> surfaceOf)` counts only actually-airborne units (`elevation > surfaceAt(hex)`),
+> so a unit standing on a structure top no longer blocks a flyer, and a flyer no
+> longer blocks the roof. A ground unit, a roof unit and a flyer can share a hex
+> (the roof token is offset, the flyer is raised). This is what permits walking
+> under a door while the roof is held, and **swooping a roof occupant** (the dive
+> lands 10 ft above it, not at roof height).
+
 - **`dest > origin`** → the climb action (`handleClimbMove`, `steps × mp_*` MP, may hang
   midway). The per-10-ft value comes from the **crossed edge structure** when one is on
   the edge (overrides the destination hex — mirrors `structureStepClimb`), else the

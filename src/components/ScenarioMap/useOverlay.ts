@@ -15,12 +15,13 @@ import { parseWeapons } from '@/packages/units';
 import { isRangedCapableWeapon, reactionMovePool, isMeleeReachable } from '@/packages/combat';
 import { canRangedTarget, loosePassThroughHexes, friendlyAirPassThroughHexes, formationOrgLevels, isLooseUnit } from '@/packages/movement';
 import { arcOfTarget } from '@/packages/primitives';
-import { DEFAULT_GRID_RADIUS, HEX_DIRS, hexRing, computeOccupiedHexes, computeThreatHexes, MapBackgroundConfig, terrainCostOf, makeCostOfHex, makeBlockedEdge, makeChargeBlockedEdge, TerrainCosts, type ThreatShip } from '@/packages/world';
+import { DEFAULT_GRID_RADIUS, HEX_DIRS, isHexOnGrid, airOccupiedHexes, computeOccupiedHexes, computeThreatHexes, MapBackgroundConfig, terrainCostOf, makeCostOfHex, makeBlockedEdge, makeChargeBlockedEdge, TerrainCosts, type ThreatShip } from '@/packages/world';
 import { Walls } from '@/packages/movement';
-import { MapStructures, doorPassThroughHexes, entryBreakFormation, structureSurfaceAt, flightBlockedHexes, crossedEdgeClimbPerStep10, structureClimbPerStep10, groundFloorAt } from '@/packages/movement';
+import { MapStructures, doorPassThroughHexes, entryBreakFormation, structureSurfaceAt, flightBlockedHexes, crossedEdgeClimbPerStep10, structureClimbPerStep10, groundFloorAt, isHexStructureKey, structureElevation } from '@/packages/movement';
 import { StructureTemplate } from '@/types/structure';
 import { GroundEffect } from '@/types/gameProtocol';
 import { rangeBonusAt, unitIgnoresClimb } from '@/packages/effects';
+import { OVERLAY } from './overlayColors';
 import { canWithdraw, withdrawDestinations, WITHDRAW_ACTION_COST } from '@/packages/movement';
 import { moveBudgetUnit, parseClimbTo, isAirborne, isClimbingUnit } from '@/packages/movement';
 import { isSwooping } from '@/packages/combat';
@@ -40,12 +41,12 @@ function getOverlayForUnit(unit: Unit, structures?: MapStructures, templates?: R
     const dir = HEX_DIRS[dirIdx];
     const H: Hex = { q: unit.hex.q + dir.q, r: unit.hex.r + dir.r, s: -unit.hex.q - dir.q - unit.hex.r - dir.r };
     if (imposesKillZone(unit, H, { targetElevation, ownSurface, exclude })) {
-      result[`${H.q},${H.r}`] = 'rgba(255, 100, 100, 0.5)';
+      result[`${H.q},${H.r}`] = OVERLAY.zoc;
     }
   }
   // Vertical: an airborne formed flyer dominates its own hex <=10 ft below.
   if (imposesKillZone(unit, unit.hex, { targetElevation: targetElevation - 1, ownSurface, exclude, requireFormed: true })) {
-    result[`${unit.hex.q},${unit.hex.r}`] = 'rgba(255, 100, 100, 0.5)';
+    result[`${unit.hex.q},${unit.hex.r}`] = OVERLAY.zoc;
   }
   return result;
 }
@@ -89,19 +90,19 @@ export interface OverlayState {
 export interface OverlayData {
   fills: Record<string, string>;
   labels: Record<string, string>;
+  /** Hovered hostile that cannot be attacked from here (red X marker). */
+  invalidTargetHex?: Hex | null;
 }
 
 /**
- * Drag-preview fill for a reachable move hex. Droppable (no-turn) hexes are
- * white; turn-required hexes are the desaturated GREY hint (never droppable).
- * BOTH dim as more actions are spent (colour-blind safe - brightness not hue),
- * so the droppable/turn distinction reads by saturation even for colour-blind.
+ * Drag-preview fill for a reachable move hex. Three blue tiers (theme):
+ * light = current action, no turn; medium = needs a turn first; dark = heavy
+ * effort (another action, 180 about-turn). Fog uses greys, so no collision.
  */
-function moveFill(needsTurn: boolean, actionsSpent: number): string {
-  const alpha = Math.max(0.2, 0.6 - Math.max(0, actionsSpent - 1) * 0.13);
-  return needsTurn
-    ? `rgba(190, 190, 190, ${(alpha * 0.9).toFixed(2)})`
-    : `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+function moveFill(entry: { needsTurn?: boolean }, heavy: boolean): string {
+  if (heavy) return OVERLAY.moveHeavy;
+  if (entry.needsTurn) return OVERLAY.moveMedium;
+  return OVERLAY.moveLight;
 }
 
 /**
@@ -183,18 +184,25 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
     const combined: Record<string, string> = {};
     const labels: Record<string, string> = {};
     const moverKey = mover ? `${mover.hex.q},${mover.hex.r}` : null;
-    if (moverKey) combined[moverKey] = 'rgba(255, 80, 80, 0.55)'; // persistent target
+    if (moverKey) combined[moverKey] = OVERLAY.targetInvalid; // persistent target
     if (draggingUnitId === archer.id) {
       const weapon = parseWeapons(archer.weaponString || '')[archer.activeWeaponIndex ?? 0];
       const moverHover = !!hoveredUnit && hoveredUnit.id === reactionMode.moverId;
       if (moverHover && weapon && isRangedCapableWeapon(weapon)) {
         const allow = (h: Hex) => canRangedTarget(formationsMap[archer.currentFormation] ?? null, arcOfTarget(archer.hex, archer.facing, h));
         const archerRange = weapon.range + rangeBonusAt(archer, zones);
-        for (const h of hexRing(archer.hex, archerRange)) {
-          if (allow(h)) combined[`${h.q},${h.r}`] = 'rgba(255, 255, 255, 0.85)';
+        const radius = backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS;
+        for (let q = -radius; q <= radius; q++) {
+          for (let rr = -radius; rr <= radius; rr++) {
+            const h = { q, r: rr, s: -q - rr };
+            if (!isHexOnGrid(h, radius) || !allow(h)) continue;
+            const d = hexDistance(archer.hex, h);
+            if (d === 0 || d > archerRange) continue;
+            combined[`${h.q},${h.r}`] = OVERLAY.rangeOptimal;
+          }
         }
         const d = hexDistance(archer.hex, mover!.hex);
-        combined[moverKey!] = d <= weapon.range ? 'rgba(80, 220, 120, 0.8)' : 'rgba(255, 80, 80, 0.85)';
+        combined[moverKey!] = d <= archerRange && allow(mover!.hex) ? OVERLAY.targetOptimal : OVERLAY.targetInvalid;
       } else {
         const maxMP = computeEffectiveMovement(archer, getFormationMultiplier(formationsMap, archer.currentFormation, 'movement_multiplier'));
         const budget = reactionMovePool(archer, maxMP);
@@ -205,7 +213,7 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
         const reactionThreats = computeThreatHexes(units, archer.id, alliances, formationsMap, structures, templates, threatShips);
         const reachable = computeReachableMap(archer, budget, occupied, reactionThreats, costOfHexFor(archer), false, blockedEdgeFor(archer), undefined, undefined, org, true);
         reachable.forEach((entry, key) => {
-          combined[key] = entry.needsTurn ? 'rgba(190, 190, 190, 0.55)' : 'rgba(255, 255, 255, 0.6)';
+          combined[key] = moveFill(entry, false);
         });
         // Leftover-MP labels (same rule as a normal move preview).
         const originKey = `${archer.hex.q},${archer.hex.r}`;
@@ -218,7 +226,7 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
   }
   // Transient red flash on an out-of-range target (blocked drop).
   if (rangeViolationHex) {
-    return { fills: { [`${rangeViolationHex.q},${rangeViolationHex.r}`]: 'rgba(255, 80, 80, 0.9)' }, labels: {} };
+    return { fills: { [`${rangeViolationHex.q},${rangeViolationHex.r}`]: OVERLAY.targetInvalid }, labels: {} };
   }
   if (draggingUnitId) {
     const draggedUnit = units.find(u => u.id === draggingUnitId);
@@ -227,15 +235,15 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
     if (isClimbingUnit(draggedUnit, structures, templates)) {
       const t = parseClimbTo(draggedUnit.climbTo);
       const combined: Record<string, string> = {};
-      if (t) combined[`${t.q},${t.r}`] = 'rgba(255, 255, 255, 0.6)';
-      combined[`${draggedUnit.hex.q},${draggedUnit.hex.r}`] = 'rgba(160, 210, 255, 0.6)';
+      if (t) combined[`${t.q},${t.r}`] = OVERLAY.moveLight;
+      combined[`${draggedUnit.hex.q},${draggedUnit.hex.r}`] = OVERLAY.climbPoint;
       return { fills: combined, labels: {} };
     }
     const surface = structureSurfaceAt(draggedUnit.hex, structures, templates);
     const flying = isAirborne(draggedUnit.elevation, surface);
     let occupied: Set<string>;
     if (flying) {
-      occupied = withShipObstacles(computeOccupiedHexes(units, undefined, 1), true);
+      occupied = withShipObstacles(airOccupiedHexes(units, undefined, h => structureSurfaceAt(h, structures, templates)), true);
       for (const k of Array.from(flightBlockedHexes(structures, templates, draggedUnit.elevation ?? 0))) occupied.add(k);
     } else {
       occupied = withShipObstacles(computeOccupiedHexes(units, undefined, surface), false);
@@ -249,7 +257,7 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
           const s = -q - rr;
           if (Math.abs(s) > r) continue;
           const key = `${q},${rr}`;
-          if (!occupied.has(key)) combined[key] = 'rgba(255, 255, 255, 0.5)';
+          if (!occupied.has(key)) combined[key] = OVERLAY.moveLight;
         }
       }
       return { fills: combined, labels: {} };
@@ -275,13 +283,13 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
         true,
       );
       for (const [key, cost] of Array.from(chargeReach.entries())) {
-        combined[key] = cost >= getSetting('charge_full_distance', 2) ? 'rgba(255, 255, 255, 0.6)' : 'rgba(255, 180, 60, 0.6)';
+        combined[key] = cost >= getSetting('charge_full_distance', 2) ? OVERLAY.chargeLegal : OVERLAY.chargeSpeedUp;
       }
       // Leftover-MP labels for the corridor (border only, or every hex when the
       // client toggle is on) - the charge spends 1 MP per hex, so left = max - cost.
       const corridorReach = new Map<string, { cost: number }>();
       chargeReach.forEach((cost, key) => corridorReach.set(key, { cost }));
-      const corridorLabels = labelsFor(corridorReach, `${draggedUnit.hex.q},${draggedUnit.hex.r}`, cost => String(Math.max(0, Math.floor(effectiveMax - cost))), showAllMoveMp);
+      const corridorLabels = labelsFor(corridorReach, `${draggedUnit.hex.q},${draggedUnit.hex.r}`, cost => `${flying ? 'F' : ''}${Math.max(0, Math.floor(effectiveMax - cost))}`, showAllMoveMp);
       return { fills: combined, labels: corridorLabels };
     }
 
@@ -329,8 +337,9 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
       : oneBudget;
     const budget = movePreviewMode === 'all' ? allBudget : oneBudget;
     const hopCap = budget;
-    const passThrough = new Set<string>(Array.from(loosePassThroughHexes(units, draggedUnit, formationsMap, alliances, flying ? 'fly' : 'ground', surface)));
-    if (flying) for (const k of Array.from(friendlyAirPassThroughHexes(units, draggedUnit, alliances))) passThrough.add(k);
+    const surfaceOfHex = (hx: Hex) => structureSurfaceAt(hx, structures, templates);
+    const passThrough = new Set<string>(Array.from(loosePassThroughHexes(units, draggedUnit, formationsMap, alliances, flying ? 'fly' : 'ground', surface, surfaceOfHex)));
+    if (flying) for (const k of Array.from(friendlyAirPassThroughHexes(units, draggedUnit, alliances, surfaceOfHex))) passThrough.add(k);
     if (!flying) for (const k of Array.from(doorPassThroughHexes(structures, templates, occupied))) passThrough.add(k);
     const reachableMap = computeReachableMap(draggedUnit, budget, occupied, threatHexes, flying ? undefined : costOfHexFor(draggedUnit), false, flying ? undefined : blockedEdgeFor(draggedUnit), hopCap, passThrough, flying ? undefined : org, true);
 
@@ -370,6 +379,10 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
 
     const activeWeapon = parseWeapons(draggedUnit.weaponString || '')[draggedUnit.activeWeaponIndex ?? 0];
     const isRanged = !!activeWeapon && activeWeapon.maxRange > 1;
+    // A declared SWOOP (airborne charging flyer): the charge fan is the only
+    // preview - no target tint (green or red). The drop itself is restricted to
+    // legal swoop targets by the map's swoop targeting mode.
+    const swoopingNow = isSwooping(draggedUnit, structureSurfaceAt(draggedUnit.hex, structures, templates));
     // A hovered unit is always a TARGET, never a movement destination: suppress
     // the movement paint so what you see is what the drop does.
     const hoveredIsUnit = !!hoveredUnit && hoveredUnit.id !== draggedUnit.id && !hoveredUnit.isDeleted;
@@ -378,50 +391,52 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
       hoveredIsUnit &&
       isHostile(hoveredUnit!.team, draggedUnit.team, alliances);
 
-    if (hoveredIsUnit) {
+    if (hoveredIsUnit && !swoopingNow) {
       const targetKey = `${hoveredUnit!.hex.q},${hoveredUnit!.hex.r}`;
+      let invalidTargetHex: Hex | null = null;
       if (!isValidTarget) {
         // Ally - cross-alliance attacks are hard-blocked; show it as invalid.
-        combined[targetKey] = 'rgba(255, 80, 80, 0.7)';
-        return { fills: combined, labels: {} };
+        combined[targetKey] = OVERLAY.targetInvalid;
+        invalidTargetHex = hoveredUnit!.hex;
+        return { fills: combined, labels: {}, invalidTargetHex };
       }
-      // A swooping flyer hovering a GROUND enemy: the drop offers the charge-drop
-      // (move onto the hex + free melee). Amber distinguishes it from a plain shot.
-      if (isSwooping(draggedUnit, structureSurfaceAt(draggedUnit.hex, structures, templates)) && (hoveredUnit!.elevation ?? 0) <= 0) {
-        combined[targetKey] = 'rgba(255, 140, 60, 0.85)';
-        return { fills: combined, labels: {} };
-      }
+      // A ranged attacker shows the whole targetable area (ship-weapon style):
+      // optimal = green, extended = yellow, outside/min/arc = transparent.
       if (isRanged) {
-        // Dragging a ranged unit over an enemy target: show range rings, clipped
-        // to the formation's allowed ranged arcs (formed units: front cone only).
+        // Whole targetable area (ship-weapon style): optimal = green, extended =
+        // yellow, outside/min/arc = transparent.
         const form = formationsMap[draggedUnit.currentFormation] ?? null;
         const allow = (h: Hex) => canRangedTarget(form, arcOfTarget(draggedUnit.hex, draggedUnit.facing, h));
-        // Range effects / an occupant structure `range` aura extend the rings.
         const rangeBonus = rangeBonusAt(draggedUnit, zones);
-        const minRange = activeWeapon!.range + rangeBonus;
+        const optimal = activeWeapon!.range + rangeBonus;
         const maxRange = activeWeapon!.maxRange + rangeBonus;
-        for (const h of hexRing(draggedUnit.hex, minRange)) {
-          if (allow(h)) combined[`${h.q},${h.r}`] = 'rgba(255, 255, 255, 0.9)';
-        }
-        if (maxRange > minRange) {
-          for (const h of hexRing(draggedUnit.hex, maxRange)) {
-            if (allow(h)) combined[`${h.q},${h.r}`] = 'rgba(255, 180, 60, 0.9)';
+        const radius = backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS;
+        for (let q = -radius; q <= radius; q++) {
+          for (let rr = -radius; rr <= radius; rr++) {
+            const h = { q, r: rr, s: -q - rr };
+            if (!isHexOnGrid(h, radius) || !allow(h)) continue;
+            const d = hexDistance(draggedUnit.hex, h);
+            if (d === 0 || d > maxRange) continue;
+            combined[`${h.q},${h.r}`] = d <= optimal ? OVERLAY.rangeOptimal : OVERLAY.rangeExtended;
           }
         }
         const d = hexDistance(draggedUnit.hex, hoveredUnit!.hex);
-        let color = 'rgba(80, 220, 120, 0.8)';
-        if (d > maxRange) color = 'rgba(255, 80, 80, 0.85)';
-        else if (d > minRange) color = 'rgba(255, 180, 60, 0.85)';
-        combined[targetKey] = color;
+        if (!allow(hoveredUnit!.hex) || d > maxRange) {
+          combined[targetKey] = OVERLAY.targetInvalid;
+          invalidTargetHex = hoveredUnit!.hex;
+        } else {
+          combined[targetKey] = d <= optimal ? OVERLAY.targetOptimal : OVERLAY.targetExtended;
+        }
       } else if (isMeleeReachable(draggedUnit, hoveredUnit!, structures, templates)) {
         // Melee target in reach: mark it green (the drop attacks it, not a move).
-        combined[targetKey] = 'rgba(80, 220, 120, 0.85)';
+        combined[targetKey] = OVERLAY.targetOptimal;
       } else {
         // Hostile but out of melee reach from the current hex (e.g. a 10-ft gap in
         // an ADJACENT hex - melee needs the same elevation or the same hex).
-        combined[targetKey] = 'rgba(255, 80, 80, 0.7)';
+        combined[targetKey] = OVERLAY.targetInvalid;
+        invalidTargetHex = hoveredUnit!.hex;
       }
-      return { fills: combined, labels: {} };
+      return { fills: combined, labels: {}, invalidTargetHex };
     }
 
     // Movement highlight only (no unit hovered). Droppable (no-turn) hexes are
@@ -431,8 +446,13 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
       const end = draggedUnit.isHero ? applyHeroMoveCost(budgetUnit, cost, effectiveMax) : applyMoveCost(budgetUnit, cost, effectiveMax);
       return Math.max(0, start - (end.actionsAvailable ?? 0));
     };
+    const oneActionBudget = onePool(budgetUnit, effectiveMax, draggedUnit.isHero);
     reachableMap.forEach((entry, key) => {
-      combined[key] = moveFill(!!entry.needsTurn, actionsSpentAt(entry.cost));
+      const heroActionOnly =
+        (draggedUnit.isHero && entry.cost > Math.max(0, budgetUnit.movementPointsAvailable)) ||
+        (!!heroBudgetUnit && entry.cost > Math.max(0, heroBudgetUnit.movementPointsAvailable));
+      const heavy = !!entry.aboutTurn || entry.cost > oneActionBudget || heroActionOnly;
+      combined[key] = moveFill(entry, heavy);
     });
     // Withdraw: a formed unit may step one hex into an empty rear hex that is NOT
     // in a threat zone (no face change). It is the only 2-ACTION action, so it is
@@ -443,9 +463,38 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
     if (!flying && canAffordWithdraw && canWithdraw(draggedUnit)) {
       const occupied = withShipObstacles(computeOccupiedHexes(units, draggedUnit.id, surface), false);
       withdrawKeys = withdrawDestinations(draggedUnit, occupied, threatHexes).map(hx => `${hx.q},${hx.r}`);
-      for (const key of withdrawKeys) combined[key] = 'rgba(255, 255, 255, 0.32)';
+      for (const key of withdrawKeys) combined[key] = OVERLAY.moveHeavy;
     }
-    for (const key of Array.from(threatHexes)) combined[key] = 'rgba(255, 100, 100, 0.5)';
+
+    // Structure/debris hazards for THIS mover (red wins over movement blue).
+    // - flyer/ship: a structure top above the mover (or equal-and-occupied) blocks
+    //   passage/stopping;
+    // - mounted: any structure it would have to climb (closed door/top) blocks it;
+    // - foot/hero: climbable, not a hazard.
+    const moverMounted = !!draggedUnit.mountId || !!draggedUnit.mountName;
+    if (structures && (flying || moverMounted)) {
+      for (const [key, inst] of Object.entries(structures)) {
+        if (!isHexStructureKey(key)) continue;
+        const [hq, hr] = key.split(',').map(Number);
+        const t = templates?.[inst.templateId];
+        if (flying) {
+          const top = structureElevation(t, inst);
+          const elev = draggedUnit.elevation ?? 0;
+          const occupiedAtTop = units.some(u =>
+            !u.isDeleted && !u.attachedToUnitId &&
+            u.hex.q === hq && u.hex.r === hr && (u.elevation ?? 0) === top,
+          );
+          if (top > elev || (top === elev && occupiedAtTop)) combined[key] = OVERLAY.structureHazard;
+        } else if (groundFloorAt({ q: hq, r: hr }, structures, templates) > surface) {
+          combined[key] = OVERLAY.structureHazard;
+        }
+      }
+    }
+    for (const z of zones ?? []) {
+      if (z.kind === 'cargo_debris') combined[`${z.q},${z.r}`] = OVERLAY.debrisHazard;
+    }
+
+    for (const key of Array.from(threatHexes)) combined[key] = OVERLAY.zoc;
 
     // Leftover-MP labels. Default: the movement BORDER (a reachable hex with a
     // neighbour that is neither reachable, the origin, nor a pass-through) - `0`
@@ -456,15 +505,22 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
     const leftFor = (cost: number) =>
       (draggedUnit.isHero ? applyHeroMoveCost(budgetUnit, cost, effectiveMax) : applyMoveCost(budgetUnit, cost, effectiveMax)).movementPointsAvailable;
     // A hex inside the ONE-action reach shows just the MP left; beyond it shows
-    // `{actions left}-{MP left}`.
+    // `{actions left}-{MP left}`. Fly-pool numbers carry an `F` prefix (matching
+    // the ship FP readout); ground is the default and stays a bare number.
+    const poolPrefix = flying ? 'F' : '';
     const label = (cost: number): string => {
       const left = Math.max(0, Math.floor(leftFor(cost)));
-      if (cost <= oneLabelBudget) return String(left);
+      if (cost <= oneLabelBudget) return `${poolPrefix}${left}`;
       const spent = actionsSpentAt(cost);
       const actionsLeft = Math.max(0, (draggedUnit.actionsAvailable ?? 0) - spent);
-      return `${actionsLeft}-${left}`;
+      return `${actionsLeft}-${poolPrefix}${left}`;
     };
     const labels = labelsFor(reachableMap, originKey, label, showAllMoveMp, passThrough);
+    // Entering a hostile kill zone ENDS the move and spends the remaining pool, so
+    // a reachable ZoC hex always reads 0 (its leftover would never carry past it).
+    for (const key of Array.from(threatHexes)) {
+      if (reachableMap.has(key)) labels[key] = '0';
+    }
     // Withdraw destinations (2 actions, MP untouched) - `{actions left}-{MP left}`.
     if (showAllMoveMp) {
       const leftMp = String(Math.max(0, Math.floor(draggedUnit.movementPointsAvailable)));

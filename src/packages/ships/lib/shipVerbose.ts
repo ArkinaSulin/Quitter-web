@@ -1,6 +1,6 @@
 // src/packages/ships/lib/shipVerbose.ts
 // Verbose-mode detail for a ship weapon shot. Mirrors the unit-combat style in
-// packages/units/lib/verboseCombat.ts: the plain message stays the same and the
+// packages/units/lib/verboseMessages.ts: the plain message stays the same and the
 // full dice breakdown is recorded as the verbose variant.
 
 /** `{D20+6 vs AC 15: 17}` or `{D20+6 vs AC 15 (disadvantage): 17,9 -> 9}`. */

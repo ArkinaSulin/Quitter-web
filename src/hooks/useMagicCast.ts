@@ -28,9 +28,9 @@ export interface MagicCircle {
   r: number;
 }
 
-/** One placed area marker (a shape + the troop dots it covers). A normal spell
- *  has a single marker; a war-machine bombardment places up to `maxMarkers`
- *  (one per landed shot). */
+/** One placed area marker (a shape + the troop dots it covers). A single-attack
+ *  spell has one marker; a multi-attack spell or a war-machine bombardment
+ *  places up to `maxMarkers` (one per attack or landed shot). */
 export interface MagicMarker {
   circle: MagicCircle;
   affectedCount: number;
@@ -72,8 +72,8 @@ export interface MagicCastState {
   snapshot: SpellCastTokenSnapshot;
   /** Placed area markers (each = a covered circle + its troop count). */
   markers: MagicMarker[];
-  /** How many markers may be placed (1 for a normal spell; #hits for a war
-   *  machine bombardment). */
+  /** How many markers may be placed (1 for a single-attack spell; #attacks for
+   *  a multi-attack spell or #hits for a war-machine bombardment). */
   maxMarkers: number;
   /** War-machine bombardment only: the to-hit rolls, attack bonus and AC used to
    *  decide the marker count (for the combat-style report). */

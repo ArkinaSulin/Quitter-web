@@ -39,6 +39,10 @@ body {
 }
 
 /* Larger native number-input spinners in the Ship Editor. */
+.ship-num-input {
+  /* Keep the big up/down spinner flush with the input's right edge. */
+  padding-right: 0;
+}
 .ship-num-input::-webkit-inner-spin-button,
 .ship-num-input::-webkit-outer-spin-button {
   height: 1.5rem;

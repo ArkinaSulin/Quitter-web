@@ -10,7 +10,7 @@ export type ExecuteFn = (
   subSteps: SubStep[],
   description: string,
   /** `message` = plain chat override (defaults to `description`); `verboseMessage`
-   *  = full verbose text, always recorded and shown when verbose combat is on. */
+   *  = full verbose text, always recorded and shown when verbose messages is on. */
   options?: { chained?: boolean; message?: string; verboseMessage?: string },
 ) => Promise<CommandLogRow | null>;
 

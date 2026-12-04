@@ -9,8 +9,8 @@ import { routRetreatPath, type RoutPath } from '@/packages/morale';
 import { findAttachedHero, heroRideMoveStep, heroDetachStep } from '@/packages/units';
 import { applyMoveCost, applyHeroMoveCost, moveBudgetUnit, isLooseUnit, canAdoptFormation } from '@/packages/movement';
 import { nextLowerFormation } from '@/packages/movement';
-import { parseWeapons, damageDiceCount, withDamageDiceCount, warMachineTurnActionCost, warMachineWeapon, classifyUnitShipAttack, unitShipAttackWeapon, unitAreaCrewTargets, isWarMachineUnit, normalizeWarMachineState, planWarMachineFire, planWarMachineLoad } from '@/packages/units';
-import { canReactWithWeapon, resolveSpellDamage } from '@/packages/combat';
+import { parseWeapons, damageDiceCount, withDamageDiceCount, warMachineTurnActionCost, warMachineWeapon, classifyUnitShipAttack, unitAreaCrewTargets, isWarMachineUnit, normalizeWarMachineState, planWarMachineFire, planWarMachineLoad, shipAttackWeaponIndices, unitShipAttackCount, formatWeaponDisplay } from '@/packages/units';
+import { canReactWithWeapon, resolveSpellDamage, isSwooping, swoopDropVerdict, isMeleeReachable, defaultAttackWeaponIndex } from '@/packages/combat';
 import { getFormations } from '@/packages/infra';
 import { loadSettings, getSetting } from '@/packages/infra';
 import { useSupabaseSync } from '@/hooks/useSupabaseSync';
@@ -65,7 +65,13 @@ import {
   setCardCommandBonus,
   clearCardCommandBonus,
   shipCaptainHero,
+  shipHelmsmanHero,
   shipCaptainBridgeAutoload,
+  shipCardStepsRemaining,
+  batchShipWeaponLoad,
+  helmTurnWindowActive,
+  EMPTY_HELM_TURN_WINDOW,
+  type ShipHelmTurnWindow,
   needsStationReplacement,
   effectiveShipStats,
   shipSailRudderManning,
@@ -76,6 +82,7 @@ import {
   type ShipReachEntry,  type ShipDerivedStats,
   shipHelmOwner,
   captaincyBonus,
+  captaincyBonusFor,
   signedBonus,
   computeShipBuild,
   shipViewerAccess,
@@ -83,8 +90,7 @@ import {
   shipCommandHero,
   shipHeroesOnCard,
   shipCardCrewCount,
-  canSpendCardStep,
-  cardStepsRemaining,
+  shipCanSpendCardStep,
   spendCardSteps,
   planShipWeaponAutoLoad,
   manualShipWeaponLoad,
@@ -93,16 +99,17 @@ import {
   shipHullCardKey,
   shipHullDestroyed,
   shipHullBoxes,
-  shipDamagedCards,
+  shipDeckCardKey,
+  shipIsDestroyed,
+  shipRepairableComponentCards,
   repairOneBox,
-  repairHpCap,
+  resolveHullRepair,
   cargoManifestMass,
   cargoQuantity,
   computeCargoCapacity,
   consumeCargoQuantity,
   normalizeCargoManifest,
   minHpAfterDamage,
-  pruneShipBoxState,
   pruneShipCrewState,
   pruneShipStations,
   shipCrewIds,
@@ -151,6 +158,8 @@ import { UnitTooltip } from './UnitTooltip';
 import { ShipTooltip } from './ShipTooltip';
 import { MapInfoTooltip } from './MapInfoTooltip';
 import { ReplayOverlay } from './ReplayOverlay';
+import { Floating } from './Floating';
+import { WindowFrame } from '@/components/shared/WindowFrame';
 import { UnitEditorModal } from './UnitEditorModal';
 import { PingLayer } from './PingLayer';
 import { TEAM_COLORS, TEAMS, Team, alphaLabel } from '@/packages/units';
@@ -165,7 +174,7 @@ import { computeAttackCount } from '@/packages/combat';
 import { useMagicCast } from '@/hooks/useMagicCast';
 import type { MagicCastState } from '@/hooks/useMagicCast';
 import { MagicCastModal } from './MagicCastModal';
-import { HEX_SIZE, TOKEN_WIDTH, TOKEN_HEIGHT, DEFAULT_GRID_RADIUS, MapBackgroundConfig, TerrainCosts, PlacedShip, computeOccupiedHexes, computeThreatHexes, makeCostOfHex, mpCostOverrides, isHexOnGrid, type ThreatShip } from '@/packages/world';
+import { HEX_SIZE, TOKEN_WIDTH, TOKEN_HEIGHT, DEFAULT_GRID_RADIUS, MapBackgroundConfig, TerrainCosts, PlacedShip, airOccupiedHexes, computeOccupiedHexes, computeThreatHexes, makeCostOfHex, mpCostOverrides, isHexOnGrid, type ThreatShip } from '@/packages/world';
 import { withdrawDestinations, canWithdraw, WITHDRAW_ACTION_COST, isRotationAffordable } from '@/packages/movement';
 import { canReachStructure, canFly, parseClimbTo, isAirborne, flyMax, elevationOffset, hexDirection } from '@/packages/movement';
 import { Walls, edgeRef, nearestEdge, isDestructibleWall, wallHp, type EdgeRef } from '@/packages/movement';
@@ -196,6 +205,7 @@ import {
   type SiegePhase,
 } from '@/packages/world';
 import { HalloweenSiegeWindow } from './HalloweenSiegeWindow';
+import { OVERLAY } from './overlayColors';
 import { AddEffectModal } from './AddEffectModal';
 import { EffectFormModal, EffectFormValue } from './EffectFormModal';
 import { EffectCatalogTemplate, templateById } from '@/packages/effects';
@@ -643,7 +653,11 @@ function shipCardHeroCapacity(ship: ShipRuntime, cardKey: string): number {
 
 /** Card key for a built-in component name (Helm, Command bridge, Cargo...). */
 function shipComponentCardKey(ship: ShipRuntime, name: string): string | null {
-  return ship.snapshot?.build ? findCardKeyForComponent(ship.snapshot.build, name) : null;
+  const build = ship.snapshot?.build;
+  if (!build) return null;
+  // A one-point hull has no Deck card (entry via Cargo); do not return a phantom key.
+  if (name === 'Deck') return shipDeckCardKey(build);
+  return findCardKeyForComponent(build, name);
 }
 
 /** Best Dex-based attack bonus among the PC/crew assigned to a weapon card. */
@@ -726,7 +740,7 @@ function beginCardUse(
   mode: 'atmosphere' | 'wildspace',
   approvedNegative: boolean,
 ): { next: ShipCardStepState; spent: boolean } | null {
-  const canSpend = canSpendCardStep(ship.cardState, cardKey, turn, step, mode);
+  const canSpend = shipCanSpendCardStep(ship, cardKey, turn, step, mode);
   if (!canSpend && !approvedNegative) return null;
   return {
     next: canSpend ? spendCardSteps(ship.cardState, cardKey, turn, step, mode) : (ship.cardState ?? {}),
@@ -734,10 +748,34 @@ function beginCardUse(
   };
 }
 
+/**
+ * The home card of a command order: the captain's Bridge or the helmsman's Helm.
+ * A weapon-card hero has no extra home card (the weapon card is both home and
+ * target). Returns null when a hero mans the weapon card.
+ */
+function commandHomeCardKey(ship: ShipRuntime, units: Unit[], cardKey: string): string | null {
+  if (shipHeroesOnCard(ship, units, cardKey).length > 0) return null;
+  const key = shipCommandHero(ship, units)?.shipStationKey ?? null;
+  return key && key !== cardKey ? key : null;
+}
+
+/** Where a destroyed Cargo box's barrels land. In atmosphere they fall onto a
+ *  structure top when the ship is over one, otherwise the ground. Space has no
+ *  elevation, so barrels land at 0 and carry no elevation mark. */
+function cargoDebrisElevation(
+  hex: Hex | null,
+  mode: 'atmosphere' | 'wildspace',
+  structures: MapStructures,
+  templates: Record<string, StructureTemplate>,
+): number {
+  if (mode !== 'atmosphere' || !hex) return 0;
+  return Math.max(0, Math.round(structureSurfaceAt(hex, structures, templates)));
+}
+
 export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [selectedHex, setSelectedHex] = useState<Hex | null>(null);
-  const { units, loading, error, addUnitFromTemplate, deleteUnit, applyLocalUnit, refreshUnitsByIds, refreshTurnResources, sizeCategories } = useSupabaseSync(scenarioId);
+  const { units, loading, error, addUnitFromTemplate, deleteUnit, applyLocalUnit, refreshUnitsByIds, refreshAllUnits, syncUnitDeltas, refreshTurnResources, sizeCategories } = useSupabaseSync(scenarioId);
   const { getMyRole, updateScreenshot, fetchScenarios, currentUser, fetchScenarioMapData, updateScenarioField, updateScenarioMapData } = useScenarios();
   const { addMessage, addError } = useMessageSync(scenarioId);
   const { toast: scenarioToast, showToast, dismissToast } = useScenarioToast(scenarioId);
@@ -771,7 +809,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   // Defensive-archer reactions (opportunity fire), per-scenario GM toggle.
   const [archerReactionEnabled, setArcherReactionEnabled] = useState(false);
   const [mountedChargeEnabled, setMountedChargeEnabled] = useState(true);
-  const [verboseCombat, setVerboseCombat] = useState(false);
+  const [verboseMessages, setVerboseMessages] = useState(false);
   // Fog of war (per scenario): off by default; sight radius is the base each unit
   // reveals beyond its own hex (night vision raises it).
   const [fogOfWar, setFogOfWar] = useState(false);
@@ -928,8 +966,6 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   } | null>(null);
   const [retreatHeroChoice, setRetreatHeroChoice] = useState<'move' | 'stay'>('move');
   const [retreatHoverHex, setRetreatHoverHex] = useState<string | null>(null);
-  const [retreatCardPos, setRetreatCardPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const retreatDragRef = useRef<{ dx: number; dy: number } | null>(null);
   const routBusy = useRef(false);
   const routedHandled = useRef(new Set<string>());
   const routFlowRef = useRef<{ handle: (row: CommandLogRow) => Promise<void> } | null>(null);
@@ -984,6 +1020,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const [overlayMap, setOverlayMap] = useState<Record<string, string>>({});
   // Leftover-MP text on the boundary of the drag preview (see `computeOverlayMap`).
   const [overlayLabels, setOverlayLabels] = useState<Record<string, string>>({});
+  const [overlayInvalidTargetHex, setOverlayInvalidTargetHex] = useState<Hex | null>(null);
   // Free-placement level chooser (Unit Selector / Free Move / turn 0).
   const [freePlacement, setFreePlacement] = useState<FreePlacementRequest | null>(null);
   const [freePlacementAir, setFreePlacementAir] = useState<FreePlacementAirRequest | null>(null);
@@ -1041,6 +1078,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     maxMP: number;
     isFree: boolean;
     canBoard: boolean;
+    /** Offensive weapon indices that can reach the ship (arsenal order). */
+    weaponIndices: number[];
+    /** Currently selected weapon index (never written back to the unit). */
+    selectedWeaponIndex: number;
   } | null>(null);
   const [warMachineFireMode, setWarMachineFireMode] = useState<string | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
@@ -1055,6 +1096,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   // Left-click selected token (Q/E keyboard rotation targets this; persists until
   // an empty hex click or Escape clears it).
   const [selectedUnit, setSelectedUnit] = useState<Unit | null>(null);
+  // Armed swoop targeting mode (set by Swoop! on an airborne flyer). It persists
+  // through invalid clicks/drops and ends only on a legal swoop attack or
+  // Esc / End swoop. See `swoopActive` below.
+  const [swoopUnitId, setSwoopUnitId] = useState<string | null>(null);
 
   // The attached hero currently "in focus" (via the context-menu Switch to Hero).
   // While set, that hero is the grabbable entity at its host's hex.
@@ -1094,17 +1139,18 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     .filter(s => !!s.hex && !s.isDeleted)
     .map(s => {
       const stats = effectiveShipStats(s, units);
+      const destroyed = shipIsDestroyed(s.snapshot, s.boxState, s.shipHp);
       const speedSpent = s.speedSpent ?? 0;
       const atmosPools = shipMode === 'atmosphere' ? shipAtmospherePools(s, stats) : null;
       const grounded = shipIsGrounded(
         s.elevation,
         structureSurfaceAt(s.hex!, structures ?? {}, structureTemplates),
       );
-      const movementRemaining = stats
+      const movementRemaining = stats && !destroyed
         ? shipMode === 'wildspace'
           ? shipRoundRemaining({ stepBudget: s.stepBudget, step: shipStep, speedSpent }, shipStep)
           : Math.max(0, Math.floor(grounded ? (atmosPools?.mpRemaining ?? 0) : (atmosPools?.fpRemaining ?? 0)))
-        : undefined;
+        : stats ? 0 : undefined;
       const speedThisTurn = stats
         ? shipMode === 'wildspace'
           ? (s.declaredRound === turnNumber ? s.declaredSpeed : (s.lastSpeed ?? 5))
@@ -1132,6 +1178,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         airborne: shipMode === 'atmosphere' && (s.elevation ?? 0) > 0,
         turnsSinceFacing: s.turnsSinceFacing ?? 0,
         turnDistance,
+        destroyed,
       };
     });
 
@@ -1148,7 +1195,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       elevation: Math.max(0, Math.round(s.elevation ?? 0)),
       surface: structureSurfaceAt(s.hex!, structures ?? {}, structureTemplates),
       hidden: s.hidden,
-      threat: shipMeleeThreat(s),
+      threat: shipIsDestroyed(s.snapshot, s.boxState, s.shipHp) ? 0 : shipMeleeThreat(s),
     }))
     .filter(s => s.threat > 0), [shipRuntime, units, alliances, structures, structureTemplates]);
 
@@ -1420,7 +1467,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if ('free_move' in fields) setFreeMove(fields.free_move);
     if ('archer_reaction_enabled' in fields) setArcherReactionEnabled(fields.archer_reaction_enabled);
     if ('mounted_charge_enabled' in fields) setMountedChargeEnabled(fields.mounted_charge_enabled ?? true);
-    if ('verbose_combat' in fields) setVerboseCombat(fields.verbose_combat ?? false);
+    if ('verbose_messages' in fields) setVerboseMessages(fields.verbose_messages ?? false);
     if ('fog_of_war' in fields) setFogOfWar(!!fields.fog_of_war);
     if ('sight_radius' in fields) setSightRadius(fields.sight_radius ?? DEFAULT_SIGHT_RADIUS);
     if ('ai_assist_enabled' in fields) setAiAssistEnabled(!!fields.ai_assist_enabled);
@@ -1475,6 +1522,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     setShipLocal,
     refreshMapData,
     refreshShipsByIds,
+    refreshAllUnits,
     requestEntryTroops,
   });
 
@@ -1495,14 +1543,22 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     if (ship.dryDockOpen) { addError('This ship is in dry dock and cannot move.'); return; }
+    // A destroyed ship is immobile; only the DM may reposition the wreck (free,
+    // no pool/HP/dodge) for board management.
+    const destroyed = shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp);
+    if (destroyed && !effectiveIsGM) {
+      addError('This ship is destroyed and cannot move.');
+      return;
+    }
     // Dropping back on the origin is not a move: no command, message, or dice.
     if (targetHex.q === ship.hex.q && targetHex.r === ship.hex.r) return;
     const stats = effectiveShipStats(ship, units);
     if (!stats) { addError('This ship has no frozen template snapshot.'); return; }
 
-    // Free Move / turn 0 free play: pick up and drop anywhere on the grid.
-    // This is pure repositioning - no facing, speed, step or declaration change.
-    if (freeMove || currentTurnAlliance === null) {
+    // Free Move / turn 0 free play (and a DM repositioning a wreck): pick up and
+    // drop anywhere on the grid. This is pure repositioning - no facing, speed,
+    // step or declaration change.
+    if (freeMove || currentTurnAlliance === null || destroyed) {
       if (!isHexOnGrid(targetHex, backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS)) {
         addError('That hex is off the grid.');
         return;
@@ -1531,6 +1587,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         : currentElevation;
       const changes: { field: string; from: unknown; to: unknown }[] = [
         { field: 'hex', from: ship.hex, to: targetHex },
+        ...(ship.helmTurnState?.hex
+          ? [{ field: 'helmTurnState', from: ship.helmTurnState, to: { ...EMPTY_HELM_TURN_WINDOW } }]
+          : []),
         ...(nextElevation !== currentElevation
           ? [{ field: 'elevation', from: currentElevation, to: nextElevation }]
           : []),
@@ -1703,6 +1762,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       : null;
     const moveChanges: { field: string; from: unknown; to: unknown }[] = [
       { field: 'hex', from: ship.hex, to: targetHex },
+      ...(ship.helmTurnState?.hex
+        ? [{ field: 'helmTurnState', from: ship.helmTurnState, to: { ...EMPTY_HELM_TURN_WINDOW } }]
+        : []),
       { field: 'facing', from: ship.facing, to: entry.finalFacing },
       ...(spentPools
         ? [
@@ -1802,6 +1864,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     if (ship.dryDockOpen) { addError('This ship is in dry dock and cannot turn.'); return; }
+    if (shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp)) {
+      addError('This ship is destroyed and cannot turn.');
+      return;
+    }
     const delta = direction === 'right' ? 1 : -1;
     const facing = ((ship.facing + delta) % 6 + 6) % 6;
     if (freeMove || currentTurnAlliance === null) {
@@ -1833,15 +1899,70 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError(`Turn after travelling ${turnDistance} more hex${turnDistance === 1 ? '' : 'es'} (MC).`);
       return;
     }
+    // MC 0: the first turn in a window pays the normal pool/step/action; later
+    // 60-degree changes in the same window are free. The window ends when the
+    // ship leaves the hex, or when the alliance turn (and, in wildspace, the
+    // ship step) advances.
+    const shipHexKey = `${ship.hex.q},${ship.hex.r}`;
+    const mcZero = turnDistance === 0;
+    const freeWindow = mcZero
+      && helmTurnWindowActive(ship.helmTurnState, turnNumber, shipStep, shipHexKey, shipMode);
+    const helm = shipHelmOwner(ship, units);
+    const helmKey = helm.cardKey;
+    if (!helmKey) { addError('No functional helm to turn this ship.'); return; }
+    if (freeWindow) {
+      await execute('MOVE', [{
+        type: 'SHIP',
+        unitId: ship.id,
+        description: `${shipDisplayName(ship)} turned ${direction}`,
+        changes: [
+          { field: 'facing', from: ship.facing, to: facing },
+          { field: 'turnsSinceFacing', from: ship.turnsSinceFacing ?? 0, to: 0 },
+        ],
+      }], `${shipDisplayName(ship)} turned ${direction}`);
+      return;
+    }
     const speedSpent = ship.speedSpent ?? 0;
     const pool = shipMode === 'wildspace'
       ? shipStepRemaining({ stepBudget: ship.stepBudget, step: shipStep, speedSpent }, shipStep)
       : Math.max(0, Math.floor(grounded ? pools.mpRemaining : pools.fpRemaining));
     if (pool < 1) { addError('No ship movement left to turn.'); return; }
+    const helmHero = helm.hero;
+    const captain = shipCaptainHero(ship, units);
+    // With an NPC helm, the captain on a fully crewed Bridge orders the turn and
+    // pays its action; the Bridge and Helm cards each spend a step. With a PC
+    // helmsman, the helmsman pays and only the Helm step is spent.
+    const captainTurn = !helmHero && !!captain?.shipStationKey;
+    const payer = captainTurn ? captain : helmHero;
+    if (payer && (payer.actionsAvailable ?? 0) < 1) {
+      addError(`${payer.unitName} has no actions left to turn the ship.`);
+      return;
+    }
+    let bridgeUse: { next: ShipCardStepState; spent: boolean } | null = null;
+    let cardUse: { next: ShipCardStepState; spent: boolean } | null;
+    if (captainTurn && captain?.shipStationKey) {
+      bridgeUse = beginCardUse(ship, captain.shipStationKey, turnNumber, shipStep, shipMode, false);
+      if (!bridgeUse) { addError('No Bridge card steps left this turn.'); return; }
+      cardUse = beginCardUse(
+        { ...ship, cardState: bridgeUse.next },
+        helmKey,
+        turnNumber,
+        shipStep,
+        shipMode,
+        false,
+      );
+    } else {
+      cardUse = beginCardUse(ship, helmKey, turnNumber, shipStep, shipMode, false);
+    }
+    if (!cardUse) { addError('No helm card steps left this turn.'); return; }
+    const nextHelmTurnState: ShipHelmTurnWindow = mcZero
+      ? { turn: turnNumber, step: shipStep, hex: shipHexKey }
+      : { ...EMPTY_HELM_TURN_WINDOW };
+    const helmTurnChanged = JSON.stringify(ship.helmTurnState) !== JSON.stringify(nextHelmTurnState);
     const spentPools = shipMode === 'atmosphere'
       ? shipAtmosphereSpend(pools, grounded ? 'mp' : 'fp', 1, Number(getSetting('ship_atmosphere_pool_ratio', 1)) || 1)
       : null;
-    await execute('MOVE', [{
+    const turnSteps: SubStep[] = [{
       type: 'SHIP',
       unitId: ship.id,
       description: `${shipDisplayName(ship)} turned ${direction}`,
@@ -1854,8 +1975,23 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             ]
           : [{ field: 'speedSpent', from: speedSpent, to: speedSpent + 1 }]),
         { field: 'turnsSinceFacing', from: ship.turnsSinceFacing ?? 0, to: 0 },
+        ...(helmTurnChanged
+          ? [{ field: 'helmTurnState', from: ship.helmTurnState, to: nextHelmTurnState }]
+          : []),
+        ...(bridgeUse?.spent || cardUse.spent
+          ? [{ field: 'cardState', from: ship.cardState ?? {}, to: cardUse.next }]
+          : []),
       ],
-    }], `${shipDisplayName(ship)} turned ${direction}`);
+    }];
+    if (payer) {
+      turnSteps.push({
+        type: 'OTHER_ACTION',
+        unitId: payer.id,
+        description: `${payer.unitName} turns the ship (1 action)`,
+        changes: [{ field: 'actionsAvailable', from: payer.actionsAvailable, to: payer.actionsAvailable - 1 }],
+      });
+    }
+    await execute('MOVE', turnSteps, `${shipDisplayName(ship)} turned ${direction}`);
   }, [shipRuntime, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance, freeMove, shipMode, shipStep, turnNumber, execute, addError, structures, structureTemplates]);
 
   const handleToggleShipHidden = useCallback(async (shipId: string) => {
@@ -1944,16 +2080,18 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (!ship) return;
     if (!hero.isHero) { addError('Only heroes can board a ship.'); return; }
     if (hero.attachedToUnitId || hero.attachedToShipId) { addError('That hero is already attached.'); return; }
-    if (!options?.freePlacement && (!ship.hex || !areHexesAdjacent(hero.hex, ship.hex))) {
-      addError('Board from a hex adjacent to the ship.');
+    // Boarding uses the universal melee-reach rule: beside the ship at the same
+    // elevation, or directly above/below it within 10 ft (ships hover).
+    if (!options?.freePlacement && (!ship.hex || !isMeleeReachable(
+      { hex: hero.hex, elevation: hero.elevation },
+      { hex: ship.hex, elevation: ship.elevation },
+      structures, structureTemplates,
+    ))) {
+      addError('Board from a hex adjacent to the ship or directly above or below it.');
       return;
     }
     const maxSize = getSetting('hero_attach_max_size', 200);
     if ((hero.sizeCategory ?? 100) > maxSize) { addError('That hero is too large to board.'); return; }
-    if (!options?.freePlacement && (hero.elevation ?? 0) !== (ship.elevation ?? 0)) {
-      addError('Hero and ship must be at the same elevation.');
-      return;
-    }
     const spent = isFree ? null : applyHeroMoveCost(moveBudgetUnit(hero, 'ground'), cost, maxMP);
     // Boarded heroes default to the Deck; if it is destroyed, the Cargo hold.
     const deckKey = shipComponentCardKey(ship, 'Deck');
@@ -1994,45 +2132,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     await execute('ATTACH_HERO', subSteps, `${hero.unitName} boarded ${shipDisplayName(ship)}`);
     setSelectedShipId(shipId);
     setShipWindowId(shipId);
-  }, [shipRuntime, freeMove, unitMaxMP, execute, addError]);
-
-  const onBoardShip = useCallback(async (
-    unit: Unit,
-    targetHex: Hex,
-    cost: number,
-    maxMP: number,
-    isFree: boolean,
-  ): Promise<boolean> => {
-    if (!unit.isHero || unit.attachedToUnitId || unit.attachedToShipId) return false;
-    const ship = shipRuntime.find(s =>
-      !s.isDeleted && s.hex && s.hex.q === targetHex.q && s.hex.r === targetHex.r,
-    );
-    if (!ship || !ship.hex) return false;
-    if (!areHexesAdjacent(unit.hex, ship.hex)) {
-      addError('Board from a hex adjacent to the ship.');
-      return true;
-    }
-    const unitAlliance = allianceOf(unit.team, alliances);
-    const shipAlliance = shipOwnerAlliance(ship, units, alliances);
-    if (shipAlliance !== null && unitAlliance !== shipAlliance) {
-      const maxSize = getSetting('hero_attach_max_size', 200);
-      const canBoard = (unit.sizeCategory ?? 100) <= maxSize
-        && (unit.elevation ?? 0) === (ship.elevation ?? 0);
-      setPendingShipDrop({ unit, ship, cost, maxMP, isFree, canBoard });
-      return true;
-    }
-    const maxSize = getSetting('hero_attach_max_size', 200);
-    if ((unit.sizeCategory ?? 100) > maxSize) {
-      addError('That hero is too large to board.');
-      return true;
-    }
-    if ((unit.elevation ?? 0) !== (ship.elevation ?? 0)) {
-      addError('Hero and ship must be at the same elevation.');
-      return true;
-    }
-    await handleBoardHero(unit, ship.id, cost, maxMP, isFree);
-    return true;
-  }, [shipRuntime, handleBoardHero, addError, units, alliances]);
+  }, [shipRuntime, freeMove, unitMaxMP, execute, addError, structures, structureTemplates]);
 
   const handleDeployWarMachine = useCallback(async (unit: Unit) => {
     if (!isWarMachineUnit(unit)) { addError('That unit has no crew-served war machine.'); return; }
@@ -2080,6 +2180,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     maxMP: number;
     isFree: boolean;
     canBoard: boolean;
+    selectedWeaponIndex?: number;
   }) => {
     const pending = pendingArg ?? pendingShipDrop;
     if (!pending) return;
@@ -2088,9 +2189,15 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (!ship.hex) return;
     const deployed = !!unit.deployedWarMachine;
     const weapons = parseWeapons(unit.weaponString);
-    const weapon = deployed
-      ? warMachineWeapon(weapons)
-      : unitShipAttackWeapon(weapons, hexDistance(unit.hex, ship.hex));
+    const indices = shipAttackWeaponIndices(unit, weapons, hexDistance(unit.hex, ship.hex));
+    if (indices.length === 0) {
+      addError(`${unit.unitName} has no weapon that can reach ${shipDisplayName(ship)}.`);
+      return;
+    }
+    const chosenIndex = pending.selectedWeaponIndex != null && indices.includes(pending.selectedWeaponIndex)
+      ? pending.selectedWeaponIndex
+      : defaultAttackWeaponIndex(unit.activeWeaponIndex ?? 0, indices);
+    const weapon = weapons[chosenIndex];
     if (!weapon) { addError(`${unit.unitName} has no weapon that can reach ${ship.name}.`); return; }
     const cls = classifyUnitShipAttack(unit, weapon);
     const reloadSteps = Math.max(0, Math.floor(weapon.reloadSteps ?? 1));
@@ -2121,14 +2228,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const ac = ship.snapshot?.stats?.ac ?? 10;
     const dt = ship.snapshot?.stats?.damageThreshold ?? 15;
     const autoHit = cls === 'magic-aoe';
-    const attackCount = cls === 'warmachine' || cls === 'huge'
-      ? Math.max(1, weapon.numberOfAttacks ?? 1)
-      : 1;
+    const attackCount = unitShipAttackCount(cls, weapon.numberOfAttacks);
     const attackRolls: number[] = [];
     let totalDamage = 0;
     let hitCount = 0;
     let penetrated = false;
-    let lastDamage = 0;
+    let bestDamage = 0;
     const boxState = { ...(ship.boxState ?? {}) };
     const crewState = { ...(ship.crewState ?? {}) };
     const stations = { ...(ship.stations ?? {}) };
@@ -2188,7 +2293,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       if (!hit) continue;
       hitCount += 1;
       const damageRoll = rollDamageDetailed(weapon.damageDice, Math.random);
-      lastDamage = damageRoll.total;
+      bestDamage = Math.max(bestDamage, damageRoll.total);
       if (damageRoll.total < dt) continue;
       penetrated = true;
       totalDamage += damageRoll.total;
@@ -2245,7 +2350,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                 kind: 'cargo_debris',
                 transparentBackground: true,
                 layer: 'above',
-                elevation: existing[0]?.elevation ?? (ship.elevation ?? 0),
+                elevation: existing[0]?.elevation ?? cargoDebrisElevation(hex, shipMode, structures, structureTemplates),
                 zIndex: existing[0]?.zIndex ?? 50,
                 duration: 0,
                 turnsLeft: 0,
@@ -2283,11 +2388,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       }
     }
     const newHp = penetrated ? Math.max(0, ship.shipHp - totalDamage) : ship.shipHp;
+    const attackNote = attackCount > 1 ? ` (${hitCount}/${attackCount} attacks)` : '';
     const text = penetrated
-      ? `${unit.unitName} hit ${shipDisplayName(ship)} with ${weapon.name} for ${totalDamage}${detail.length > 0 ? ` - ${detail.join('; ')}` : ''}.`
+      ? `${unit.unitName} hit ${shipDisplayName(ship)} with ${weapon.name}${attackNote} for ${totalDamage}${detail.length > 0 ? ` - ${detail.join('; ')}` : ''}.`
       : hitCount > 0
-        ? `${unit.unitName} hit ${shipDisplayName(ship)} with ${weapon.name}, but ${lastDamage} did not beat damage threshold ${dt}.`
-        : `${unit.unitName} missed ${shipDisplayName(ship)} with ${weapon.name}.`;
+        ? `${unit.unitName} hit ${shipDisplayName(ship)} with ${weapon.name}${attackNote}, but no hit beat damage threshold ${dt} (best ${bestDamage}).`
+        : `${unit.unitName} missed ${shipDisplayName(ship)} with ${weapon.name}${attackNote}.`;
     const verbose = [
       text,
       autoHit
@@ -2329,9 +2435,82 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         }]
       : [];
     await execute('ATTACK', [...actionSteps, ...extraSteps, ...shipSteps, ...zoneSteps], text, { message: text, verboseMessage: verbose });
-  }, [pendingShipDrop, execute, units, groundZones, scenarioId, turnNumber]);
+  }, [pendingShipDrop, execute, units, groundZones, scenarioId, turnNumber, shipMode, structures, structureTemplates]);
 
-  /** Non-hero drop on a ship: route to the ship-attack prompt when a weapon reaches. */
+  /** Build the ship-drop prompt state: eligible weapons + the default selection. */
+  const buildShipDrop = useCallback((
+    unit: Unit,
+    ship: ShipRuntime,
+    cost: number,
+    maxMP: number,
+    isFree: boolean,
+    canBoard: boolean,
+  ) => {
+    const weapons = parseWeapons(unit.weaponString || '');
+    const indices = ship.hex
+      ? shipAttackWeaponIndices(unit, weapons, hexDistance(unit.hex, ship.hex))
+      : [];
+    return {
+      unit, ship, cost, maxMP, isFree, canBoard,
+      weaponIndices: indices,
+      selectedWeaponIndex: defaultAttackWeaponIndex(unit.activeWeaponIndex ?? 0, indices),
+    };
+  }, []);
+
+  /** Hero drop on a ship: board when in reach, otherwise attack with a reaching weapon. */
+  const onBoardShip = useCallback(async (
+    unit: Unit,
+    targetHex: Hex,
+    cost: number,
+    maxMP: number,
+    isFree: boolean,
+  ): Promise<boolean> => {
+    if (!unit.isHero || unit.attachedToUnitId || unit.attachedToShipId) return false;
+    const ship = shipRuntime.find(s =>
+      !s.isDeleted && s.hex && s.hex.q === targetHex.q && s.hex.r === targetHex.r,
+    );
+    if (!ship?.hex) return false;
+    // Reach = board: beside at the same elevation, or directly above/below
+    // within 10 ft (the ships hover, so this mirrors the melee reach rule).
+    const engaged = isMeleeReachable(
+      { hex: unit.hex, elevation: unit.elevation },
+      { hex: ship.hex, elevation: ship.elevation },
+      structures, structureTemplates,
+    );
+    const unitAlliance = allianceOf(unit.team, alliances);
+    const shipAlliance = shipOwnerAlliance(ship, units, alliances);
+    const hostile = shipAlliance !== null && unitAlliance !== shipAlliance;
+    if (engaged) {
+      if (hostile) {
+        const maxSize = getSetting('hero_attach_max_size', 200);
+        const canBoard = (unit.sizeCategory ?? 100) <= maxSize;
+        setPendingShipDrop(buildShipDrop(unit, ship, cost, maxMP, isFree, canBoard));
+        return true;
+      }
+      const maxSize = getSetting('hero_attach_max_size', 200);
+      if ((unit.sizeCategory ?? 100) > maxSize) { addError('That hero is too large to board.'); return true; }
+      await handleBoardHero(unit, ship.id, cost, maxMP, isFree);
+      return true;
+    }
+    if (!hostile) {
+      addError('Board from a hex adjacent to the ship or directly above or below it.');
+      return true;
+    }
+    // Hostile hero out of boarding reach: attack with a weapon that reaches.
+    const indices = shipAttackWeaponIndices(unit, parseWeapons(unit.weaponString || ''), hexDistance(unit.hex, ship.hex));
+    if (indices.length === 0) {
+      addError(`${unit.unitName} has no weapon that can reach ${shipDisplayName(ship)}.`);
+      return true;
+    }
+    if (indices.length === 1) {
+      await resolvePendingShipAttack({ unit, ship, cost, maxMP, isFree, canBoard: false, selectedWeaponIndex: indices[0] });
+      return true;
+    }
+    setPendingShipDrop(buildShipDrop(unit, ship, cost, maxMP, isFree, false));
+    return true;
+  }, [shipRuntime, handleBoardHero, resolvePendingShipAttack, buildShipDrop, addError, units, alliances, structures, structureTemplates]);
+
+  /** Non-hero drop on a ship: fire the only reaching weapon, or offer a choice. */
   const onAttackShip = useCallback(async (
     unit: Unit,
     targetHex: Hex,
@@ -2344,15 +2523,29 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       !s.isDeleted && s.hex && s.hex.q === targetHex.q && s.hex.r === targetHex.r,
     );
     if (!ship?.hex) return false;
-    const weapons = parseWeapons(unit.weaponString);
-    const weapon = unitShipAttackWeapon(weapons, hexDistance(unit.hex, ship.hex));
-    if (!weapon) {
-      addError(`${unit.unitName} has no weapon that can reach ${ship.name}.`);
+    const indices = shipAttackWeaponIndices(unit, parseWeapons(unit.weaponString || ''), hexDistance(unit.hex, ship.hex));
+    if (indices.length === 0) {
+      addError(`${unit.unitName} has no weapon that can reach ${shipDisplayName(ship)}.`);
       return true;
     }
-    setPendingShipDrop({ unit, ship, cost, maxMP, isFree, canBoard: false });
+    if (indices.length === 1) {
+      await resolvePendingShipAttack({ unit, ship, cost, maxMP, isFree, canBoard: false, selectedWeaponIndex: indices[0] });
+      return true;
+    }
+    setPendingShipDrop(buildShipDrop(unit, ship, cost, maxMP, isFree, false));
     return true;
-  }, [shipRuntime, addError]);
+  }, [shipRuntime, resolvePendingShipAttack, buildShipDrop, addError]);
+
+  /** Dragged onto its own hex over a ship: board from directly above/below (1 MP). */
+  const onBoardShipDrop = useCallback(async (unitId: string) => {
+    const unit = units.find(u => u.id === unitId && !u.isDeleted);
+    if (!unit?.isHero) return;
+    const ship = shipRuntime.find(s =>
+      !s.isDeleted && s.hex && s.hex.q === unit.hex.q && s.hex.r === unit.hex.r,
+    );
+    if (!ship?.hex) return;
+    await onBoardShip(unit, unit.hex, 1, unitMaxMP(unit), freeMove);
+  }, [units, shipRuntime, onBoardShip, unitMaxMP, freeMove]);
 
   /** Free-placement boarding: adjacency and same-elevation checks are waived. */
   const onBoardShipFree = useCallback(async (unit: Unit, shipId: string) => {
@@ -2487,7 +2680,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     const radius = backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS;
-    const occupied = computeOccupiedHexes(units, hero.id, ship.elevation ?? 0);
+    const shipSurface = structureSurfaceAt(ship.hex, structures, structureTemplates);
+    const occupied = isAirborne(ship.elevation, shipSurface)
+      ? airOccupiedHexes(units, hero.id, h => structureSurfaceAt(h, structures, structureTemplates))
+      : computeOccupiedHexes(units, hero.id, shipSurface);
     const dest = targetHex ?? HEX_DIRS
       .map(d => ({ q: ship.hex!.q + d.q, r: ship.hex!.r + d.r, s: -ship.hex!.q - d.q - ship.hex!.r - d.r }))
       .find(h =>
@@ -2553,13 +2749,24 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const ship = shipRuntime.find(s => s.id === shipId);
     const build = ship?.snapshot?.build;
     if (!ship || !build) return;
-    if (shipCardDestroyed(ship, cardKey)) {
+    if (shipCardDestroyed(ship, cardKey) && cardKey !== (build ? shipHullCardKey(build) : null)) {
       addError('That card is destroyed and cannot be manned.');
       return;
     }
     const access = shipViewerAccess(ship, units, myTeam, effectiveIsGM);
-    if (!access.manageAllCards && !access.manageableCardKeys.includes(cardKey)) {
-      addError('Only the captain, a helmsman (when no captain exists), or the DM can fill this station.');
+    const captain = shipCaptainHero(ship, units);
+    const helmsman = shipHelmsmanHero(ship, units);
+    const captainAuthority = !!captain && !effectiveIsGM && !!myTeam && captain.team === myTeam;
+    const isHelmsmanViewer = !!helmsman && !effectiveIsGM && !!myTeam && helmsman.team === myTeam;
+    if (!access.manageAllCards && !access.manageableCardKeys.includes(cardKey) && !isHelmsmanViewer) {
+      addError('Only the captain, a helmsman, or the DM can fill this station.');
+      return;
+    }
+    // A helmsman may redirect crew by hand; the captain's authority (Free) wins
+    // when a same-team captain is aboard. One action + one Helm step otherwise.
+    const chargeHelmsman = isHelmsmanViewer && !captainAuthority;
+    if (chargeHelmsman && (helmsman?.actionsAvailable ?? 0) < 1) {
+      addError(`${helmsman?.unitName ?? 'The helmsman'} has no action left to send crew.`);
       return;
     }
     const stationCard = shipStationCards(build, { boxState: ship.boxState }).find(c => c.key === cardKey);
@@ -2602,23 +2809,50 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       [cardKey]: { ...station, crewIds: [...(station.crewIds ?? []), ...chosen] },
     };
     const stationLabel = shipStationLabel(ship, cardKey);
-    await execute('SHIP', [{
+    let cardUse: { next: ShipCardStepState; spent: boolean } | null = null;
+    if (chargeHelmsman && helmsman?.shipStationKey) {
+      cardUse = beginCardUse(ship, helmsman.shipStationKey, turnNumber, shipStep, shipMode, false);
+      if (!cardUse) {
+        addError('No Helm card steps left this turn.');
+        return;
+      }
+    }
+    const subSteps: SubStep[] = [{
       type: 'SHIP',
       unitId: ship.id,
       description: `${shipDisplayName(ship)}: filled ${stationLabel}`,
       changes: [
         { field: 'crewState', from: ship.crewState ?? {}, to: nextCrewState },
         { field: 'stations', from: ship.stations ?? {}, to: nextStations },
+        ...(cardUse?.spent ? [{ field: 'cardState', from: ship.cardState ?? {}, to: cardUse.next }] : []),
       ],
-    }], `${shipDisplayName(ship)}: filled ${stationLabel}`, { silent: true });
-  }, [shipRuntime, units, myTeam, effectiveIsGM, execute, addError]);
+    }];
+    if (chargeHelmsman && helmsman) {
+      subSteps.push({
+        type: 'OTHER_ACTION',
+        unitId: helmsman.id,
+        description: `${helmsman.unitName} sends crew to ${stationLabel}`,
+        changes: [{ field: 'actionsAvailable', from: helmsman.actionsAvailable, to: helmsman.actionsAvailable - 1 }],
+      });
+    }
+    await execute('SHIP', subSteps, `${shipDisplayName(ship)}: filled ${stationLabel}`, { silent: true });
+  }, [shipRuntime, units, myTeam, effectiveIsGM, execute, addError, turnNumber, shipStep, shipMode]);
 
   const handleEmptyStation = useCallback(async (shipId: string, cardKey: string) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship) return;
     const access = shipViewerAccess(ship, units, myTeam, effectiveIsGM);
-    if (!access.manageAllCards && !access.manageableCardKeys.includes(cardKey)) {
-      addError('Only the captain, a helmsman (when no captain exists), or the DM can empty this station.');
+    const captain = shipCaptainHero(ship, units);
+    const helmsman = shipHelmsmanHero(ship, units);
+    const captainAuthority = !!captain && !effectiveIsGM && !!myTeam && captain.team === myTeam;
+    const isHelmsmanViewer = !!helmsman && !effectiveIsGM && !!myTeam && helmsman.team === myTeam;
+    if (!access.manageAllCards && !access.manageableCardKeys.includes(cardKey) && !isHelmsmanViewer) {
+      addError('Only the captain, a helmsman, or the DM can empty this station.');
+      return;
+    }
+    const chargeHelmsman = isHelmsmanViewer && !captainAuthority;
+    if (chargeHelmsman && (helmsman?.actionsAvailable ?? 0) < 1) {
+      addError(`${helmsman?.unitName ?? 'The helmsman'} has no action left to recall crew.`);
       return;
     }
     const station = ship.stations?.[cardKey] ?? {};
@@ -2630,16 +2864,34 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       nextCrewState[id] = { ...(nextCrewState[id] ?? {}), station: null };
     }
     const stationLabel = shipStationLabel(ship, cardKey);
-    await execute('SHIP', [{
+    let cardUse: { next: ShipCardStepState; spent: boolean } | null = null;
+    if (chargeHelmsman && helmsman?.shipStationKey) {
+      cardUse = beginCardUse(ship, helmsman.shipStationKey, turnNumber, shipStep, shipMode, false);
+      if (!cardUse) {
+        addError('No Helm card steps left this turn.');
+        return;
+      }
+    }
+    const subSteps: SubStep[] = [{
       type: 'SHIP',
       unitId: ship.id,
       description: `${shipDisplayName(ship)}: emptied ${stationLabel}`,
       changes: [
         { field: 'crewState', from: ship.crewState ?? {}, to: nextCrewState },
         { field: 'stations', from: ship.stations ?? {}, to: nextStations },
+        ...(cardUse?.spent ? [{ field: 'cardState', from: ship.cardState ?? {}, to: cardUse.next }] : []),
       ],
-    }], `${shipDisplayName(ship)}: emptied ${stationLabel}`, { silent: true });
-  }, [shipRuntime, units, myTeam, effectiveIsGM, execute, addError]);
+    }];
+    if (chargeHelmsman && helmsman) {
+      subSteps.push({
+        type: 'OTHER_ACTION',
+        unitId: helmsman.id,
+        description: `${helmsman.unitName} recalls crew from ${stationLabel}`,
+        changes: [{ field: 'actionsAvailable', from: helmsman.actionsAvailable, to: helmsman.actionsAvailable - 1 }],
+      });
+    }
+    await execute('SHIP', subSteps, `${shipDisplayName(ship)}: emptied ${stationLabel}`, { silent: true });
+  }, [shipRuntime, units, myTeam, effectiveIsGM, execute, addError, turnNumber, shipStep, shipMode]);
 
   const handleUpdateManifest = useCallback(async (shipId: string, items: CargoManifestItem[]) => {
     const ship = shipRuntime.find(s => s.id === shipId);
@@ -2866,10 +3118,6 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Only a player with a hero on the hull card, the captain, a helmsman (when no captain exists), or the DM can repair.');
       return;
     }
-    if (shipHullDestroyed(snapshot, ship.boxState)) {
-      addError('The hull is destroyed; the ship cannot be repaired.');
-      return;
-    }
     const station = ship.stations?.[cardKey];
     const heroIds = new Set([
       ...(station?.heroIds ?? []),
@@ -2894,14 +3142,28 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const cardUse = beginCardUse(ship, cardKey, turnNumber, shipStep, shipMode, approvedNegative);
     if (!cardUse) { addError('No card steps left on that card this turn.'); return; }
     const build = snapshot.build;
-    const boxState = { ...(ship.boxState ?? {}) };
-    const damaged = shipDamagedCards(build, boxState);
-    if (damaged.length > 0 && !targetCardKey) {
-      addError('Choose a damaged card to restore one ton.');
+    if (shipHullDestroyed(ship.snapshot, ship.boxState)) {
+      addError('The hull is destroyed; only a dry dock can restore it.');
       return;
     }
-    if (targetCardKey && !damaged.some(card => card.key === targetCardKey)) {
-      addError('That card has no damaged ton to repair.');
+    const boxState = { ...(ship.boxState ?? {}) };
+    const componentUsedThisTurn = turnNumber > 0 && ship.componentRepairTurn === turnNumber;
+    const damaged = componentUsedThisTurn ? [] : shipRepairableComponentCards(build, boxState);
+    if (targetCardKey) {
+      if (componentUsedThisTurn) {
+        addError('A component was already repaired this turn; no more components can be repaired until the next turn.');
+        return;
+      }
+      if (targetCardKey === shipHullCardKey(build)) {
+        addError('Hull boxes are restored at a dry dock; a field repair only heals HP.');
+        return;
+      }
+      if (!damaged.some(card => card.key === targetCardKey)) {
+        addError('That card has no damaged ton to repair.');
+        return;
+      }
+    } else if (damaged.length > 0) {
+      addError('Choose a damaged card to restore one ton, or click the Hull card to repair HP only.');
       return;
     }
     const damageTarget = targetCardKey ?? null;
@@ -2919,12 +3181,22 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const nextBox = damageTarget && componentSuccess ? repairOneBox(boxState, damageTarget) : boxState;
     const boxRestored = !!damageTarget && componentSuccess;
 
-    const hpRoll = rollDamageDetailed('4d8', Math.random);
-    const cap = repairHpCap(ship.shipHpMax || 0);
-    const amount = hpRoll.total + actor.bonus;
-    const newHp = Math.min(cap, (ship.shipHp || 0) + amount);
-    const hpGain = Math.max(0, newHp - (ship.shipHp || 0));
-    if (hpGain <= 0 && !boxRestored) { addError('Nothing to repair.'); return; }
+    // First HP-healing repair of the turn adds the repair skill; later repairs
+    // that turn only roll 1d8. HP never exceeds the 80% cap.
+    const bonusUsedThisTurn = turnNumber > 0 && ship.repairBonusTurn === turnNumber;
+    const hpRoll = rollDamageDetailed('1d8', Math.random);
+    const repairOutcome = resolveHullRepair({
+      currentHp: ship.shipHp || 0,
+      maxHp: ship.shipHpMax || 0,
+      rollTotal: hpRoll.total,
+      skillBonus: actor.bonus,
+      bonusUsedThisTurn,
+    });
+    const newHp = repairOutcome.newHp;
+    const hpGain = repairOutcome.gained;
+    // A component attempt always resolves (and consumes the kit) even when HP is
+    // at the cap; a pure HP repair with nothing to heal is a no-op.
+    if (!damageTarget && hpGain <= 0) { addError('Nothing to repair.'); return; }
 
     const nextManifest = consumeCargoQuantity(manifest, 'ship_repair_kit', 1);
     const manifestMass = cargoManifestMass(nextManifest);
@@ -2943,19 +3215,23 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       ? shipHitCards(build).find(card => card.key === damageTarget)?.name ?? 'equipment'
       : null;
     const detail = [
-      hpGain > 0 ? `+${hpGain} HP` : null,
-      boxRestored ? `restored 1 ton of ${restoredName}` : null,
-      damageTarget && !componentSuccess ? 'component repair check failed' : null,
+      hpGain > 0
+        ? `+${hpGain} HP (1d8${repairOutcome.bonusApplied ? ' + repair skill, first repair this turn' : ''})`
+        : null,
+      boxRestored ? `restored 1 ton of ${restoredName} (no further component repairs this turn)` : null,
+      damageTarget && !componentSuccess ? 'component repair check failed (DC 15)' : null,
     ].filter(Boolean).join(' and ');
     const summary = `${shipDisplayName(ship)}: Repair - ${detail} (-1 repair kit)`;
     const hpDice = hpRoll.faces.length > 0
-      ? `{4d8: ${hpRoll.faces.join(',')}} ${signedBonus(actor.bonus)}`
+      ? `{1d8: ${hpRoll.faces.join(',')}}${repairOutcome.bonusApplied ? ` ${signedBonus(actor.bonus)}` : ''}`
       : signedBonus(actor.bonus);
-    const verboseParts = [`${shipDisplayName(ship)} repaired +${hpGain} HP ${hpDice}`];
+    const verboseParts = [
+      `${shipDisplayName(ship)} repaired +${hpGain} HP ${hpDice}${repairOutcome.bonusApplied ? ' (first repair this turn)' : ''}`,
+    ];
     if (damageTarget && componentRoll != null) {
       verboseParts.push(
         `component repair check ${formatShipCheckDetail([componentRoll], actor.bonus + (commandBonus ?? 0), 15)}${commandNote} ${componentSuccess
-          ? `restored 1 ton of ${restoredName}`
+          ? `restored 1 ton of ${restoredName} (no further component repairs this turn)`
           : 'component repair check failed'}`,
       );
     }
@@ -2972,6 +3248,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         { field: 'boxState', from: ship.boxState ?? {}, to: nextBox },
         { field: 'snapshot', from: snapshot, to: nextSnapshot },
         { field: 'loadedCargo', from: ship.loadedCargo ?? 0, to: manifestMass },
+        ...(repairOutcome.bonusApplied
+          ? [{ field: 'repairBonusTurn', from: ship.repairBonusTurn, to: turnNumber }]
+          : []),
+        ...(damageTarget && componentSuccess
+          ? [{ field: 'componentRepairTurn', from: ship.componentRepairTurn, to: turnNumber }]
+          : []),
         ...(cardUse.spent || commandBonus != null
           ? [{ field: 'cardState', from: ship.cardState ?? {}, to: nextCardState }]
           : []),
@@ -2998,7 +3280,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
    * Intelligence captaincy: the captain (a hero on a fully crewed Bridge) awards
    * a pending `Int + PB - 5` bonus to one card. It costs one Bridge card step
    * (5 per turn in atmosphere, one per step in wildspace) and one captain action.
-   * The bonus may be negative and applies to that card's next d20 card roll.
+   * The captain needs a positive Int bonus; the bonus applies to that card's next
+   * d20 card roll.
    */
   const handleAwardCommandBonus = useCallback(async (shipId: string, targetCardKey: string, approvedNegative = false) => {
     const ship = shipRuntime.find(s => s.id === shipId);
@@ -3021,13 +3304,17 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('That card already has a pending command bonus.');
       return;
     }
+    const bonus = captaincyBonus(captain);
+    if (bonus <= 0) {
+      addError(`${captain.unitName} needs a positive Int bonus (Int + PB - 5) to award a command bonus.`);
+      return;
+    }
     if (!approvedNegative && (captain.actionsAvailable ?? 0) < 1) {
       addError('The captain has no action available to award a command bonus.');
       return;
     }
-    const cardUse = beginCardUse(ship, captain.shipStationKey, turnNumber, shipStep, shipMode, approvedNegative);
+    const cardUse = beginCardUse(ship, captain.shipStationKey, turnNumber, shipStep, shipMode, false);
     if (!cardUse) { addError('No Bridge card steps left this turn.'); return; }
-    const bonus = captaincyBonus(captain);
     const nextCardState = setCardCommandBonus(
       cardUse.next,
       targetCardKey,
@@ -3349,6 +3636,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Only the ship\'s helmsman or controller can ram.');
       return;
     }
+    if (shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp)) {
+      addError('This ship is destroyed and cannot ram.');
+      return;
+    }
     if (!bestHelmActorBonus(ship, units)) {
       addError('No crew or hero is manning the helm.');
       return;
@@ -3509,7 +3800,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           },
           { field: 'boxState', from: target.boxState ?? {}, to: t.boxState },
           ...stoppedChanges,
-          ...(targetShift ? [{ field: 'hex', from: target.hex, to: targetDest }] : []),
+          ...(targetShift
+            ? [
+                { field: 'hex', from: target.hex, to: targetDest },
+                ...(target.helmTurnState?.hex
+                  ? [{ field: 'helmTurnState', from: target.helmTurnState, to: { ...EMPTY_HELM_TURN_WINDOW } }]
+                  : []),
+              ]
+            : []),
         ],
       });
       subSteps.push({
@@ -3526,7 +3824,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           ...(cardUse.spent || commandBonus != null
             ? [{ field: 'cardState', from: ship.cardState ?? {}, to: nextCardState }]
             : []),
-          ...(attackerShift ? [{ field: 'hex', from: ship.hex, to: attackerDest }] : []),
+          ...(attackerShift
+            ? [
+                { field: 'hex', from: ship.hex, to: attackerDest },
+                ...(ship.helmTurnState?.hex
+                  ? [{ field: 'helmTurnState', from: ship.helmTurnState, to: { ...EMPTY_HELM_TURN_WINDOW } }]
+                  : []),
+              ]
+            : []),
         ],
       });
     } else {
@@ -3581,12 +3886,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     ? shipViewerAccess(shipWindow, units, myTeam, effectiveIsGM)
     : null;
   const shipWindowCanManageCrew = !!shipWindowAccess?.manageAllCards;
+  const shipWindowHelmsman = shipWindow ? shipHelmsmanHero(shipWindow, units) : null;
+  const shipWindowCanRedirectCrew = !!shipWindowAccess?.manageAllCards
+    || (!!shipWindowHelmsman && (effectiveIsGM || (!!myTeam && shipWindowHelmsman.team === myTeam)));
   // Intelligence captaincy: only the captain's player (or the DM) may award.
   const shipCommandCaptain = shipWindow ? shipCaptainHero(shipWindow, units) : null;
   const shipCommandBonusValue = shipCommandCaptain
     ? captaincyBonus(shipCommandCaptain)
     : 0;
   const shipCanAwardCommandBonus = !!shipWindow && !shipWindowReadOnly && !!shipCommandCaptain
+    && shipCommandBonusValue > 0
     && (effectiveIsGM || (!!myTeam && shipCommandCaptain.team === myTeam));
   // Weapon buttons disable outside the viewer's alliance turn; handlers below
   // still enforce the paying actor's side.
@@ -3620,9 +3929,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     const candidate = shipRuntime.find(s => {
-      if (s.isDeleted || !s.hex || s.shipHp <= 0) return false;
+      if (s.isDeleted || !s.hex || shipIsDestroyed(s.snapshot, s.boxState, s.shipHp)) return false;
       if (s.hidden && !effectiveIsGM) return false;
-      if (shipHullDestroyed(s.snapshot, s.boxState)) return false;
       if (!shipHasPilot(s, units)) return false;
       if (s.declaredRound === turnNumber || speedDismissedKey === `${s.id}:${turnNumber}`) return false;
       return canControlShip(s, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance);
@@ -3673,7 +3981,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('That weapon is not loaded yet.');
       return;
     }
-    const cardUse = beginCardUse(ship, cardKey, turnNumber, shipStep, shipMode, approvedNegative);
+    const cardUse = beginCardUse(ship, cardKey, turnNumber, shipStep, shipMode, false);
     if (!cardUse) {
       addError('No card steps left on that card this turn.');
       return;
@@ -3687,8 +3995,17 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('No hero on the card, captain, or helmsman to fire the weapon.');
       return;
     }
+    if (!effectiveIsGM && !payers.every(payer => payer.team === myTeam)) {
+      addError('Only the firing hero\'s player or the DM can spend that hero\'s action.');
+      return;
+    }
     if (!canActOnShipCard(payers[0]?.team ?? myTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
       addError('You can only load or fire ship weapons during your alliance\'s turn.');
+      return;
+    }
+    const homeKey = commandHomeCardKey(ship, units, cardKey);
+    if (homeKey && !shipCanSpendCardStep(ship, homeKey, turnNumber, shipStep, shipMode)) {
+      addError(`No ${shipStationLabel(ship, homeKey)} card step left to order this shot.`);
       return;
     }
     setShipRamMode(null);
@@ -3712,6 +4029,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Crew auto-load this weapon; a hero is needed to order a manual load.');
       return;
     }
+    if (!effectiveIsGM && !heroes.every(hero => hero.team === myTeam)) {
+      addError('Only the hero\'s player or the DM can spend that hero\'s action.');
+      return;
+    }
     if (!canActOnShipCard(heroes[0]?.team ?? myTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
       addError('You can only load or fire ship weapons during your alliance\'s turn.');
       return;
@@ -3725,7 +4046,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('That weapon is already loaded.');
       return;
     }
-    const cardUse = beginCardUse(ship, cardKey, turnNumber, shipStep, shipMode, approvedNegative);
+    const cardUse = beginCardUse(ship, cardKey, turnNumber, shipStep, shipMode, false);
     if (!cardUse) {
       addError('No card steps left on that card this turn.');
       return;
@@ -3755,7 +4076,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (approvedNegative) await logNegativeActions(text, heroes);
   }, [shipRuntime, units, myTeam, effectiveIsGM, shipStep, turnNumber, shipMode, alliances, currentTurnAlliance, execute, addError, logNegativeActions]);
 
-  const handleWeaponAutoLoad = useCallback(async (shipId: string, cardKey: string) => {
+  const handleWeaponAutoLoad = useCallback(async (shipId: string, cardKey: string, approvedNegative = false) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     const build = ship?.snapshot?.build;
     if (!ship || !build) return;
@@ -3766,9 +4087,99 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Only a hero on the weapon card, the captain, a helmsman (when no captain exists), or the DM can order the crew to load.');
       return;
     }
-    const captainFreeLoad = shipCaptainBridgeAutoload(ship, units);
-    if (shipHeroesOnCard(ship, units, cardKey).length > 0 && !captainFreeLoad) {
-      addError('A hero is on the card; order a manual load instead.');
+    const heroes = shipHeroesOnCard(ship, units, cardKey);
+    const captain = shipCaptainBridgeAutoload(ship, units)
+      ? shipCaptainHero(ship, units)
+      : null;
+    const fullCrew = shipCardCrewCount(ship, units, cardKey) >= Math.ceil(card.weapon.crew);
+    const reload = ship.reload?.[cardKey] ?? { progress: 0, armed: false };
+    const captainCardKey = captain?.shipStationKey ?? null;
+
+    if (captain && captainCardKey) {
+      // Captain order: the captain spends 1 action + 1 bridge card step; the
+      // weapon card spends one step per loaded step. A same-team hero on the
+      // weapon card outranks the captain and must use the manual Load instead.
+      if (!effectiveIsGM && captain.team !== myTeam) {
+        addError(`Only ${captain.unitName}'s player or the DM can spend the captain's action.`);
+        return;
+      }
+      if (heroes.some(hero => hero.team === captain.team)) {
+        addError('A same-team hero on the weapon card controls this weapon; use Load instead.');
+        return;
+      }
+      if (!canActOnShipCard(captain.team ?? myTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
+        addError('You can only load or fire ship weapons during your alliance\'s turn.');
+        return;
+      }
+      if (!fullCrew) {
+        addError('The weapon needs its full crew to load.');
+        return;
+      }
+      if (reload.armed || card.weapon.reloadSteps === 0) {
+        addError('That weapon is already loaded.');
+        return;
+      }
+      const weaponSteps = shipCardStepsRemaining(ship, cardKey, turnNumber);
+      const remainingReload = Math.max(0, card.weapon.reloadSteps - Math.max(0, Math.floor(reload.progress ?? 0)));
+      const loads = Math.min(weaponSteps, remainingReload);
+      if (loads <= 0) {
+        addError('No weapon card steps left on that card this turn.');
+        return;
+      }
+      // Cha waive: only when Cha + PB - 5 > 0. Success waives the captain
+      // action and Bridge step; the weapon card steps are always spent.
+      const chaBonus = captaincyBonusFor(captain, 'cha');
+      const chaRoll = chaBonus > 0 ? 1 + Math.floor(Math.random() * 20) : null;
+      const chaWaived = chaRoll != null && chaRoll + chaBonus >= 15;
+      const bridgeUse = chaWaived
+        ? null
+        : beginCardUse(ship, captainCardKey, turnNumber, shipStep, shipMode, false);
+      if (!chaWaived && !bridgeUse) {
+        addError('No bridge card steps left this turn.');
+        return;
+      }
+      if (!chaWaived && !approvedNegative && (captain.actionsAvailable ?? 0) < 1) {
+        addError(`${captain.unitName} has no actions left to order the load.`);
+        return;
+      }
+      const nextReload = batchShipWeaponLoad(reload, card.weapon.reloadSteps, loads);
+      const nextCardState = spendCardSteps(
+        chaWaived ? (ship.cardState ?? {}) : bridgeUse!.next,
+        cardKey,
+        turnNumber,
+        shipStep,
+        shipMode,
+        loads,
+      );
+      const chaNote = chaRoll != null
+        ? ` (Cha ${chaRoll}${signedBonus(chaBonus)} vs DC 15 ${chaWaived ? '- free order' : '- action spent'})`
+        : '';
+      const text = `${shipDisplayName(ship)} captain loads ${card.weapon.name} (+${loads}, ${nextReload.progress}/${card.weapon.reloadSteps}${nextReload.armed ? ', armed' : ''})${chaNote}`;
+      const subSteps: SubStep[] = [{
+        type: 'SHIP',
+        unitId: ship.id,
+        description: text,
+        changes: [
+          { field: 'reload', from: ship.reload ?? {}, to: { ...(ship.reload ?? {}), [cardKey]: nextReload } },
+          { field: 'cardState', from: ship.cardState ?? {}, to: nextCardState },
+        ],
+      }];
+      if (!chaWaived && !approvedNegative) {
+        subSteps.push({
+          type: 'OTHER_ACTION',
+          unitId: captain.id,
+          description: `${captain.unitName} orders ${card.weapon.name} loaded`,
+          changes: [{ field: 'actionsAvailable', from: captain.actionsAvailable, to: captain.actionsAvailable - 1 }],
+        });
+      }
+      await execute('SHIP', subSteps, text, { message: text });
+      if (approvedNegative && !chaWaived) await logNegativeActions(text, [captain]);
+      return;
+    }
+
+    // No captain: the ordinary crew batch load (atmosphere only).
+    if (heroes.length > 0) {
+      addError('A hero on the card must order the load.');
       return;
     }
     const actorTeam = shipCardFunctionHeroes(ship, units, cardKey)[0]?.team ?? myTeam;
@@ -3780,27 +4191,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('In wildspace the crew load automatically at the start of each step.');
       return;
     }
-    if (!captainFreeLoad && shipCardCrewCount(ship, units, cardKey) < Math.ceil(card.weapon.crew)) {
+    if (!fullCrew) {
       addError('The weapon needs its full crew to load.');
-      return;
-    }
-    const reload = ship.reload?.[cardKey] ?? { progress: 0, armed: false };
-    if (captainFreeLoad) {
-      if (reload.armed || card.weapon.reloadSteps === 0) {
-        addError('That weapon is already loaded.');
-        return;
-      }
-      const text = `${shipDisplayName(ship)} captain loads ${card.weapon.name} (free, armed)`;
-      await execute('SHIP', [{
-        type: 'SHIP',
-        unitId: ship.id,
-        description: text,
-        changes: [{
-          field: 'reload',
-          from: ship.reload ?? {},
-          to: { ...(ship.reload ?? {}), [cardKey]: { progress: 0, armed: true } },
-        }],
-      }], text, { message: text });
       return;
     }
     const plan = planShipWeaponAutoLoad(reload, {
@@ -3808,7 +4200,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       mode: 'atmosphere',
       hasHero: false,
       fullCrew: true,
-      cardStepsRemaining: cardStepsRemaining(ship.cardState, cardKey, turnNumber),
+      cardStepsRemaining: shipCardStepsRemaining(ship, cardKey, turnNumber),
     });
     if (plan.loads <= 0) {
       addMessage(`${card.weapon.name} has no card steps left this turn.`);
@@ -3825,7 +4217,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         { field: 'cardState', from: ship.cardState ?? {}, to: nextCardState },
       ],
     }], text, { message: text });
-  }, [shipRuntime, units, myTeam, effectiveIsGM, shipMode, turnNumber, shipStep, alliances, currentTurnAlliance, execute, addError, addMessage]);
+  }, [shipRuntime, units, myTeam, effectiveIsGM, shipMode, turnNumber, shipStep, alliances, currentTurnAlliance, execute, addError, addMessage, logNegativeActions]);
 
   const resolveShipShot = useCallback(async (shipId: string, cardKey: string, targetHex: Hex, approvedNegative = false) => {
     const attacker = shipRuntime.find(s => s.id === shipId && !s.isDeleted);
@@ -3852,17 +4244,35 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       setShipFireMode(null);
       return;
     }
+    if (!effectiveIsGM && !payers.every(payer => payer.team === myTeam)) {
+      addError('Only the firing hero\'s player or the DM can spend that hero\'s action.');
+      setShipFireMode(null);
+      return;
+    }
     const actorTeam = payers[0]?.team ?? myTeam;
     if (!canActOnShipCard(actorTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
       addError('You can only load or fire ship weapons during your alliance\'s turn.');
       setShipFireMode(null);
       return;
     }
-    const cardUse = beginCardUse(attacker, cardKey, turnNumber, shipStep, shipMode, approvedNegative);
+    const cardUse = beginCardUse(attacker, cardKey, turnNumber, shipStep, shipMode, false);
     if (!cardUse) {
       addError('No card steps left on that card this turn.');
       setShipFireMode(null);
       return;
+    }
+    // A command order (no hero on the weapon card) also spends one step on the
+    // captain's Bridge or the helmsman's Helm. Card-step exhaustion is a hard
+    // block (never bypassed by negative-action approval).
+    const homeKey = commandHomeCardKey(attacker, units, cardKey);
+    let homeUse: { next: ShipCardStepState; spent: boolean } | null = null;
+    if (homeKey) {
+      homeUse = beginCardUse({ ...attacker, cardState: cardUse.next }, homeKey, turnNumber, shipStep, shipMode, false);
+      if (!homeUse) {
+        addError(`No ${shipStationLabel(attacker, homeKey)} card step left to order this shot.`);
+        setShipFireMode(null);
+        return;
+      }
     }
     const targetShip = shipRuntime.find(s =>
       s.id !== shipId && !s.isDeleted && s.hex && s.hex.q === targetHex.q && s.hex.r === targetHex.r,
@@ -3926,9 +4336,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const commandNote = commandBonus != null
       ? ` (command ${commandBonus > 0 ? '+' : ''}${commandBonus})`
       : '';
+    const baseCardState = homeUse ? homeUse.next : cardUse.next;
     const nextCardState = commandBonus != null
-      ? clearCardCommandBonus(cardUse.next, cardKey, turnNumber)
-      : cardUse.next;
+      ? clearCardCommandBonus(baseCardState, cardKey, turnNumber)
+      : baseCardState;
     // Pick the struck component before the attack roll. Card AC/DT are the
     // higher of the ship value and the catalog value, so the targeted card can
     // raise the defence (e.g. a metal-cased helm on a wooden ship).
@@ -4058,7 +4469,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           from: attacker.reload ?? {},
           to: { ...(attacker.reload ?? {}), [cardKey]: reloadAfter },
         },
-        ...(cardUse.spent || commandBonus != null
+        ...(cardUse.spent || homeUse?.spent || commandBonus != null
           ? [{ field: 'cardState', from: attacker.cardState ?? {}, to: nextCardState }]
           : []),
       ],
@@ -4215,7 +4626,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
               kind: 'cargo_debris',
               transparentBackground: true,
               layer: 'above',
-              elevation: existing[0]?.elevation ?? (targetShip.elevation ?? 0),
+              elevation: existing[0]?.elevation ?? cargoDebrisElevation(hex, shipMode, structures, structureTemplates),
               zIndex: existing[0]?.zIndex ?? 50,
               duration: 0,
               turnsLeft: 0,
@@ -4374,7 +4785,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     await execute('ATTACK', subSteps, text, { message: text, verboseMessage: verbose });
     if (approvedNegative) await logNegativeActions(text, payers);
     setShipFireMode(null);
-  }, [shipRuntime, units, myTeam, effectiveIsGM, turnNumber, shipStep, shipMode, shipFiringArcs, alliances, currentTurnAlliance, execute, addError, logNegativeActions, groundZones, scenarioId]);
+  }, [shipRuntime, units, myTeam, effectiveIsGM, turnNumber, shipStep, shipMode, shipFiringArcs, alliances, currentTurnAlliance, execute, addError, logNegativeActions, groundZones, scenarioId, structures, structureTemplates]);
 
   /** Resolve a ship area window (shared magic channel) through the ship flow. */
   const resolveShipAreaCast = useCallback(async (cast: MagicCastState) => {
@@ -4400,11 +4811,21 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Place the blast over at least one troop.');
       return;
     }
-    const cardUse = beginCardUse(attacker, shot.cardKey, turnNumber, shipStep, shipMode, shot.approvedNegative);
+    const cardUse = beginCardUse(attacker, shot.cardKey, turnNumber, shipStep, shipMode, false);
     if (!cardUse) {
       addError('No card steps left on that card this turn.');
       magicCast.cancelCast();
       return;
+    }
+    const homeKey = commandHomeCardKey(attacker, units, shot.cardKey);
+    let homeUse: { next: ShipCardStepState; spent: boolean } | null = null;
+    if (homeKey) {
+      homeUse = beginCardUse({ ...attacker, cardState: cardUse.next }, homeKey, turnNumber, shipStep, shipMode, false);
+      if (!homeUse) {
+        addError(`No ${shipStationLabel(attacker, homeKey)} card step left to order this shot.`);
+        magicCast.cancelCast();
+        return;
+      }
     }
     const noSave = cast.saveStat === 'none';
     const flags = saveRollFlags(target);
@@ -4431,9 +4852,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const troopsKilled = Math.max(0, target.currentTroopCount - newTroops);
     const payers = shipCardFunctionHeroes(attacker, units, shot.cardKey);
     const pendingBonus = cardCommandBonus(attacker.cardState, shot.cardKey, turnNumber);
+    const baseCardState = homeUse ? homeUse.next : cardUse.next;
     const nextCardState = pendingBonus != null
-      ? clearCardCommandBonus(cardUse.next, shot.cardKey, turnNumber)
-      : cardUse.next;
+      ? clearCardCommandBonus(baseCardState, shot.cardKey, turnNumber)
+      : baseCardState;
     const subSteps: SubStep[] = [{
       type: 'SHIP',
       unitId: attacker.id,
@@ -4444,7 +4866,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           from: attacker.reload ?? {},
           to: { ...(attacker.reload ?? {}), [shot.cardKey]: fireShipWeapon() },
         },
-        ...(cardUse.spent || pendingBonus != null
+        ...(cardUse.spent || homeUse?.spent || pendingBonus != null
           ? [{ field: 'cardState', from: attacker.cardState ?? {}, to: nextCardState }]
           : []),
       ],
@@ -4807,6 +5229,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     aiOverlay: mergedAiOverlay,
     aiHoveredUnitId: hoveredUnit?.id ?? null,
     overlayLabels,
+    invalidTargetHex: overlayInvalidTargetHex,
   });
 
   // Parting-shot resolver is owned by useCombatActions (declared later); this ref
@@ -4839,7 +5262,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const doorOpenOrBroken = hasStructure && !!template && structureHasDoor(template)
       && structureDoorState(inst!, template!).openOrBroken;
     const groundFree = !computeOccupiedHexes(units, args.excludeUnitId, 0).has(key);
-    const topFree = !computeOccupiedHexes(units, args.excludeUnitId, 1).has(key);
+    const topFree = !computeOccupiedHexes(units, args.excludeUnitId, structureTop).has(key);
     const occupants = units
       .filter(u =>
         isUnitInteractable(u) && u.id !== args.excludeUnitId
@@ -5601,7 +6024,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (shipMode === 'wildspace' && currentTurnAlliance !== null) {
       const blockers: string[] = [];
       for (const ship of shipRuntime) {
-        if (ship.isDeleted || ship.shipHp <= 0 || shipHullDestroyed(ship.snapshot, ship.boxState)) continue;
+        if (ship.isDeleted || !ship.hex || shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp)) continue;
         if (!shipHasPilot(ship, units)) continue;
         if (shipOwnerAlliance(ship, units, alliances) !== currentTurnAlliance) continue;
         const speed = ship.declaredRound === turnNumber
@@ -5969,6 +6392,23 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   // an earlier hover MOVE both land here.
   const lastMoveFromRef = useRef(new Map<string, Hex>());
   const handleCommandLogEventRef = useRef((row: CommandLogRow) => {});
+  // Debounced watermark delta catch-up (see useSupabaseSync.syncUnitDeltas). A
+  // command burst fires many log events; one trailing query after 400 ms covers
+  // them all and returns rows only when a unit event was actually missed.
+  const unitDeltaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncUnitDeltasRef = useRef(syncUnitDeltas);
+  syncUnitDeltasRef.current = syncUnitDeltas;
+  const scheduleUnitDeltaSync = useCallback(() => {
+    if (unitDeltaTimerRef.current) clearTimeout(unitDeltaTimerRef.current);
+    unitDeltaTimerRef.current = setTimeout(() => {
+      unitDeltaTimerRef.current = null;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      void syncUnitDeltasRef.current();
+    }, 400);
+  }, []);
+  useEffect(() => () => {
+    if (unitDeltaTimerRef.current) clearTimeout(unitDeltaTimerRef.current);
+  }, []);
   handleCommandLogEventRef.current = (row) => {
     const steps = parseSubSteps(row.sub_steps);
     if (row.deleted_at == null) {
@@ -6016,6 +6456,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       if (step.unitId && step.type !== 'ALLIANCE' && step.type !== 'SCENARIO') touched.push(step.unitId);
     }
     if (touched.length > 0) refreshUnitsByIds(Array.from(new Set(touched)));
+    // Belt-and-braces catch-up for MISSED realtime unit events: fetch only rows
+    // whose updated_at is newer than the last seen stamp. Empty when nothing was
+    // missed, so it costs almost no egress. Debounced to collapse command bursts.
+    scheduleUnitDeltaSync();
   };
 
   useEffect(() => {
@@ -6035,6 +6479,23 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [scenarioId]);
+
+  // Delta catch-up also runs on focus, on tab visibility, and every 15 s while
+  // visible, so a client that was backgrounded (or lost realtime events) converges
+  // without a reload. Empty result = nothing changed, so the cost stays tiny.
+  useEffect(() => {
+    const onWake = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') void syncUnitDeltasRef.current();
+    };
+    const interval = setInterval(onWake, 15000);
+    window.addEventListener('focus', onWake);
+    document.addEventListener('visibilitychange', onWake);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onWake);
+      document.removeEventListener('visibilitychange', onWake);
+    };
+  }, []);
 
 
   const {
@@ -6210,7 +6671,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       routBusy.current = false;
       console.info('[RoutFlow] done');
     }
-  }, [unitsRef, alliances, formationsMap, zoneMpCosts, walls, execute, addMessage, performPursuits, verboseCombat]);
+  }, [unitsRef, alliances, formationsMap, zoneMpCosts, walls, execute, addMessage, performPursuits, verboseMessages]);
 
   const handleRoutRow = useCallback(async (row: CommandLogRow) => {
     if (row.deleted_at != null) return;
@@ -6259,9 +6720,6 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     } catch (err) {
       console.error('[RoutFlow] path error:', err);
     }
-    if (typeof window !== 'undefined') {
-      setRetreatCardPos({ x: Math.max(8, Math.round((window.innerWidth - 480) / 2)), y: Math.max(8, Math.round((window.innerHeight - 320) / 2)) });
-    }
     setRetreatHoverHex(null);
     setRetreatHeroChoice('move');
     setRetreatPick({ unit: routed, attacker, path: pathOut, hero: findAttachedHero(routed, unitsRef.current) });
@@ -6293,18 +6751,6 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     return () => window.removeEventListener('quitter:rout', onLocalRout);
   }, [scenarioId, playerId]);
 
-  const onRetreatDragStart = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
-    retreatDragRef.current = { dx: e.clientX - retreatCardPos.x, dy: e.clientY - retreatCardPos.y };
-  };
-  const onRetreatDragMove = (e: React.PointerEvent) => {
-    if (!retreatDragRef.current) return;
-    setRetreatCardPos({ x: e.clientX - retreatDragRef.current.dx, y: e.clientY - retreatDragRef.current.dy });
-  };
-  const onRetreatDragEnd = () => { retreatDragRef.current = null; };
-
 
   const {
     pendingCastOverBudget,
@@ -6322,6 +6768,30 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     addError,
     resolveShipAreaCast,
   });
+
+  // ---- Swoop targeting mode ------------------------------------------------
+  // Armed by Swoop! on an airborne flyer. The mode is derived from the live
+  // unit, so it ends implicitly the moment the charge no longer holds (attack,
+  // undo, turn change); an invalid drop never clears it.
+  const swoopUnit = swoopUnitId
+    ? (units.find(u => u.id === swoopUnitId && !u.isDeleted) ?? null)
+    : null;
+  const swoopActive = !!swoopUnit && isSwooping(swoopUnit, structureSurfaceAt(swoopUnit.hex, structures, structureTemplates));
+  const swoopCtx = { units, alliances, formations: formationsMap, structures, structureTemplates, archerReactionEnabled };
+  const endCharge = useCallback(async (unit: Unit | null) => {
+    if (!unit) return;
+    if (swoopUnitId === unit.id) setSwoopUnitId(null);
+    if (unit.isCharging) await performChargeEnd(unit, false);
+  }, [swoopUnitId, performChargeEnd]);
+  const endSwoop = useCallback(async () => {
+    await endCharge(swoopUnit);
+  }, [endCharge, swoopUnit]);
+  // Arm only for a Swoop! (airborne flyer), never a grounded Charge!.
+  const startChargeFromMenu = useCallback(async (unit: Unit) => {
+    const willSwoop = isAirborne(unit.elevation, structureSurfaceAt(unit.hex, structures, structureTemplates)) && canFly(unit);
+    await chargeWithPool(unit);
+    if (willSwoop) setSwoopUnitId(unit.id);
+  }, [chargeWithPool, structures, structureTemplates]);
 
   const {
     handleMouseMove,
@@ -6350,6 +6820,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     units: displayUnits,
     ships: interactiveShips,
     onShipMove: controlsLocked ? () => {} : handleShipMove,
+    onBoardShipDrop: controlsLocked ? () => {} : (unitId) => { void onBoardShipDrop(unitId); },
     onShipRightClick: (grabbable, clientX, clientY) => {
       if (controlsLocked) return;
       if (shipFireMode || shipRamMode) { setShipFireMode(null); setShipRamMode(null); return; }
@@ -6366,6 +6837,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     },
     onShipClick: (ship, clientX, clientY) => {
       if (controlsLocked) return;
+      if (swoopActive && swoopUnit) {
+        const verdict = swoopDropVerdict(swoopUnit, null, swoopCtx);
+        addError(verdict.ok ? `${swoopUnit.unitName} must swoop onto a target.` : verdict.message);
+        return;
+      }
       if (warMachineFireMode) {
         const unit = units.find(u => u.id === warMachineFireMode && !u.isDeleted);
         const live = shipRuntime.find(s => s.id === ship.id && !s.isDeleted);
@@ -6395,15 +6871,25 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       void clientX; void clientY;
     },
     canGrabShip: grabbable => {
-      if (controlsLocked) return false;
+      if (controlsLocked || swoopActive) return false;
       const ship = shipRuntime.find(s => s.id === grabbable.id);
-      return !!ship && canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance);
+      if (!ship) return false;
+      // A destroyed wreck is DM-drag only (free reposition); players cannot move it.
+      if (shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp)) return effectiveIsGM;
+      return canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance);
     },
     onUnitMove: controlsLocked
       ? () => {}
       : reactionMode
         ? (unitId, targetHex) => { if (unitId === reactionMode.archer.id) handleReactionMove(unitId, targetHex); }
         : (unitId, targetHex) => {
+            // A declared swoop is locked to its target: an empty/other hex drop
+            // posts an error and leaves the swoop armed (Esc / End swoop ends it).
+            if (swoopActive && swoopUnit && unitId === swoopUnit.id) {
+              const verdict = swoopDropVerdict(swoopUnit, null, swoopCtx);
+              addError(verdict.ok ? `${swoopUnit.unitName} must swoop onto a target.` : verdict.message);
+              return;
+            }
             const u = units.find(x => x.id === unitId);
             if (!u || !canControlUnit(u)) return;
             // Withdraw is disabled while airborne: a drop onto a would-be withdraw
@@ -6432,6 +6918,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             handleUnitMove(unitId, targetHex);
           },
     onHexClick: (hex, _unit, clientX, clientY) => {
+      // Swoop mode: the map is a target picker - a plain click is not a valid
+      // drop, so it reports the refusal and keeps the mode armed.
+      if (swoopActive && swoopUnit) {
+        const verdict = swoopDropVerdict(swoopUnit, null, swoopCtx);
+        addError(verdict.ok ? `${swoopUnit.unitName} must swoop onto a target.` : verdict.message);
+        return;
+      }
       // A ship ram/weapon is armed for targeting: this click is the target.
       if (tryShipRam(hex)) return;
       if (tryShipFire(hex)) return;
@@ -6602,6 +7095,18 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     onShipLeave: () => setHoveredShip(null),
     onAttack: controlsLocked ? undefined : (attackerId, targetId) => {
       if (reactionMode) { requestReactionAttack(attackerId, targetId); return; }
+      // Swoop targeting mode: only a legal ground swoop target is accepted. Any
+      // other drop posts the shared refusal message and keeps the mode armed.
+      if (swoopActive && swoopUnit) {
+        if (attackerId !== swoopUnit.id) return;
+        const swoopTarget = units.find(u => u.id === targetId && !u.isDeleted) ?? null;
+        const verdict = swoopDropVerdict(swoopUnit, swoopTarget, swoopCtx);
+        if (!verdict.ok) { addError(verdict.message); return; }
+        if (swoopTarget && !canAttackInFog(swoopUnit, swoopTarget)) {
+          addError(`${swoopUnit.unitName} cannot see ${swoopTarget.unitName} - it is hidden in the dark beyond the side's sight`);
+          return;
+        }
+      }
       const attacker = units.find(u => u.id === attackerId);
       const target = units.find(u => u.id === targetId);
       // A CLIMBING unit dropped on its target occupant, while still below the wall
@@ -6614,10 +7119,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           if ((attacker.elevation ?? 0) < topSurf) { void handleUnitMove(attackerId, target.hex); return; }
         }
       }
-      // A fly-capable unit dropped on a GROUND-occupied hex opens the unified flyer
-      // modal (Move / Swoop attack / Range attack) when the hex is a legal fly
-      // destination. An air-occupied hex is not a destination -> plain attack.
-      if (attacker && target && canFly(attacker) && (target.elevation ?? 0) <= 0) {
+      // A fly-capable unit dropped on a HEX occupied by a STANDING unit (ground or
+      // a structure top) opens the unified flyer modal (Move / Swoop attack /
+      // Range attack) when the hex is a legal fly destination. An airborne
+      // occupant is not a destination -> plain attack.
+      if (attacker && target && canFly(attacker)
+          && !isAirborne(target.elevation, structureSurfaceAt(target.hex, structures, structureTemplates))) {
         const hostile = isHostile(attacker.team, target.team, alliances);
         const hostileVisible = hostile && canAttackInFog(attacker, target);
         const canSwoop = hostileVisible && !!planSwoopDrop(attackerId, targetId);
@@ -6659,7 +7166,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     onEdgeHover: (edge, x, y) => setInfoHover({ kind: 'edge', edge, x, y }),
     onHexLeave: () => setInfoHover(null),
     onEdgeLeave: () => setInfoHover(null),
-    canGrabUnit: (unit) => (reactionMode ? unit.id === reactionMode.archer.id : canControlUnit(unit)),
+    canGrabUnit: (unit) => (swoopActive ? unit.id === swoopUnit!.id : reactionMode ? unit.id === reactionMode.archer.id : canControlUnit(unit)),
     onGrabUnit: (unit) => { if (unit.attachedToUnitId) setActiveHeroId(unit.id); },
     onPing: (hex) => pingAtHex(hex, playerName, pingColor),
     activeHeroId,
@@ -6783,6 +7290,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   // Drag-overlay highlight (reachable hexes, threat zones, range/reaction rings,
   // and the routed-retreat option being hovered in the picker).
   useEffect(() => {
+    setOverlayInvalidTargetHex(null);
     if (shipFireMode || shipHoverWeapon) {
       const preview = shipFireMode ?? shipHoverWeapon!;
       const ship = shipRuntime.find(s => s.id === preview.shipId);
@@ -6806,8 +7314,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
               hex,
               shipFiringArcs,
             );
-            if (mode.mode === 'normal') fills[`${q},${r}`] = 'rgba(255,255,255,0.22)';
-            else if (mode.mode === 'disadvantage') fills[`${q},${r}`] = 'rgba(255,170,60,0.35)';
+            if (mode.mode === 'normal') fills[`${q},${r}`] = OVERLAY.rangeOptimal;
+            else if (mode.mode === 'disadvantage') fills[`${q},${r}`] = OVERLAY.rangeExtended;
           }
         }
         setOverlayMap(fills);
@@ -6817,8 +7325,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     if (draggingShipId) {
       const ship = shipRuntime.find(s => s.id === draggingShipId);
-      if (freeMove || currentTurnAlliance === null) {
-        // Free Move / turn 0: show the whole grid as droppable.
+      const destroyedDrag = !!ship && effectiveIsGM && shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp);
+      if (freeMove || currentTurnAlliance === null || destroyedDrag) {
+        // Free Move / turn 0 / DM dragging a wreck: show the whole grid as droppable.
         const radius = backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS;
         const freeFills: Record<string, string> = {};
         for (let q = -radius; q <= radius; q += 1) {
@@ -6881,17 +7390,30 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             const potential = computeShipReachable(start, potentialPool, airTurnDistance, opts);
             for (const [key, entry] of Array.from(potential.entries())) {
               if (entry.cost === 0 || legal.has(key)) continue;
-              shipFills[key] = 'rgba(90, 170, 255, 0.22)';
+              shipFills[key] = OVERLAY.moveHeavy;
               shipLabels[key] = `~${Math.max(0, potentialPool - entry.cost)}`;
             }
           }
         }
         for (const [key, entry] of Array.from(legal.entries())) {
           if (entry.cost === 0) continue;
-          shipFills[key] = entry.endable ? 'rgba(255,255,255,0.32)' : 'rgba(255,170,60,0.4)';
+          shipFills[key] = entry.endable ? OVERLAY.moveLight : OVERLAY.moveMedium;
           shipLabels[key] = shipMode === 'wildspace'
             ? String(Math.max(0, legalPool - entry.cost))
-            : `${startGrounded ? 'M' : 'F'}${Math.max(0, Math.floor((startGrounded ? pools.mpRemaining : pools.fpRemaining) - entry.cost))}`;
+            : `${startGrounded ? '' : 'F'}${Math.max(0, Math.floor((startGrounded ? pools.mpRemaining : pools.fpRemaining) - entry.cost))}`;
+        }
+        // Structure/debris hazards for this ship (red over movement blue).
+        for (const [key, inst] of Object.entries(structures ?? {})) {
+          if (!isHexStructureKey(key)) continue;
+          const t = structureTemplates[inst.templateId];
+          if (!t) continue;
+          const top = structureElevation(t, inst);
+          if (top > shipElevation || (top === shipElevation && occupied.has(key))) {
+            shipFills[key] = OVERLAY.structureHazard;
+          }
+        }
+        for (const z of effectiveZones ?? []) {
+          if (z.kind === 'cargo_debris') shipFills[`${z.q},${z.r}`] = OVERLAY.debrisHazard;
         }
         setOverlayMap(shipFills);
         setOverlayLabels(shipLabels);
@@ -6919,11 +7441,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       setOverlayLabels({});
       return;
     }
-    const { fills, labels } = computeOverlayMap({ reactionMode, draggingUnitId, hoveredUnit, units, alliances, formationsMap, freeMove, backgroundConfig, rangeViolationHex, terrainCosts: zoneMpCosts, walls, structures, templates: structureTemplates, zones: effectiveZones, threatShips, shipObstacles, chargeFacing: chargeAimFacing, reactiveArchery: archerReactionEnabled, showAllMoveMp, movePreviewMode });
+    const { fills, labels, invalidTargetHex } = computeOverlayMap({ reactionMode, draggingUnitId, hoveredUnit, units, alliances, formationsMap, freeMove, backgroundConfig, rangeViolationHex, terrainCosts: zoneMpCosts, walls, structures, templates: structureTemplates, zones: effectiveZones, threatShips, shipObstacles, chargeFacing: chargeAimFacing, reactiveArchery: archerReactionEnabled, showAllMoveMp, movePreviewMode });
     if (retreatHoverHex) fills[retreatHoverHex] = 'rgba(255, 220, 90, 0.55)';
     setOverlayMap(fills);
     setOverlayLabels(labels);
-  }, [reactionMode, draggingUnitId, draggingShipId, shipRuntime, shipMode, shipStep, turnNumber, currentTurnAlliance, hoveredUnit, units, alliances, formationsMap, freeMove, backgroundConfig, rangeViolationHex, zoneMpCosts, walls, structures, structureTemplates, effectiveZones, threatShips, shipObstacles, warMachineFireMode, hoveredWallEdge, retreatHoverHex, chargeAimFacing, archerReactionEnabled, showAllMoveMp, movePreviewMode, shipFireMode, shipHoverWeapon, shipFiringArcs]);
+    setOverlayInvalidTargetHex(invalidTargetHex ?? null);
+  }, [reactionMode, draggingUnitId, draggingShipId, shipRuntime, shipMode, shipStep, turnNumber, currentTurnAlliance, hoveredUnit, units, alliances, formationsMap, freeMove, backgroundConfig, rangeViolationHex, zoneMpCosts, walls, structures, structureTemplates, effectiveZones, threatShips, shipObstacles, warMachineFireMode, hoveredWallEdge, retreatHoverHex, chargeAimFacing, archerReactionEnabled, showAllMoveMp, movePreviewMode, shipFireMode, shipHoverWeapon, shipFiringArcs, effectiveIsGM]);
 
   // Center map on initial load
   useEffect(() => {
@@ -7407,7 +7930,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     let cancelled = false;
     supabase
       .from('scenarios')
-      .select('current_turn_alliance, turn_number, free_move, archer_reaction_enabled, mounted_charge_enabled, verbose_combat, fog_of_war, sight_radius, ai_assist_enabled, ai_assist_players, hero_morale_boost_enabled, zoc_pursuit_enabled, halloween_siege, ship_mode, ship_firing_arcs, ship_step, map_data_version')
+      .select('current_turn_alliance, turn_number, free_move, archer_reaction_enabled, mounted_charge_enabled, verbose_messages, fog_of_war, sight_radius, ai_assist_enabled, ai_assist_players, hero_morale_boost_enabled, zoc_pursuit_enabled, halloween_siege, ship_mode, ship_firing_arcs, ship_step, map_data_version')
       .eq('id', scenarioId)
       .single()
       .then(({ data, error }) => {
@@ -7427,7 +7950,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         }
         setArcherReactionEnabled(data.archer_reaction_enabled ?? false);
         setMountedChargeEnabled(data.mounted_charge_enabled ?? true);
-        setVerboseCombat(data.verbose_combat ?? false);
+        setVerboseMessages(data.verbose_messages ?? false);
         setFogOfWar(data.fog_of_war ?? false);
         setSightRadius(data.sight_radius ?? DEFAULT_SIGHT_RADIUS);
         setAiAssistEnabled(data.ai_assist_enabled ?? false);
@@ -7466,8 +7989,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           if (row.mounted_charge_enabled !== undefined) {
             setMountedChargeEnabled(row.mounted_charge_enabled ?? true);
           }
-          if (row.verbose_combat !== undefined) {
-            setVerboseCombat(row.verbose_combat ?? false);
+          if (row.verbose_messages !== undefined) {
+            setVerboseMessages(row.verbose_messages ?? false);
           }
           if (row.fog_of_war !== undefined) {
             setFogOfWar(row.fog_of_war ?? false);
@@ -7546,6 +8069,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           setStructurePaletteId(null);
           return;
         }
+        if (swoopActive) {
+          void endSwoop();
+          return;
+        }
         if (reactionMode || reactionFormationPicker) {
           setReactionMode(null);
           setReactionFormationPicker(null);
@@ -7570,7 +8097,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [controlsLocked, undo, redo, contextMenuUnit, selectedUnit, units, requestRotate, canControlUnit, reactionMode, reactionFormationPicker, zoneTemplate, structurePaletteId, shipFireMode, shipRamMode]);
+  }, [controlsLocked, undo, redo, contextMenuUnit, selectedUnit, units, requestRotate, canControlUnit, reactionMode, reactionFormationPicker, zoneTemplate, structurePaletteId, shipFireMode, shipRamMode, swoopActive, endSwoop]);
 
   // ---- WASD map panning (always active - not gated by controlsLocked) ----
   useEffect(() => {
@@ -7836,7 +8363,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           side={panelSide}
             onToggleSide={togglePanelSide}
             aiPanelContent={aiPanelNode ?? undefined}
-            verboseCombat={verboseCombat}
+            verboseMessages={verboseMessages}
           />
         </div>
       )}
@@ -7844,7 +8371,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {/* Canvas */}
       <canvas
         ref={canvasRef}
-        className={`w-full h-full block ${shipFireMode || shipRamMode ? 'ship-target-cursor' : 'cursor-default'}`}
+        className={`w-full h-full block ${shipFireMode || shipRamMode || warMachineFireMode ? 'ship-target-cursor' : 'cursor-default'}`}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
         onMouseDown={handleMouseDown}
@@ -8020,7 +8547,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           x={contextMenuPos.x}
           y={contextMenuPos.y}
           canManage={effectiveIsGM}
-          canRotate={canControlShip(contextMenuShip, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)}
+          canRotate={!shipIsDestroyed(contextMenuShip.snapshot, contextMenuShip.boxState, contextMenuShip.shipHp) && canControlShip(contextMenuShip, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)}
           onRotate={direction => void handleRotateShip(contextMenuShip.id, direction)}
           onToggleHide={() => void handleToggleShipHidden(contextMenuShip.id)}
           onDelete={() => void handleDeleteShip(contextMenuShip.id)}
@@ -8041,6 +8568,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         const attachedHero = contextMenuUnit.attachedToUnitId
           ? undefined
           : units.find(u => u.attachedToUnitId === contextMenuUnit.id && !u.isDeleted);
+        const boardShip = contextMenuUnit.isHero && !contextMenuUnit.attachedToUnitId && !contextMenuUnit.attachedToShipId
+          ? shipRuntime.find(s => !s.isDeleted && s.hex && isMeleeReachable(
+            { hex: contextMenuUnit.hex, elevation: contextMenuUnit.elevation },
+            { hex: s.hex, elevation: s.elevation },
+            structures, structureTemplates,
+          ))
+          : undefined;
         return (
         <ContextMenu
           unit={contextMenuUnit}
@@ -8059,8 +8593,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           onRotate180={() => requestRotate(contextMenuUnit, 'left', 3)}
           freeMove={freeMove}
           onChangeFormation={(formation) => handleChangeFormation(contextMenuUnit, formation)}
-          onCharge={() => chargeWithPool(contextMenuUnit)}
+          onCharge={() => { void startChargeFromMenu(contextMenuUnit); }}
           chargeEnabled={mountedChargeEnabled}
+          charging={!!contextMenuUnit.isCharging}
+          onEndCharge={canControlUnit(contextMenuUnit) ? () => { void endCharge(contextMenuUnit); } : undefined}
           isAirborne={!contextMenuUnit.attachedToUnitId && isAirborne(contextMenuUnit.elevation, structureSurfaceAt(contextMenuUnit.hex, structures, structureTemplates))}
           onSwapHeroPosition={(hero) => handleSwapHeroPosition(hero)}
           onSelectWeapon={(idx) => { weaponSelectedTurnRef.current[contextMenuUnit.id] = turnNumber; selectWeapon(contextMenuUnit, idx); }}
@@ -8096,6 +8632,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             }
           } : undefined}
           onDeployWarMachine={() => { void handleDeployWarMachine(contextMenuUnit); }}
+          boardShipName={boardShip ? shipDisplayName(boardShip) : undefined}
+          onBoardShip={boardShip ? () => { void onBoardShip(contextMenuUnit, boardShip.hex!, 1, unitMaxMP(contextMenuUnit), freeMove); } : undefined}
           onDeleteUnit={async () => {
             const host = contextMenuUnit;
             const surface = structureSurfaceAt(host.hex, structures, structureTemplates);
@@ -8126,7 +8664,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         const over = !freeMove && withdrawConfirm.unit.actionsAvailable < WITHDRAW_ACTION_COST;
         return (
           <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/50" onContextMenu={e => e.preventDefault()}>
-            <div className="bg-gray-900 border border-gray-700 rounded-lg shadow-xl p-4 w-80 text-white space-y-2">
+            <div className="bg-gray-900 border border-gray-700 rounded-lg shadow-xl p-4 w-80 max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-y-auto text-white space-y-2">
               <p className={`text-sm font-semibold ${over ? 'text-red-300' : 'text-amber-300'}`}>Withdraw to ({withdrawConfirm.dest.q}, {withdrawConfirm.dest.r})</p>
               <p className="text-xs text-gray-300">
                 {withdrawConfirm.unit.unitName} steps one hex straight back, keeping facing,{' '}
@@ -8178,22 +8716,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           the deterministic rout algorithm; the owner only confirms (and picks
           whether an attached hero rides along). Draggable. */}
       {retreatPick && (
-        <div className="absolute inset-0 z-[260] bg-black/10">
-          <div
-            className="absolute bg-gray-900 border border-amber-700 rounded-xl shadow-2xl p-4 w-[440px] text-white space-y-3"
-            style={{ left: retreatCardPos.x, top: retreatCardPos.y }}
-          >
-            <div
-              className="cursor-move select-none flex items-center justify-between"
-              onPointerDown={onRetreatDragStart}
-              onPointerMove={onRetreatDragMove}
-              onPointerUp={onRetreatDragEnd}
-              onPointerLeave={onRetreatDragEnd}
-            >
-              <p className="font-semibold text-amber-300">{retreatPick.unit.unitName} is routing</p>
-              <span className="text-[10px] text-gray-500">drag to move</span>
-            </div>
-
+        <WindowFrame
+          title={`${retreatPick.unit.unitName} is routing`}
+          headerExtra={<span className="text-[10px] text-gray-500">drag to move</span>}
+          z={300}
+          modal
+          backdropClassName="bg-black/10"
+          resizable={false}
+          initialSize={{ w: 440, h: 320 }}
+          bodyClassName="space-y-3 overflow-y-auto p-4"
+        >
             {retreatPick.path.dest ? (
               <div className="space-y-1">
                 <p className="text-sm text-yellow-200">
@@ -8250,8 +8782,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             >
               {retreatPick.path.dest ? `Continue - rout to (${retreatPick.path.dest.q}, ${retreatPick.path.dest.r})` : 'Continue (stand - FREE pursue attack)'}
             </button>
-          </div>
-        </div>
+        </WindowFrame>
       )}
 
       {/* Everything below is also dimmed during a rout (modals/menus). */}
@@ -8307,6 +8838,21 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         unitMaxMP={unitMaxMP}
       />
 
+      {/* Swoop targeting toolbar: armed until a legal ground target is attacked
+          or Esc / End swoop. Invalid drops report in Messages and keep it armed. */}
+      {swoopActive && swoopUnit && (
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[200] flex items-center gap-3 rounded-xl border border-amber-700 bg-gray-900/95 px-4 py-2 shadow-2xl">
+          <span className="text-amber-300 text-sm font-semibold">{swoopUnit.unitName} - swoop</span>
+          <span className="hidden sm:inline text-[11px] text-gray-400">Drop onto an enemy land unit - Esc ends the swoop</span>
+          <button
+            className="bg-amber-600 hover:bg-amber-500 text-white px-3 py-1 rounded-lg text-xs font-semibold"
+            onClick={() => { void endSwoop(); }}
+          >
+            End swoop
+          </button>
+        </div>
+      )}
+
       {/* Reaction toolbar: shown while a reaction session is locked. A reaction
           may combine a full move and a formation change, in either order, then
           End (or Escape) closes it. A reaction shot closes it immediately. */}
@@ -8356,7 +8902,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           }));
         return (
           <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-            <div className="bg-gray-900 border border-amber-700 rounded-xl shadow-2xl p-6 min-w-[260px]">
+            <div className="bg-gray-900 border border-amber-700 rounded-xl shadow-2xl p-6 min-w-[min(260px,calc(100vw-16px))] max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]">
               <p className="text-white text-sm mb-3 text-center font-semibold">Change formation - {archer.unitName}</p>
               <div className="flex flex-col gap-1.5">
                 {options.map(({ name, disabled }) => (
@@ -8387,7 +8933,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {/* Scenario Settings: player-local display (This device) + grouped GM toggles */}
       {showScenarioSettings && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[380px] max-h-[85vh] overflow-y-auto">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(380px,calc(100vw-16px))] max-h-[85vh] overflow-y-auto max-w-[calc(100vw-16px)]">
             <p className="text-white text-sm mb-4 text-center font-semibold">Scenario Settings</p>
             <div className="text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2 border-b-2 border-gray-600 pb-1">This device</div>
             <div className="pl-6">
@@ -8584,17 +9130,17 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             <label className="flex items-start gap-2 text-sm text-gray-200 mb-2 cursor-pointer">
               <input
                 type="checkbox"
-                checked={verboseCombat}
+                checked={verboseMessages}
                 onChange={async (e) => {
-                  await updateScenarioField(scenarioId, { verbose_combat: e.target.checked });
+                  await updateScenarioField(scenarioId, { verbose_messages: e.target.checked });
                 }}
                 className="h-4 w-4 accent-amber-400 mt-0.5"
               />
               <span>
-                <span className="font-medium text-amber-300">Verbose combat</span>
+                <span className="font-medium text-amber-300">Verbose messages</span>
                 <span className="block text-gray-400 text-[11px]">
-                  When on, combat descriptions print every dice roll (sorted) so the damage
-                  formulas can be verified from the raw faces.
+                  When on, messages print the full detail behind each result - dice rolls,
+                  modifiers and target numbers - so outcomes can be verified.
                 </span>
               </span>
             </label>
@@ -8706,7 +9252,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {/* Attach Position Modal */}
       {attachModal && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[340px] max-w-[92vw]">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(340px,calc(100vw-16px))] max-w-[92vw] max-h-[calc(100vh-16px)] overflow-y-auto">
             <p className="text-white text-sm mb-1 text-center">
               {attachModal.hero.unitName} {'->'} {attachModal.target.unitName}
             </p>
@@ -8766,7 +9312,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {/* Mount target modal - pick the main target of a mounted pair */}
       {pendingMountTarget && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[280px]">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(280px,calc(100vw-16px))] max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]">
             <p className="text-white text-sm mb-4 text-center">
               Attack {pendingMountTarget.target.unitName} (mounted pair)
             </p>
@@ -8804,7 +9350,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         const showWeapons = weapons.filter(w => canWeaponAttack(w, p.attacker, p.target, rangeBonus, structures, structureTemplates)).length > 1;
         return (
           <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-            <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px] space-y-4">
+            <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(320px,calc(100vw-16px))] space-y-4 max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]">
               <p className="text-white text-sm text-center">Attack {p.target.unitName}</p>
               {showWeapons && (
                 <WeaponSelect
@@ -8844,7 +9390,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         const rangeBonus = rangeBonusAt(p.archer, groundZones);
         return (
           <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-            <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px] space-y-4">
+            <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(320px,calc(100vw-16px))] space-y-4 max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]">
               <p className="text-white text-sm text-center">Reaction shot at {p.mover.unitName}</p>
               <WeaponSelect
                 attacker={p.archer}
@@ -8871,7 +9417,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           Cancel. Mounted units cannot climb down. */}
       {pendingDescent && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[340px] max-w-[90vw]">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(340px,calc(100vw-16px))] max-w-[90vw] max-h-[calc(100vh-16px)] overflow-y-auto">
             <p className="text-white text-sm mb-1 text-center font-semibold">Drop off the structure?</p>
             <p className="text-gray-400 text-xs mb-4 text-center">
               {pendingDescent.unit.unitName} is {pendingDescent.feet} ft up ({Math.floor(pendingDescent.feet / 10)}d6 fall).
@@ -8904,7 +9450,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           intent: Climb onto the top, or Pass through the (open) door at ground. */}
       {pendingStructureAction && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px] max-w-[90vw]">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(320px,calc(100vw-16px))] max-w-[90vw] max-h-[calc(100vh-16px)] overflow-y-auto">
             <p className="text-white text-sm mb-1 text-center font-semibold">
               {pendingStructureAction.structureName ?? 'Structure'} - choose an action
             </p>
@@ -8944,7 +9490,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {/* Climb-attack - a ground attacker vs a garrison on a higher structure top. */}
       {pendingClimbAttack && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px] max-w-[90vw]">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(320px,calc(100vw-16px))] max-w-[90vw] max-h-[calc(100vh-16px)] overflow-y-auto">
             <p className="text-white text-sm mb-1 text-center font-semibold">Climb the wall to attack?</p>
             <p className="text-gray-400 text-xs mb-4 text-center">
               {pendingClimbAttack.garrison} holds the top. Scale the wall and melee, or attack from the ground.
@@ -8971,7 +9517,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           occupied hex it also offers Swoop (swooping flyer) / Range attack. */}
       {pendingElevation && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px]">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(320px,calc(100vw-16px))] max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]">
             <p className="text-white text-sm mb-1 text-center">
               {pendingElevation.unit.unitName}{pendingElevation.occupant ? ` -> ${pendingElevation.occupant.unitName}` : ''} - elevation (ft)
             </p>
@@ -9067,7 +9613,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         if (!ship) return null;
         return (
           <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-            <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px]">
+            <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(320px,calc(100vw-16px))] max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]">
               <p className="text-white text-sm mb-1 text-center">
                 {ship.name} - altitude (ft) - {p.currentElevation} {'->'} {p.elevation}
               </p>
@@ -9110,7 +9656,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {/* Fall - a non-flying hero detaching from an airborne host drops } */}
       {pendingHeroFall && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[320px]">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(320px,calc(100vw-16px))] max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]">
             <p className="text-white text-sm mb-1 text-center">
               {pendingHeroFall.hero.unitName} can't fly - dismounting from {pendingHeroFall.elevation} ft.
             </p>
@@ -9128,7 +9674,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {/* Leave hero behind - a non-flying attached hero too large to carry */}
       {pendingLeaveHero && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
-          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[300px]">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(300px,calc(100vw-16px))] max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]">
             <p className="text-white text-sm mb-3 text-center">
               {pendingLeaveHero.hero.unitName} can't fly and is too large for {pendingLeaveHero.unit.unitName} to carry. Leave it behind?
             </p>
@@ -9143,7 +9689,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {/* DM -> player mode team picker (blocking until a team is chosen or cancelled) */}
       {showGmTeamPick && participantsSync.myParticipant && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/60">
-          <div className="bg-gray-900 border border-amber-700 rounded-xl shadow-2xl p-6 min-w-[340px]">
+          <div className="bg-gray-900 border border-amber-700 rounded-xl shadow-2xl p-6 min-w-[min(340px,calc(100vw-16px))] max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]">
             <p className="text-white text-sm mb-1 text-center font-semibold">Choose your team to play as a player</p>
             <p className="text-gray-400 text-xs mb-4 text-center">
               As a player you'll control the alliance your team belongs to (Super Player
@@ -9237,8 +9783,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             );
             const crewState = pruneShipCrewState(dryDockShip.crewState, crewIds);
             const stations = pruneShipStations(dryDockShip.stations, crewIds, stationCardKeys);
-            const hitCardKeys = new Set(shipHitCards(args.snapshot.build).map(card => card.key));
-            const nextBoxState = pruneShipBoxState(dryDockShip.boxState, hitCardKeys);
+            // The dock restores every destroyed box (billed at 500 gp each).
+            const nextBoxState: Record<string, unknown> = {};
             // A plain Save keeps the family name; renaming is an explicit
             // manager/version action.
             const displayName = campaignBaseName(dryDockCampaign);
@@ -9284,8 +9830,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             );
             const crewState = pruneShipCrewState(dryDockShip.crewState, crewIds);
             const stations = pruneShipStations(dryDockShip.stations, crewIds, stationCardKeys);
-            const hitCardKeys = new Set(shipHitCards(args.snapshot.build).map(card => card.key));
-            const nextBoxState = pruneShipBoxState(dryDockShip.boxState, hitCardKeys);
+            // The dock restores every destroyed box (billed at 500 gp each).
+            const nextBoxState: Record<string, unknown> = {};
             const created = await campaignStore.fork({
               shipId: dryDockShip.id,
               name: args.name,
@@ -9336,37 +9882,68 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           }}
         />
       )}
-      {pendingShipDrop && (
-        <div className="fixed inset-0 z-[270] grid place-items-center bg-black/60 p-4" onMouseDown={() => setPendingShipDrop(null)}>
-          <div className="w-full max-w-sm rounded-lg border border-gray-600 bg-gray-800 p-3 shadow-xl" onMouseDown={e => e.stopPropagation()}>
-            <div className="mb-1 text-sm font-semibold text-amber-200">
-              {pendingShipDrop.unit.unitName} {'->'} {shipDisplayName(pendingShipDrop.ship)}
-            </div>
-            <p className="mb-2 text-[11px] text-gray-400">
-              {pendingShipDrop.canBoard
-                ? 'Board the ship or attack it?'
-                : 'Attack the ship with the equipped weapon?'}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setPendingShipDrop(null)} className="rounded border border-gray-600 px-2 py-1 text-xs text-gray-300 hover:bg-gray-700">Cancel</button>
-              {pendingShipDrop.canBoard && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const pending = pendingShipDrop;
-                    setPendingShipDrop(null);
-                    void handleBoardHero(pending.unit, pending.ship.id, pending.cost, pending.maxMP, pending.isFree);
-                  }}
-                  className="rounded border border-sky-600 px-2 py-1 text-xs text-sky-200 hover:bg-sky-900/40"
-                >
-                  Board
-                </button>
+      {pendingShipDrop && (() => {
+        const pending = pendingShipDrop;
+        const weapons = parseWeapons(pending.unit.weaponString || '');
+        const chosen = weapons[pending.selectedWeaponIndex];
+        const cls = chosen ? classifyUnitShipAttack(pending.unit, chosen) : null;
+        const usable = new Set(pending.weaponIndices);
+        return (
+          <div className="fixed inset-0 z-[270] grid place-items-center bg-black/60 p-4" onMouseDown={() => setPendingShipDrop(null)}>
+            <div className="w-full max-w-sm rounded-lg border border-gray-600 bg-gray-800 p-3 shadow-xl" onMouseDown={e => e.stopPropagation()}>
+              <div className="mb-1 text-sm font-semibold text-amber-200">
+                {pending.unit.unitName} {'->'} {shipDisplayName(pending.ship)}
+              </div>
+              <p className="mb-2 text-[11px] text-gray-400">
+                {pending.canBoard
+                  ? 'Board the ship or choose a weapon to attack it.'
+                  : 'Choose the weapon to attack the ship with.'}
+              </p>
+              {chosen && (
+                <p className="mb-2 text-[11px] text-gray-300">
+                  {formatWeaponDisplay(chosen)}
+                </p>
               )}
-              <button type="button" onClick={() => void resolvePendingShipAttack()} className="rounded border border-amber-600 px-2 py-1 text-xs text-amber-200 hover:bg-amber-700/30">Attack</button>
+              {cls === 'personal' && (
+                <p className="mb-2 text-[11px] text-amber-300">
+                  Personal weapons deal no ship damage unless the unit is Huge or larger.
+                </p>
+              )}
+              {usable.size > 1 && (
+                <div className="mb-2">
+                  <WeaponSelect
+                    attacker={pending.unit}
+                    weapons={weapons}
+                    value={pending.selectedWeaponIndex}
+                    rangeBonus={0}
+                    onChange={index => setPendingShipDrop(prev => prev ? { ...prev, selectedWeaponIndex: index } : prev)}
+                    isUsable={(_weapon, index) => usable.has(index)}
+                    showDamage={false}
+                  />
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setPendingShipDrop(null)} className="rounded border border-gray-600 px-2 py-1 text-xs text-gray-300 hover:bg-gray-700">Cancel</button>
+                {pending.canBoard && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingShipDrop(null);
+                      void handleBoardHero(pending.unit, pending.ship.id, pending.cost, pending.maxMP, pending.isFree);
+                    }}
+                    className="rounded border border-sky-600 px-2 py-1 text-xs text-sky-200 hover:bg-sky-900/40"
+                  >
+                    Board
+                  </button>
+                )}
+                {chosen && usable.has(pending.selectedWeaponIndex) && (
+                  <button type="button" onClick={() => void resolvePendingShipAttack()} className="rounded border border-amber-600 px-2 py-1 text-xs text-amber-200 hover:bg-amber-700/30">Attack with {chosen.name}</button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {shipWindow && (
         <ShipWindow
@@ -9386,6 +9963,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           canEditSpeed={shipCanEditSpeed}
           onOpenSpeedPanel={() => openSpeedPanel(shipWindow.id)}
           onClose={() => { setShipHoverWeapon(null); setShipWindowId(null); }}
+          viewerTeam={myTeam}
+          isGM={effectiveIsGM}
             boardedHeroes={units
             .filter(u => !u.isDeleted && u.attachedToShipId === shipWindow.id)
             .map(u => {
@@ -9403,8 +9982,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             })}
           onFireWeapon={(cardKey, approvedNegative) => handleFireWeapon(shipWindow.id, cardKey, approvedNegative)}
           onLoadWeapon={(cardKey, approvedNegative) => void handleWeaponLoad(shipWindow.id, cardKey, approvedNegative)}
-          onAutoLoadWeapon={cardKey => void handleWeaponAutoLoad(shipWindow.id, cardKey)}
+          onAutoLoadWeapon={(cardKey, approvedNegative) => void handleWeaponAutoLoad(shipWindow.id, cardKey, approvedNegative)}
           canManageCrew={shipWindowCanManageCrew}
+          canRedirectCrew={shipWindowCanRedirectCrew}
           canAwardCommandBonus={shipCanAwardCommandBonus}
           commandBonusValue={shipCommandBonusValue}
           onAwardCommandBonus={(cardKey, approvedNegative) => void handleAwardCommandBonus(shipWindow.id, cardKey, approvedNegative)}
@@ -9510,7 +10090,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       {/* Entry-zone troop-count prompt */}
       {entryPrompt && (
         <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/50">
-          <div className="bg-gray-900 border border-red-700 rounded-xl p-5 w-[380px]">
+          <div className="bg-gray-900 border border-red-700 rounded-xl p-5 w-[380px] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-y-auto">
             <p className="text-white font-semibold mb-1">
               {entryPrompt.actor.unitName} enters {entryPrompt.zone.name}
             </p>
@@ -9547,11 +10127,15 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
         if (zones.length === 0) return null;
         return (
-          <div className="absolute inset-0 z-[240]" onMouseDown={() => setZoneMenu(null)}>
-            <div
-              className="absolute bg-gray-900 border border-gray-700 rounded shadow-xl py-1 w-64 text-sm text-white"
-              style={{ left: zoneMenu.x, top: zoneMenu.y }}
-              onMouseDown={e => e.stopPropagation()}
+          <>
+            <div className="fixed inset-0 z-[240]" onMouseDown={() => setZoneMenu(null)} />
+            <Floating
+              x={zoneMenu.x}
+              y={zoneMenu.y}
+              offset={4}
+              z={241}
+              interactive
+              className="bg-gray-900 border border-gray-700 rounded shadow-xl py-1 w-64 max-h-[calc(100vh-16px)] overflow-y-auto text-sm text-white"
             >
               <div className="px-3 py-1 text-[11px] text-gray-400 flex items-center justify-between">
                 <span>Effects at ({zoneMenu.hex.q}, {zoneMenu.hex.r})</span>
@@ -9579,8 +10163,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                   </div>
                 </div>
               ))}
-            </div>
-          </div>
+            </Floating>
+          </>
         );
       })()}
 
@@ -9592,7 +10176,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         if (zones.length === 0) return null;
         return (
           <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/50" onMouseDown={() => setHexEffectsModal(null)}>
-            <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-5 w-[420px] text-white space-y-2" onMouseDown={e => e.stopPropagation()}>
+            <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-5 w-[420px] text-white space-y-2 max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]" onMouseDown={e => e.stopPropagation()}>
               <div className="flex items-center justify-between">
                 <p className="font-semibold text-yellow-300">Effects at ({hexEffectsModal.q}, {hexEffectsModal.r})</p>
                 <button className="text-gray-400 hover:text-white" onClick={() => setHexEffectsModal(null)}>X</button>

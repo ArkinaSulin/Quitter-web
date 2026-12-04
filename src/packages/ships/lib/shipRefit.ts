@@ -5,9 +5,11 @@
 //   - addition labour: 100 gp per ton added
 //   - patch removal: 50 gp per patched HP
 //   - repair: 100 gp per damaged HP
+//   - box repair: 500 gp per destroyed component box (all boxes restored)
 //   - equipment: each added part's cost per ton x tons added
 //   - crew: one week of the added person's weekly cost
-//   - cargo: added quantity x the ship_cargo catalog price
+//   - cargo: added quantity x the ship_cargo catalog price; Ship repair kits are
+//     1,000 gp each and are the only cargo the dock charges for
 // Removed parts and people are never refunded.
 //
 // Equipment uses one rule for every part: cost per ton. Components and weapons
@@ -36,17 +38,23 @@ import { computeShipPatchDamage } from './shipRepair';
 export const REFIT_LABOUR_PER_TON = 100;
 export const REFIT_PATCH_PER_HP = 50;
 export const REFIT_REPAIR_PER_HP = 100;
+/** Restoring one destroyed component box (Hull included). */
+export const REFIT_BOX_PER_BOX = 500;
+/** A Ship repair kit bought at the dry dock. */
+export const REFIT_REPAIR_KIT_UNIT_COST = 1000;
 
 export interface ShipRefitRates {
   labourPerTon: number;
   patchPerHp: number;
   repairPerHp: number;
+  boxPerBox: number;
 }
 
 export const DEFAULT_REFIT_RATES: ShipRefitRates = {
   labourPerTon: REFIT_LABOUR_PER_TON,
   patchPerHp: REFIT_PATCH_PER_HP,
   repairPerHp: REFIT_REPAIR_PER_HP,
+  boxPerBox: REFIT_BOX_PER_BOX,
 };
 
 export type ShipRefitLineKind =
@@ -54,6 +62,7 @@ export type ShipRefitLineKind =
   | 'labour_addition'
   | 'labour_remove_patch'
   | 'repair'
+  | 'box_repair'
   | 'equipment_component'
   | 'equipment_weapon'
   | 'equipment_armor'
@@ -63,13 +72,15 @@ export type ShipRefitLineKind =
 export interface ShipRefitLine {
   kind: ShipRefitLineKind;
   label: string;
-  /** Price per unit (ton, HP, person, cargo unit). */
+  /** Price per unit (ton, HP, box, person, cargo unit). */
   rate: number;
-  /** Tons, HP, people, or cargo units. */
+  /** Tons, HP, boxes, people, or cargo units. */
   quantity: number;
   unit: string;
   subtotal: number;
   detail?: string;
+  /** Cargo lines only: used to charge repair kits while other cargo is free. */
+  cargoCategory?: CargoCategory;
 }
 
 export interface ShipRefitInvoice {
@@ -87,6 +98,8 @@ export interface ShipRefitRepairState {
   /** Lowest HP the ship reached before this dock visit. */
   minHp: number;
   maxHp: number;
+  /** Destroyed boxes restored by this dock visit (Hull included). */
+  lostBoxes?: number;
 }
 
 export interface ShipRefitInput {
@@ -418,6 +431,21 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
     if (addedQuantity <= 0) continue;
     const catalogItem = findShipCargoItem(input.cargoCatalog, item.name);
     const unit = catalogItem?.unit || cargoUnitLabel(item.category);
+    if (item.category === 'ship_repair_kit') {
+      // Repair kits are the one cargo the dock charges for: a restock at 1,000 gp
+      // per kit. Other cargo lines stay display-only.
+      lines.push({
+        kind: 'cargo',
+        label: `Cargo - ${catalogItem?.name || item.name}`,
+        rate: REFIT_REPAIR_KIT_UNIT_COST,
+        quantity: addedQuantity,
+        unit,
+        subtotal: roundGp(REFIT_REPAIR_KIT_UNIT_COST * addedQuantity),
+        detail: 'restocked at the dry dock',
+        cargoCategory: item.category,
+      });
+      continue;
+    }
     if (!catalogItem) {
       warnings.push(`No ship_cargo price for "${item.name}"; the cargo line is 0 gp.`);
       lines.push({
@@ -428,6 +456,7 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
         unit,
         subtotal: 0,
         detail: 'unpriced - add it to ship_cargo',
+        cargoCategory: item.category,
       });
       continue;
     }
@@ -439,12 +468,13 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
       unit,
       subtotal: roundGp(catalogItem.unitCost * addedQuantity),
       detail: item.category !== catalogItem.category ? `catalog category ${catalogItem.category}` : undefined,
+      cargoCategory: item.category,
     });
   }
 
   // --- Patch removal and repair -------------------------------------------
   const repairState = computeShipPatchDamage(input.repair);
-  const { currentHp, minHp, maxHp, patchedHp, damageHp } = repairState;
+  const { currentHp, minHp, maxHp, patchedHp, damageHp, lostBoxes } = repairState;
 
   if (patchedHp > 0) {
     lines.push({
@@ -466,6 +496,17 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
       unit: 'HP',
       subtotal: roundGp(rates.repairPerHp * damageHp),
       detail: `${maxHp} max - ${minHp} worst`,
+    });
+  }
+  if (lostBoxes > 0) {
+    lines.push({
+      kind: 'box_repair',
+      label: 'Repair - destroyed component boxes',
+      rate: rates.boxPerBox,
+      quantity: lostBoxes,
+      unit: 'box',
+      subtotal: roundGp(rates.boxPerBox * lostBoxes),
+      detail: `all ${lostBoxes} box${lostBoxes === 1 ? '' : 'es'} restored`,
     });
   }
 
@@ -508,4 +549,14 @@ export function computeShipRefitInvoice(input: ShipRefitInput): ShipRefitInvoice
     damageHp,
     warnings: Array.from(new Set(warnings)),
   };
+}
+
+/**
+ * Which invoice lines the dry dock actually charges. Crew is always free, and
+ * cargo is free except for restocked Ship repair kits (1,000 gp each).
+ */
+export function isBillableRefitLine(line: ShipRefitLine): boolean {
+  if (line.kind === 'crew') return false;
+  if (line.kind === 'cargo') return line.cargoCategory === 'ship_repair_kit';
+  return true;
 }

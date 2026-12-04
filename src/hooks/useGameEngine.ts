@@ -3,7 +3,7 @@
 import { useRef, useCallback, useState, useEffect } from 'react';
 import { supabase } from '@/packages/infra/supabase';
 import { Unit, Hex, AllianceGroup, Formation, getOrganizationLevel } from '@/types/gameProtocol';
-import { computeEffectiveMovement, getFormationMultiplier } from '@/packages/units';
+import { computeEffectiveMovement, getFormationMultiplier, needsFullUnitResync } from '@/packages/units';
 import { applyFormationChange } from '@/packages/movement';
 import { nextLowerFormation } from '@/packages/movement';
 import { flyingFormationCap, movePoolMode, flyMax, moveBudgetUnit, passengerDrain, usesFlyPool } from '@/packages/movement';
@@ -20,8 +20,6 @@ import {
   cardStepsRemaining,
   clearCommandBonuses,
   planShipWeaponAutoLoad,
-  shipCaptainBridgeAutoload,
-  shipCaptainHero,
   shipCardCrewCount,
   shipCardLeaderTeam,
   shipHeroesOnCard,
@@ -48,7 +46,7 @@ interface UseGameEngineProps {
   isGM: boolean;
   freeMove: boolean;
   applyLocalUnit: (unitId: string, updates: Partial<Unit>) => void;
-  refreshUnitsByIds?: (ids: string[]) => Promise<void>;
+  refreshUnitsByIds?: (ids: string[], opts?: { force?: boolean }) => Promise<void>;
   setAllianceLocal?: (team: string, group: AllianceGroup) => void;
   setScenarioLocal?: (fields: Record<string, any>) => void;
   /** Optimistic local apply for ZONE commands (ground effects array). */
@@ -67,6 +65,9 @@ interface UseGameEngineProps {
   /** Authoritative re-read of `ship_spelljammer` rows touched by a SHIP command
    *  (keeps the frozen snapshot intact when a realtime payload omits it). */
   refreshShipsByIds?: (ids: string[]) => Promise<void>;
+  /** Full authoritative unit reload (the reload-equivalent fallback when an
+   *  undo/redo payload cannot be hydrated). */
+  refreshAllUnits?: () => Promise<void>;
   /** Ask the table how many troops are caught by an 'entry' zone (default: all). */
   requestEntryTroops?: (actor: Unit, zone: GroundEffect) => Promise<number>;
 }
@@ -87,6 +88,7 @@ export function useGameEngine({
   setShipLocal,
   refreshMapData,
   refreshShipsByIds,
+  refreshAllUnits,
   requestEntryTroops,
 }: UseGameEngineProps) {
   const { addMessage, addError, addLocalMessage, addLocalError } = useMessageSync(scenarioId);
@@ -234,16 +236,29 @@ export function useGameEngine({
   );
 
   // Command headers no longer carry sub_steps; hydrate undo/redo rows before
-  // applying their deltas locally.
-  const hydrateCommandRows = useCallback(async (rows: CommandLogRow[]): Promise<CommandLogRow[]> => {
-    if (rows.length === 0) return rows;
+  // applying their deltas locally. A failed/missing hydration is reported as
+  // `incomplete` instead of silently substituting []: that empty payload is what
+  // made an undo consume a step while painting nothing (needing a 2nd undo).
+  const hydrateCommandRows = useCallback(async (rows: CommandLogRow[]): Promise<{ rows: CommandLogRow[]; incomplete: boolean }> => {
+    if (rows.length === 0) return { rows, incomplete: false };
     const ids = rows.map(row => row.id);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('scenario_command_substeps')
       .select('command_id, sub_steps')
       .in('command_id', ids);
+    if (error) {
+      console.error('[Undo/Redo] Substep hydration failed:', error);
+      return { rows, incomplete: true };
+    }
     const byId = new Map((data ?? []).map(row => [row.command_id, row.sub_steps]));
-    return rows.map(row => ({ ...row, sub_steps: byId.get(row.id) ?? [] }));
+    let incomplete = false;
+    const hydrated = rows.map(row => {
+      const steps = byId.get(row.id);
+      if (steps == null) incomplete = true;
+      return { ...row, sub_steps: (steps ?? []) as SubStep[] };
+    });
+    if (incomplete) console.warn('[Undo/Redo] Some command payloads were missing; forcing a full unit resync.');
+    return { rows: hydrated, incomplete };
   }, []);
 
   const execute = useCallback(
@@ -323,7 +338,7 @@ export function useGameEngine({
       // DM-owned unit placement/editing stays on the DM's own screen (isGM); an
       // explicit `localOnly` covers DM ship placement/roster commands.
       // The verbose variant is always recorded alongside the plain text; the
-      // "verbose combat" setting only decides which one is DISPLAYED.
+      // "verbose messages" setting only decides which one is DISPLAYED.
       const unitChange = actionType === 'EDIT_UNIT' || actionType === 'PLACE';
       const local = options?.localOnly || (unitChange && isGM);
       const msg = options?.message ?? description;
@@ -368,7 +383,8 @@ export function useGameEngine({
       await refreshUndoState();
       return null;
     }
-    const rows = await hydrateCommandRows(data as CommandLogRow[]);
+    const hydrated = await hydrateCommandRows(data as CommandLogRow[]);
+    const rows = hydrated.rows;
 
     // Optimistic revert (newest-first, mirroring the server); realtime confirms.
     // Stamp each reverted unit with its command's authoritative seq so the realtime
@@ -381,8 +397,13 @@ export function useGameEngine({
     // reorder events, leaving local state divergent (e.g. a hero still marked
     // attached after an undo) - and the NEXT command computed from that stale
     // local state would corrupt the DB. The DB is the only truth after an undo.
-    if (refreshUnitsByIds) {
-      await refreshUnitsByIds(touchedUnitIds(rows));
+    // `force` bypasses the revision guard: the undo RPC is the latest state, so
+    // this refetch must win even if a realtime event bumped the revision.
+    const touched = touchedUnitIds(rows);
+    if (needsFullUnitResync(hydrated.incomplete, touched)) {
+      if (refreshAllUnits) await refreshAllUnits();
+    } else if (refreshUnitsByIds) {
+      await refreshUnitsByIds(touched, { force: true });
     }
     if (refreshShipsByIds) {
       const ids = touchedShipIds(rows);
@@ -392,7 +413,7 @@ export function useGameEngine({
     addMessage(rows.length > 1 ? `Undid: ${rows[0].description} - ${rows.length} items` : `Undid: ${rows[0].description}`);
     refreshUndoState();
     return rows;
-  }, [scenarioId, addMessage, refreshUndoState, applyDeltas, touchedUnitIds, refreshUnitsByIds, refreshShipsByIds, touchedShipIds, hydrateCommandRows]);
+  }, [scenarioId, addMessage, refreshUndoState, applyDeltas, touchedUnitIds, refreshUnitsByIds, refreshAllUnits, refreshShipsByIds, touchedShipIds, hydrateCommandRows]);
 
   const redo = useCallback(async (): Promise<CommandLogRow[] | null> => {
     const fresh = await refreshUndoState();
@@ -411,7 +432,8 @@ export function useGameEngine({
       await refreshUndoState();
       return null;
     }
-    const rows = await hydrateCommandRows(data as CommandLogRow[]);
+    const hydrated = await hydrateCommandRows(data as CommandLogRow[]);
+    const rows = hydrated.rows;
 
     // Optimistic re-apply (chronological); realtime confirms.
     for (const entry of rows) {
@@ -420,8 +442,11 @@ export function useGameEngine({
 
     // Authoritative refetch - same rationale as undo (local/DB divergence would
     // corrupt the next command computed from stale local state).
-    if (refreshUnitsByIds) {
-      await refreshUnitsByIds(touchedUnitIds(rows));
+    const touched = touchedUnitIds(rows);
+    if (needsFullUnitResync(hydrated.incomplete, touched)) {
+      if (refreshAllUnits) await refreshAllUnits();
+    } else if (refreshUnitsByIds) {
+      await refreshUnitsByIds(touched, { force: true });
     }
     if (refreshShipsByIds) {
       const ids = touchedShipIds(rows);
@@ -431,7 +456,7 @@ export function useGameEngine({
     addMessage(rows.length > 1 ? `Redid: ${rows[0].description} - ${rows.length} items` : `Redid: ${rows[0].description}`);
     refreshUndoState();
     return rows;
-  }, [scenarioId, addMessage, refreshUndoState, applyDeltas, touchedUnitIds, refreshUnitsByIds, refreshShipsByIds, touchedShipIds, hydrateCommandRows]);
+  }, [scenarioId, addMessage, refreshUndoState, applyDeltas, touchedUnitIds, refreshUnitsByIds, refreshAllUnits, refreshShipsByIds, touchedShipIds, hydrateCommandRows]);
 
   const canUndo = useCallback((): boolean => {
     return !!undoStateRef.current?.undo?.canUndo;
@@ -1265,6 +1290,15 @@ export function useGameEngine({
         // alone would leave them locked forever).
         if (turnAdvanced && ship.sailMaxStep) changes.push({ field: 'sailMaxStep', from: ship.sailMaxStep, to: 0 });
         if (turnAdvanced && ship.sailTrimStep) changes.push({ field: 'sailTrimStep', from: ship.sailTrimStep, to: 0 });
+        // The MC-0 free-turn window is per alliance turn (wildspace also checks
+        // the ship step in the runtime helper).
+        if (turnAdvanced && ship.helmTurnState?.hex) {
+          changes.push({ field: 'helmTurnState', from: ship.helmTurnState, to: { turn: 0, step: 0, hex: '' } });
+        }
+        // The repair skill bonus and the one-component-per-turn limit reopen
+        // when the turn number advances.
+        if (turnAdvanced && ship.repairBonusTurn) changes.push({ field: 'repairBonusTurn', from: ship.repairBonusTurn, to: 0 });
+        if (turnAdvanced && ship.componentRepairTurn) changes.push({ field: 'componentRepairTurn', from: ship.componentRepairTurn, to: 0 });
         // An unspent captaincy bonus expires at end of turn.
         if (turnAdvanced) {
           const clearedBonuses = clearCommandBonuses(ship.cardState);
@@ -1294,24 +1328,9 @@ export function useGameEngine({
         const nextReload = { ...(ship.reload ?? {}) };
         let nextCardState = { ...(ship.cardState ?? {}) };
         const mode = wildspace ? 'wildspace' as const : 'atmosphere' as const;
-        // A captain on a functional, crewed bridge loads every weapon for free
-        // on the captain's side turn (no card steps, no hero/crew gate).
-        const captain = shipCaptainBridgeAutoload(ship, args.units)
-          ? shipCaptainHero(ship, args.units)
-          : null;
-        const captainGroup = captain ? allianceOf(captain.team, args.alliances) : null;
-        const captainLoads = captainGroup !== null && captainGroup === next;
         let reloadChanged = false;
         let cardStateChanged = false;
         for (const card of cards) {
-          if (captainLoads) {
-            const prev = nextReload[card.key] ?? { progress: 0, armed: false };
-            if (!prev.armed) {
-              nextReload[card.key] = { progress: 0, armed: true };
-              reloadChanged = true;
-            }
-            continue;
-          }
           // Weapon control is per card: its leader's side clocks the crew
           // auto-load, independently of the helmsman. Hero on the card still
           // suppresses auto-load (manual load spends a hero action).

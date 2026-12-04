@@ -268,6 +268,9 @@ as applied in the notes — check the live DB before relying on it).
 | 195 | Command notice table + compact `fallen` summary; `scenario_command_log` leaves the Realtime publication (superseded by 196) | pending |
 | 196 | Physical command payload split: `scenario_command_substeps`, drop `scenario_command_log.sub_steps`, remove the notice table and republish the header row | pending |
 | 197 | Restore the proven per-change `apply_substeps_core` after the 194 coalescing helper failed to update units; drop the coalescing helpers | pending |
+| 198 | Ship repair turn tracking: `ship_spelljammer.repair_bonus_turn`/`component_repair_turn` + ship field mapping | pending |
+| 199 | MC-0 free-turn window: `ship_spelljammer.helm_turn_state` jsonb + ship field mapping | pending |
+| 200 | Rename `scenarios.verbose_combat` to `verbose_messages` (the setting now covers all messages) | pending |
 
 ### Verify what's actually applied
 

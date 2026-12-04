@@ -6,6 +6,7 @@
 import { ShipBuild } from './shipStats';
 import {
   COMPONENT_NAMES,
+  componentById,
   componentByName,
   weaponById,
   type CheckStat,
@@ -15,7 +16,7 @@ import { deckOrderedCardKeys, findCardSlot } from './deckLayout';
 import { ShipDeckRegion } from '@/types/ship';
 import { survivingSailRudder, shipHitCards } from './shipCombat';
 
-export type ShipStationKind = 'helm' | 'bridge' | 'rudder' | 'sail' | 'weapon';
+export type ShipStationKind = 'helm' | 'bridge' | 'rudder' | 'sail' | 'weapon' | 'component';
 
 export interface ShipStationCard {
   key: string;
@@ -41,11 +42,13 @@ export function shipStationStats(kind: ShipStationKind): CheckStat[] {
     case 'rudder': return ['int'];
     case 'sail': return ['con'];
     case 'weapon': return ['dex'];
+    // Generic crewed components (e.g. Scorpion Legs) need bodies, not a check.
+    case 'component': return [];
   }
 }
 
 /** Primary station stat (single-stat shorthand for labels and defaults). */
-export function shipStationStat(kind: ShipStationKind): CheckStat {
+export function shipStationStat(kind: ShipStationKind): CheckStat | undefined {
   return shipStationStats(kind)[0];
 }
 
@@ -56,6 +59,7 @@ export function shipStationCheckLabel(kind: ShipStationKind): string {
     case 'rudder': return 'Rudder';
     case 'sail': return 'Sail';
     case 'weapon': return 'Weapon';
+    case 'component': return 'Crew';
   }
 }
 
@@ -139,6 +143,30 @@ export function shipStationCards(build: ShipBuild, options: ShipStationOptions =
         crewRequired: Math.max(0, Math.ceil(weapon.crew)),
         kind: 'weapon',
       });
+    }
+  }
+
+  // Optional components with crew slots (e.g. Scorpion Legs) are real stations:
+  // their deck card renders hollow crew circles and must join Auto/Fill. Hull is
+  // the one explicit exclusion (a repair station, not an operating station);
+  // zero-crew parts need no crew. Keys follow the deck layout: `optional:<id>`
+  // (one combined card) or `optional:<id>:N` (one card per unit).
+  for (const row of build.templateComponents) {
+    const component = componentById(build.components, row.componentId);
+    if (!component.name || component.crew <= 0) continue;
+    if (component.name === COMPONENT_NAMES.hull) continue;
+    const base = `optional:${row.componentId}`;
+    const layoutKeys = build.deckLayout
+      ? deckOrderedCardKeys(build.deckLayout).filter(k => k === base || k.startsWith(`${base}:`))
+      : [];
+    if (build.deckLayout && layoutKeys.length === 0) continue; // not placed on the deck
+    const keys = layoutKeys.length > 0 ? layoutKeys : [base];
+    for (const key of keys) {
+      const combined = key === base;
+      const crew = combined
+        ? Math.ceil(component.crew * Math.max(1, row.count))
+        : Math.ceil(component.crew);
+      byKey.set(key, { key, name: component.name, crewRequired: Math.max(0, crew), kind: 'component' });
     }
   }
 

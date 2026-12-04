@@ -10,8 +10,9 @@
 //                       cannot be undone
 //   Cancel              close the window locally
 //
-// No invoice is stored: the cost is regenerated from the design difference. Crew
-// and cargo changes are shown but never charged.
+// No invoice is stored: the cost is regenerated from the design difference.
+// Crew and most cargo changes are shown but never charged; restocked Ship repair
+// kits are the exception (1,000 gp each).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
@@ -32,10 +33,11 @@ import {
   campaignPreviousVersion,
   computeShipBuild,
   computeShipRefitInvoice,
+  destroyedBoxCount,
+  isBillableRefitLine,
   mapShipCargoRow,
   normalizeCargoManifest,
   romanNumeral,
-  shipHullDestroyed,
 } from '@/packages/ships';
 import { alphaLabel } from '@/packages/units';
 import { supabase } from '@/packages/infra/supabase';
@@ -183,10 +185,9 @@ export function DryDockWindow({
     return () => { cancelled = true; };
   }, []);
 
-  /** Cost summary: labour + equipment only (crew and cargo are never charged). */
-  /** Labour + equipment only; crew and cargo are never charged. */
+  /** Cost summary: billable labour, equipment, box repairs and kits only. */
   const summarize = (invoice: ReturnType<typeof computeShipRefitInvoice>) => {
-    const lines = invoice.lines.filter(line => line.kind !== 'crew' && line.kind !== 'cargo');
+    const lines = invoice.lines.filter(isBillableRefitLine);
     return {
       ...invoice,
       lines,
@@ -207,6 +208,7 @@ export function DryDockWindow({
         currentHp: ship.shipHp,
         minHp: minHpAttained,
         maxHp: ship.shipHpMax,
+        lostBoxes: destroyedBoxCount(ship.boxState),
       },
     });
     return summarize(invoice);
@@ -226,6 +228,7 @@ export function DryDockWindow({
         currentHp: previous.shipHp,
         minHp: previous.minHpAttained,
         maxHp: previous.shipHpMax,
+        lostBoxes: destroyedBoxCount(previous.damage),
       },
     });
     return summarize(invoice);
@@ -234,9 +237,6 @@ export function DryDockWindow({
   const buildRefit = (template: ShipTemplate): DryDockSaveArgs => {
     if (!before || !beforeTemplate || !beforeBuild || !beforeStats || !catalogs) {
       throw new Error('The dry dock has not finished loading the ship catalogs.');
-    }
-    if (shipHullDestroyed(before, ship.boxState)) {
-      throw new Error('The hull is destroyed; this ship cannot be repaired or refitted.');
     }
     if (template.totalMass !== beforeTemplate.totalMass) {
       throw new Error('Total ship mass is fixed in dry dock.');

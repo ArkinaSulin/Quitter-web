@@ -95,12 +95,61 @@ describe('shipStationCards', () => {
     expect(names).not.toContain('Cargo');
   });
 
+  it('includes crewed optional components (Scorpion Legs), excluding Hull', () => {
+    const legs: ShipComponent = {
+      id: 'comp-legs', name: 'Scorpion Legs', mass: 1, crew: 1, cost: 0,
+      hittable: true, builtIn: false, canCombine: false, dt: 15,
+    };
+    const pump: ShipComponent = {
+      id: 'comp-pump', name: 'Bilge pump', mass: 1, crew: 1, cost: 0,
+      hittable: true, builtIn: false, canCombine: true, dt: 15,
+    };
+    const finial: ShipComponent = {
+      id: 'comp-finial', name: 'Finial', mass: 1, crew: 0, cost: 0,
+      hittable: true, builtIn: false, canCombine: true, dt: 15,
+    };
+    const withOptional = build({
+      components: [...COMPONENTS, legs, pump, finial],
+      templateComponents: [
+        { componentId: 'comp-legs', count: 2 },
+        { componentId: 'comp-pump', count: 2 },
+        { componentId: 'comp-finial', count: 1 },
+      ],
+      deckLayout: {
+        version: 2,
+        bow: [],
+        stern: [],
+        port: [],
+        body: [
+          [{ cardKey: 'optional:comp-legs:0' }],
+          [{ cardKey: 'optional:comp-legs:1' }],
+          [{ cardKey: 'optional:comp-pump' }],
+          [{ cardKey: 'optional:comp-finial' }],
+        ],
+        starboard: [],
+      },
+    });
+    const comps = shipStationCards(withOptional).filter(c => c.kind === 'component');
+    // One card per unit for the legs, one combined card for the pump; zero-crew
+    // parts and the Hull are not stations.
+    expect(comps.map(c => c.key)).toEqual([
+      'optional:comp-legs:0',
+      'optional:comp-legs:1',
+      'optional:comp-pump',
+    ]);
+    expect(comps.map(c => c.crewRequired)).toEqual([1, 1, 2]);
+    expect(comps.map(c => c.name)).toEqual(['Scorpion Legs', 'Scorpion Legs', 'Bilge pump']);
+    expect(shipStationCards(withOptional).map(c => c.name)).not.toContain('Hull');
+  });
+
   it('maps station kinds to their check stat', () => {
     expect(shipStationStat('helm')).toBe('wis');
     expect(shipStationStat('bridge')).toBe('int');
     expect(shipStationStat('rudder')).toBe('int');
     expect(shipStationStat('sail')).toBe('con');
     expect(shipStationStat('weapon')).toBe('dex');
+    expect(shipStationStats('component')).toEqual([]);
+    expect(shipStationStat('component')).toBeUndefined();
   });
 
   it('gives the Helmsman the higher of Wisdom or Intelligence', () => {

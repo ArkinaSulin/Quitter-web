@@ -273,6 +273,7 @@ describe('shipHelmOwner', () => {
     const owner = shipHelmOwner(ship({ [HELM]: { heroId: 'h1' } }), [hero('h1', HELM, 'blue')]);
     expect(owner.hero?.id).toBe('h1');
     expect(owner.team).toBe('blue');
+    expect(owner.cardKey).toBe(HELM);
   });
 
   it('falls back to the crew team when the helm is unheroed', () => {

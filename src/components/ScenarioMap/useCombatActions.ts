@@ -6,7 +6,7 @@
 // end/overrun helpers. Owns the attack-related soft-enforcement states.
 import { useCallback, useRef, useState } from 'react';
 import { Unit, AllianceGroup, Formation, SizeCategory, Hex, hexDistance, UnitEffect, GroundEffect, getOrganizationLevel } from '@/types/gameProtocol';
-import { resolveCombatSequence, determineCombatPosition, suppressRetaliation, rollDamageDetailed, computeAttackCount, combatRollMode, rollWarMachineHits, CombatOutcome, AttackerHeroProfile, wallCoverAgainst, attachedDefenderHeroShare, protectedHeroHost, inHostRearCone } from '@/packages/combat';
+import { resolveCombatSequence, determineCombatPosition, suppressRetaliation, rollDamageDetailed, computeAttackCount, combatRollMode, rollWarMachineHits, CombatOutcome, AttackerHeroProfile, wallCoverAgainst, attachedDefenderHeroShare, protectedHeroHost, inHostRearCone, rangedReachDistance } from '@/packages/combat';
 import { canMeleeTarget, canRangedTarget, getEffectivePosition } from '@/packages/movement';
 import { isProtectedHero } from '@/packages/units';
 import { isChargeOverEligible, computeChargeOverLandingHex, buildSwoopDropPlan as buildSwoopPlan, SwoopDropPlan } from '@/packages/combat';
@@ -15,7 +15,7 @@ import { selectPursuer, pursuitScatters } from '@/packages/morale';
 import { getSetting } from '@/packages/infra';
 import { unitAttackCap } from '@/packages/combat';
 import { nextLowerFormation } from '@/packages/movement';
-import { isUnitRouted, computeEffectiveMoraleModifier, shouldRout, computeThreatRating, isInKillZone, isHeroMoraleBoostEnabled, isZocPursuitEnabled } from '@/packages/morale';
+import { isUnitRouted, computeEffectiveMoraleModifier, shouldRout, computeThreatRating, isInKillZone, isHeroMoraleBoostEnabled, isZocPursuitEnabled, withCombatantSnapshots } from '@/packages/morale';
 import { isHostile, sameAlliance, allianceOf, facingToward } from '@/packages/primitives';
 import { FISTS_WEAPON, isMeleeWeapon, findFirstMeleeWeaponIndex, isMeleeReachable, computeWeaponSwitchAc, attackKind, canWeaponAttack, defaultAttackWeaponIndex } from '@/packages/combat';
 import { meleeElevationFor, flyingFormationCap, flyMax, moveBudgetUnit, parseClimbTo, isAirborne, computeMoveBudget, computeHeroMoveBudget, structureClimbPerStep10 } from '@/packages/movement';
@@ -142,6 +142,13 @@ export function useCombatActions(deps: CombatActionsDeps) {
     gridRadius,
   } = deps;
 
+  // Live roster: a long-lived callback (AI batch, resumed confirm) can hold an
+  // older render's `units`; the morale check must see units that moved earlier
+  // in the same activation. The acting attacker/target are additionally
+  // overridden in the morale roster (see `withCombatantSnapshots`).
+  const unitsRef = useRef(units);
+  unitsRef.current = units;
+
   const [pendingAttack, setPendingAttack] = useState<PendingAttack | null>(null);
   const [pendingAttackCap, setPendingAttackCap] = useState<PendingAttackCap | null>(null);
   const [pendingChargeAttack, setPendingChargeAttack] = useState<PendingChargeAttack | null>(null);
@@ -185,6 +192,9 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // it owns none. Magic weapons always act at range; everything beyond adjacency
     // is a ranged attack (thrown/shot).
     const dist = hexDistance(attacker.hex, target.hex);
+    // Vertical-adjusted reach (each 10 ft climbed adds 1 hex; descending never
+    // extends). Shared with the attack-request range gate below.
+    const reachDist = rangedReachDistance(dist, attacker.elevation ?? 0, target.elevation ?? 0);
     const isAdjacent = isMeleeReachable(attacker, target, structures, structureTemplates);
     let attackerSwitchIdx: number | null = null;
     let defenderSwitchIdx: number | null = null;
@@ -253,10 +263,10 @@ export function useCombatActions(deps: CombatActionsDeps) {
         }
       } else {
         const activeMax = activeHeroWeapon ? (activeHeroWeapon.maxRange ?? activeHeroWeapon.range ?? 1) : 0;
-        if (activeHeroWeapon && !activeHeroWeapon.isHealing && activeMax >= dist) {
+        if (activeHeroWeapon && !activeHeroWeapon.isHealing && activeMax >= reachDist) {
           attackerHeroWeapon = activeHeroWeapon;
         } else {
-          const reaching = weaponIndicesReaching(heroWeapons, frontAttachedHero.activeWeaponIndex ?? 0, dist);
+          const reaching = weaponIndicesReaching(heroWeapons, frontAttachedHero.activeWeaponIndex ?? 0, reachDist);
           if (reaching.length > 0) { attackerHeroWeapon = heroWeapons[reaching[0]]; heroWeaponSwitchIdx = reaching[0]; }
         }
       }
@@ -276,9 +286,15 @@ export function useCombatActions(deps: CombatActionsDeps) {
       ? (attacker.isHero ? attacker : attackerHeroUnit)
       : null;
     const willInspire = !!inspirationHero && !inspirationHero.heroicInspirationActive;
-    const moraleUnits = willInspire
-      ? units.map(u => (u.id === inspirationHero!.id ? { ...u, heroicInspirationActive: true } : u))
-      : units;
+    // The morale roster must reflect the JUST-RESOLVED combat: an atomic
+    // move+attack (swoop, climb, pursuit) passes an attacker/target at a hex or
+    // elevation the store has not applied yet. Substituting those snapshots by id
+    // is what lets a swooping flyer's same-hex kill zone count for the break.
+    const roster = unitsRef.current;
+    const motivatedRoster = willInspire
+      ? roster.map(u => (u.id === inspirationHero!.id ? { ...u, heroicInspirationActive: true } : u))
+      : roster;
+    const moraleUnits = withCombatantSnapshots(motivatedRoster, [attacker, target]);
     // Combat uses the post-switch state: a two-handed melee draw drops the shield
     // (-2 AC) before AGR / first-strike / retaliation resolve.
     const effAttacker = attackerSwitchIdx !== null
@@ -692,7 +708,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
         ? formatStrikeDetail(firstStrikeJoiner, attackerHeroWeapon!.attackBonus + formationAtkMod, targetAcCovered, attackerHeroWeapon!.damageDice, isChargingAttack, firstStrikeJoinerDamage)
       : '';
     // One clause per line. `desc` is the plain log/summary; `msgDesc` is the full
-    // verbose text - always recorded, only DISPLAYED when verbose combat is on.
+    // verbose text - always recorded, only DISPLAYED when verbose messages is on.
     desc += `\n${firstStriker.unitName} strikes first`;
     msgDesc += `\n${firstStriker.unitName} strikes first`;
     if (joinerActive) {
@@ -851,6 +867,16 @@ export function useCombatActions(deps: CombatActionsDeps) {
       const attModUnit = { ...attacker, currentUnitHp: newAttackerHp };
       attMoraleBreak = attModUnit.baseMorale + attModUnit.currentMoraleModifier + computeEffectiveMoraleModifier(attModUnit, moraleUnits, alliances, formationsMap[attacker.currentFormation] ?? null);
       attackerRouted = !attackerKilled && shouldRout(attModUnit, moraleUnits, alliances, formationsMap[attacker.currentFormation] ?? null);
+    }
+
+    // Verbose-only diagnostic: the morale value actually used for the check. The
+    // tooltip recomputes live, and later moves can change it, so comparing the
+    // two is misleading - state the check-time value explicitly.
+    if (!target.ignoreMoraleChecks) {
+      msgDesc += `\n${target.unitName} morale ${defModUnit.baseMorale + defEffectiveMod}${defenderRouted ? ' (routed)' : ''}`;
+    }
+    if (damageToAttacker > 0 && !attacker.ignoreMoraleChecks) {
+      msgDesc += `\n${attacker.unitName} morale ${attMoraleBreak}${attackerRouted ? ' (routed)' : ''}`;
     }
 
     // The full verbose text is always recorded on the message; `chained` preserves
@@ -1231,10 +1257,16 @@ export function useCombatActions(deps: CombatActionsDeps) {
       actionsAvailable: spend.actionsAvailable,
       chargeDistance: (attacker.chargeDistance ?? 0) + plan.cost,
     };
-    const result = await performAttack(adjusted, target, plan.overBudget, { isCharging: true, prependSubSteps: prepend, attackFrom: { ...attacker.hex } });
+    // Two separate commands (not one atomic ATTACK): commit the SWOOP LANDING
+    // first, then the free charge attack from the landed position. This matches a
+    // ground charge, gives each step its own undo, and means the attack's morale
+    // check sees the flyer already above the target.
+    const landed = await execute('MOVE', prepend, `${attacker.unitName} swoops onto ${target.unitName}`);
+    if (!landed) return;
+    const result = await performAttack(adjusted, target, plan.overBudget, { isCharging: true, attackFrom: { ...attacker.hex } });
     if (!result) return;
     await finishChargeAfterAttack(adjusted, target, result);
-  }, [units, buildSwoopDropPlan, performAttack, finishChargeAfterAttack]);
+  }, [units, buildSwoopDropPlan, performAttack, finishChargeAfterAttack, execute]);
 
   const handleAttackRequest = useCallback(async (attackerId: string, targetId: string, opts?: { forceCast?: boolean; forceAction?: boolean; weaponIndex?: number; heroJoin?: boolean; heroOverBudget?: boolean; mainTarget?: 'mount' | 'rider'; damageDice?: string }) => {
     let attacker = units.find(u => u.id === attackerId);
@@ -1272,9 +1304,8 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const dist = hexDistance(attacker.hex, target.hex);
     // Ranged vertical rule (distance-side): each 10 ft of CLIMB adds 1 hex of
     // effective range; shooting DOWN never extends the horizontal cap. So the
-    // reach cap uses horizontal + climb only.
-    const upHex = Math.max(0, Math.floor((((target.elevation ?? 0) - (attacker.elevation ?? 0))) / 10));
-    const reachDist = dist + upHex;
+    // reach cap uses horizontal + climb only. Shared with `performAttack`.
+    const reachDist = rangedReachDistance(dist, attacker.elevation ?? 0, target.elevation ?? 0);
     // Melee needs horizontal adjacency AND a vertical gap of at most 10 ft.
     const isAdjacent = isMeleeReachable(attacker, target, structures, structureTemplates);
 
@@ -1534,6 +1565,8 @@ export function useCombatActions(deps: CombatActionsDeps) {
           wis: target.wisSav ?? 0,
           cha: target.chaSav ?? 0,
         },
+        // An area spell with N attacks places up to N blast shapes (FIFO above N).
+        maxMarkers: Math.max(1, weapon.numberOfAttacks ?? 1),
       });
       return;
     }

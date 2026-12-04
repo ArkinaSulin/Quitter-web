@@ -173,6 +173,25 @@ export function manualShipWeaponLoad(
   };
 }
 
+/**
+ * Captain-ordered batch load: advance up to `steps` reload progress in one
+ * order. The caller has already limited `steps` to the weapon card's remaining
+ * card steps and the reload that is still needed.
+ */
+export function batchShipWeaponLoad(
+  state: ShipWeaponReloadState | null | undefined,
+  reloadSteps: number,
+  steps: number,
+): ShipWeaponReloadState {
+  const needed = Math.max(0, Math.floor(reloadSteps));
+  if (needed === 0) return { progress: 0, armed: true };
+  const base = Math.max(0, Math.min(needed, Math.floor(state?.progress ?? 0)));
+  const remaining = needed - base;
+  const loads = Math.min(Math.max(0, Math.floor(steps)), remaining);
+  const progress = base + loads;
+  return { progress, armed: progress >= needed };
+}
+
 export interface ShipWeaponAutoLoadArgs {
   reloadSteps: number;
   mode: 'atmosphere' | 'wildspace';

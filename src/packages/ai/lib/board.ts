@@ -40,7 +40,7 @@ import {
   structureClimbCostBetween,
   crossedClosedDoorBetween,
 } from '@/packages/movement';
-import { computeOccupiedHexes, computeThreatHexes, makeBlockedEdge, makeCostOfHex, TerrainCosts } from '@/packages/world';
+import { airOccupiedHexes, computeOccupiedHexes, computeThreatHexes, makeBlockedEdge, makeCostOfHex, TerrainCosts } from '@/packages/world';
 import { StructureTemplate } from '@/types/structure';
 import { unitIgnoresClimb } from '@/packages/effects';
 import { AiArchetype, AiPlanContext } from './types';
@@ -311,14 +311,17 @@ export function movementContextFor(
   const surface = unitSurface(unit, ctx);
   const airborne = mode === 'fly' || isAirborne(unit.elevation, surface);
   const visible = working.filter(w => !w.hidden);
-  // Airborne movers occupy the single air slot; ground movers occupy the ground slot.
-  const occupied = computeOccupiedHexes(visible, unit.id, airborne ? Math.max(1, surface) : surface);
+  // Airborne movers occupy the single air slot; standing movers occupy their surface.
+  const surfaceOfHex = (h: Hex) => structureSurfaceAt(h, structures, templates);
+  const occupied = airborne
+    ? airOccupiedHexes(visible, unit.id, surfaceOfHex)
+    : computeOccupiedHexes(visible, unit.id, surface);
   const threat = computeThreatHexes(visible, unit.id, ctx.alliances, ctx.formations, structures, templates);
   const passThrough = new Set<string>(Array.from(doorPassThroughHexes(structures, templates, occupied)));
-  for (const k of Array.from(loosePassThroughHexes(visible, unit, ctx.formations, ctx.alliances, airborne ? 'fly' : 'ground', surface))) {
+  for (const k of Array.from(loosePassThroughHexes(visible, unit, ctx.formations, ctx.alliances, airborne ? 'fly' : 'ground', surface, surfaceOfHex))) {
     passThrough.add(k);
   }
-  if (airborne) for (const k of Array.from(friendlyAirPassThroughHexes(visible, unit, ctx.alliances))) passThrough.add(k);
+  if (airborne) for (const k of Array.from(friendlyAirPassThroughHexes(visible, unit, ctx.alliances, surfaceOfHex))) passThrough.add(k);
   const movementMultipliers: Record<string, number> = {};
   for (const [name, f] of Object.entries(ctx.formations)) movementMultipliers[name] = f.movement_multiplier;
   const rawCostOfHex = makeCostOfHex(ctx.terrainCosts ?? null, ctx.walls, {

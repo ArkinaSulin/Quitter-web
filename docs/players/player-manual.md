@@ -777,7 +777,7 @@ as `HP ÷ troop HP`.
    attacker 100 HP → 86 → 9 troops left
 ```
 
-Every roll lands in the **message log**; if the GM enables **verbose combat**
+Every roll lands in the **message log**; if the GM enables **verbose messages**
 in Settings, the log also prints every d20 and damage face so you can verify
 the math.
 
@@ -1412,7 +1412,8 @@ player) and GM-only groups.
 - **AI assist** — show the AI tab.
 - **Allow players to use AI assist** — let an assigned player run it on their
   side's turn.
-- **Verbose combat** — show every dice roll in the log (great for teaching).
+- **Verbose messages** — show the full detail behind every result in the log
+  (dice rolls, modifiers, target numbers; great for teaching).
   Every message records its full detail regardless; this toggle only changes
   what is **displayed**, so turning it on mid-game reveals the rolls for the
   whole history.

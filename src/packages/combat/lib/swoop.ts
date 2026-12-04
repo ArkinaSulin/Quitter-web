@@ -14,8 +14,8 @@ import {
   MapStructures,
   structureSurfaceAt,
 } from '@/packages/movement';
-import { computeOccupiedHexes, computeThreatHexes } from '@/packages/world';
-import { facingToward } from '@/packages/primitives';
+import { airOccupiedHexes, computeThreatHexes } from '@/packages/world';
+import { facingToward, isHostile } from '@/packages/primitives';
 import { StructureTemplate } from '@/types/structure';
 import { isSwooping } from './chargeStance';
 
@@ -46,7 +46,7 @@ export function buildSwoopDropPlan(attacker: Unit, target: Unit, ctx: SwoopConte
 
   const maxMP = flyMax(attacker);
   const budgetUnit = moveBudgetUnit(attacker, 'fly');
-  const occupied = computeOccupiedHexes(ctx.units, attacker.id, 1);
+  const occupied = airOccupiedHexes(ctx.units, attacker.id, h => structureSurfaceAt(h, ctx.structures, ctx.structureTemplates));
   const threatHexes = computeThreatHexes(ctx.units, attacker.id, ctx.alliances, ctx.formations, ctx.structures, ctx.structureTemplates);
   const loose = isLooseUnit(attacker, ctx.formations[attacker.currentFormation]);
   const facing = loose ? facingToward(attacker.hex, target.hex) : attacker.facing;
@@ -72,4 +72,32 @@ export function buildSwoopDropPlan(attacker: Unit, target: Unit, ctx: SwoopConte
     maxMP,
     overBudget: !affordable,
   };
+}
+
+/** Outcome of a swoop drop for the UI's targeting mode. */
+export type SwoopDropVerdict = { ok: true } | { ok: false; message: string };
+
+/**
+ * Why a swoop drop is (not) allowed. Shared by every UI path so a refused drop
+ * always produces the SAME message in the Messages log, without ending the
+ * swoop. `target` is the unit on the dropped hex, or null for an empty hex.
+ */
+export function swoopDropVerdict(attacker: Unit, target: Unit | null, ctx: SwoopContext): SwoopDropVerdict {
+  const mustTarget = `${attacker.unitName} must swoop onto an enemy land unit - drop it on a target, or press Esc to end the swoop.`;
+  if (!isSwooping(attacker, structureSurfaceAt(attacker.hex, ctx.structures, ctx.structureTemplates))) {
+    return { ok: false, message: `${attacker.unitName} is not swooping.` };
+  }
+  if (!target) return { ok: false, message: mustTarget };
+  if (target.id === attacker.id || target.isDeleted) return { ok: false, message: mustTarget };
+  if (!isHostile(target.team, attacker.team, ctx.alliances)) {
+    return { ok: false, message: `${attacker.unitName} can only swoop an enemy - not ${target.unitName}.` };
+  }
+  const targetSurface = structureSurfaceAt(target.hex, ctx.structures, ctx.structureTemplates);
+  if (isAirborne(target.elevation, targetSurface)) {
+    return { ok: false, message: `${target.unitName} is airborne - a swoop can only land on a land target.` };
+  }
+  if (!buildSwoopDropPlan(attacker, target, ctx)) {
+    return { ok: false, message: `${attacker.unitName} cannot swoop ${target.unitName} from here - the landing is outside the charge route or the charge has not travelled far enough.` };
+  }
+  return { ok: true };
 }

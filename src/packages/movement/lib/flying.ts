@@ -2,7 +2,7 @@
 // Pure flying / elevation domain logic (Phase 2). Reused by movement, combat,
 // rendering and the AI. `canFly` is DERIVED: a unit flies when its aerial pool
 // (`flySpeed`) is > 0; `elevation > 0` means it is currently airborne.
-import { Unit, AllianceGroup, getOrganizationLevel } from '@/types/gameProtocol';
+import { Unit, Hex, AllianceGroup, getOrganizationLevel } from '@/types/gameProtocol';
 import { isUnitInteractable } from '@/packages/units';
 import { formationAtOrBelow } from '@/packages/movement/lib/formationCost';
 import { hexToPixel, sameAlliance } from '@/packages/primitives';
@@ -94,12 +94,20 @@ export function parseClimbTo(climbTo: string | null | undefined): { q: number; r
   return Number.isFinite(q) && Number.isFinite(r) ? { q, r } : null;
 }
 
-/** Hexes occupied by ELEVATED units (single air layer - one flyer per hex,
- *  regardless of elevation). Ground units never block a flyer. */
-export function airOccupiedHexes(allUnits: Unit[], excludeUnitId?: string): Set<string> {
+/** Hexes occupied by actually-AIRBORNE units (single air layer - one flyer per
+ *  hex, regardless of elevation). A unit STANDING on a structure top
+ *  (`elevation === surfaceAt(hex)`) is NOT airborne and lives in its surface's
+ *  standing layer, so it no longer blocks a flyer. Ground units never block a
+ *  flyer. Pass `surfaceOf` whenever the walkable surface can be non-zero. */
+export function airOccupiedHexes(
+  allUnits: Unit[],
+  excludeUnitId?: string,
+  surfaceOf?: (hex: Hex) => number,
+): Set<string> {
   return new Set(
     allUnits
-      .filter(u => isUnitInteractable(u) && u.id !== excludeUnitId && (u.elevation ?? 0) > 0)
+      .filter(u => isUnitInteractable(u) && u.id !== excludeUnitId
+        && isAirborne(u.elevation, surfaceOf ? surfaceOf(u.hex) : 0))
       .map(u => `${u.hex.q},${u.hex.r}`),
   );
 }
@@ -114,12 +122,13 @@ export function friendlyAirPassThroughHexes(
   allUnits: Unit[],
   mover: Pick<Unit, 'id' | 'team'>,
   alliances: Record<string, AllianceGroup>,
+  surfaceOf?: (hex: Hex) => number,
 ): Set<string> {
   const out = new Set<string>();
   for (const u of allUnits) {
     if (!isUnitInteractable(u) || u.id === mover.id) continue;
     if (!sameAlliance(u.team, mover.team, alliances)) continue;
-    if ((u.elevation ?? 0) > 0) out.add(`${u.hex.q},${u.hex.r}`);
+    if (isAirborne(u.elevation, surfaceOf ? surfaceOf(u.hex) : 0)) out.add(`${u.hex.q},${u.hex.r}`);
   }
   return out;
 }
@@ -137,8 +146,11 @@ export function elevationSliderRange(
   currentElevation: number,
   hexesMoved: number,
   groundOccupied: boolean,
+  /** Walkable surface at the destination (0 ground, 10/20 a structure top). The
+   *  hover minimum is `surface + 10`, so a flyer cannot land ON a roof occupant. */
+  surface = 0,
 ): { min: number; max: number; defaultValue: number } {
-  const min = groundOccupied ? 10 : 0;
+  const min = groundOccupied ? surface + 10 : 0;
   const max = Math.max(min, maxElevationAfter(currentElevation, hexesMoved));
   // A flyer cannot land (elevation 0) on a ground-occupied hex - it hovers above
   // it (min 10 ft). The default MUST be clamped into [min, max]: a grounded

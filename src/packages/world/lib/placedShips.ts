@@ -32,6 +32,8 @@ export interface PlacedShip {
   turnsSinceFacing?: number;
   /** Effective MC turn gate (base MC - rudder trim). */
   turnDistance?: number;
+  /** Destroyed (hull gone or HP 0): greyed, immobile, no speed readout. */
+  destroyed?: boolean;
 }
 
 function numberOr(value: unknown, fallback: number): number {

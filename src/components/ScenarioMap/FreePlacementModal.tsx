@@ -5,6 +5,7 @@
 // door level, ground, air) and lets the player pick one.
 
 import type { FreePlacementOption } from '@/packages/movement';
+import { ModalShell, ModalCard } from '@/components/shared/ModalShell';
 
 export interface FreePlacementRequest {
   title: string;
@@ -16,8 +17,8 @@ export interface FreePlacementRequest {
 
 export function FreePlacementModal({ request }: { request: FreePlacementRequest }) {
   return (
-    <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/50">
-      <div className="w-[420px] max-w-[94vw] rounded-xl border border-gray-700 bg-gray-900 p-5 shadow-2xl">
+    <ModalShell z={300}>
+      <ModalCard className="w-[420px] p-5">
         <p className="text-sm font-semibold text-white">{request.title}</p>
         {request.subtitle && <p className="mt-1 text-xs text-gray-400">{request.subtitle}</p>}
         <p className="mt-2 text-[11px] text-gray-500">Choose the level or host for this free placement.</p>
@@ -56,7 +57,7 @@ export function FreePlacementModal({ request }: { request: FreePlacementRequest 
             Cancel
           </button>
         </div>
-      </div>
-    </div>
+      </ModalCard>
+    </ModalShell>
   );
 }

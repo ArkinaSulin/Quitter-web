@@ -134,6 +134,24 @@ front; **Scattered** → all sides flank; **Routed** → all sides rear.
   is out of reach (`canWeaponAttack` / `weaponIndicesReaching`), so a siege engine
   can't fire point-blank. A `minCrew` field is stored for later (ships); no rule
   consumes it yet.
+- **`weaponIndicesReaching` is horizontal-only.** It checks `minRange`/`maxRange`
+  at one hex distance and skips healing weapons; callers add a unit's climbed
+  height to the distance before calling it. Unit-vs-ship eligibility
+  (`shipAttackWeaponIndices`) reuses it with the distance clamped to at least 1,
+  so a hero sharing the ship's hex treats the hull as adjacent (melee/personal
+  weapons are offered) while `minRange` still excludes a siege engine firing
+  point-blank. Vertical/wall-same-column reach lives in `isMeleeReachable`.
+- **Unit weapon class tags `(p)/(m)/(w)`.** Every unit-facing display of an
+  authored weapon name gets a runtime prefix: `(p) ` Personal, `(m) ` Magic,
+  `(w) ` War Machine (`unitWeaponType` / `weaponTypePrefix`, prepended by
+  `formatWeaponDisplay`). The prefix is display-only - it is derived on render
+  and is never written into `weapon.name` or `weaponString`. Classification uses
+  the explicit `attackClass` first, then legacy flags (war-machine flag, AoE
+  dimension, healing) and falls back to Personal. `classifyUnitShipAttack` and
+  the Weapon Editor's class selector share the same helper, so display, editing
+  and ship damage agree. Ship weapons are always war machines and carry no tag.
+  Surfaces: unit/weapon editors, the add-weapon library, weapon pickers, unit
+  and template tooltips, the context menu, and the deployed war-machine card.
 - **War-machine crew targets vs ships** (Weapon Editor **Max crew targets**,
   derived read-only): a penetrating unit war-machine hit against a ship rolls
   `1..N` living occupants on the struck card, capped by the crew and heroes
@@ -385,6 +403,36 @@ The entry is gated by the scenario `mounted_charge_enabled` setting (shown as
   landing hex empty, 2 MP affordable → ride over and land behind (a chained MOVE).
 - Still charging at your own End Turn → forfeit (clear charge + org drop).
 
+### Swoop targeting mode (UI lock)
+
+Declaring **Swoop!** arms a persistent targeting mode for that flyer
+(`ScenarioMap.swoopUnitId`, derived `swoopActive` while the unit is airborne and
+charging). It is the ONLY way to resolve a swoop - no free charge-corridor move
+while a swoop is declared:
+
+- The charge fan stays the only preview; the hovered target is never tinted.
+- A drop on an empty hex, a ship, an ally, an airborne unit, or a target
+  outside the charge route / short of `charge_full_distance` posts the shared
+  refusal from `combat/swoop.swoopDropVerdict` (same wording in every path) in
+  Messages and **does not end the mode**. The player can keep trying.
+- A legal **land** target (hostile, visible, standing on the ground or a
+  structure top, full-charge reach, affordable) opens the existing
+  Attack/Swoop modal. The swoop then resolves as **two commands**, matching a
+  ground charge: (1) the **landing** - `MOVE` + `ELEVATE` + `CHARGE` tick, then
+  (2) the **free charge attack** from the landed position. Undo reverts the
+  attack, then the landing. The attack ends the charge as usual.
+- Because the landing is committed first, the attack's morale check sees the
+  flyer already above the target (the roster also substitutes the resolved
+  combatants - see `09`).
+- **Esc**, the swoop toolbar's **End swoop**, or the context menu's **End swoop**
+  finish the charge via `performChargeEnd(unit, false)` (no org drop) and clear
+  the mode. The context-menu **End swoop / End charge** item is gated on the
+  **persisted** `isCharging` (not the local armed mode), so it is still available
+  after a reload that loses `swoopUnitId` and the toolbar - this is the only way
+  to abandon a declared charge/swoop without attacking. The mode also clears
+  itself if the unit stops charging (undo, turn change).
+- Other units and ships cannot be grabbed while armed.
+
 ## Pursue (disengaging a kill zone)
 
 Gated by `scenarios.zoc_pursuit_enabled` (default ON). When a unit **leaves a
@@ -484,13 +532,21 @@ resolves **each marker** (`resolveSpellDamage`) and sums the damage into one CAS
 command. Against a **hero** or a **1-troop** unit the same weapon resolves as a
 normal single-target ranged attack (no window).
 
+**Multi-attack area spells.** An area spell opens the same window with
+**`maxMarkers` = `max(1, numberOfAttacks)`** (own cast and reaction cast), so a
+`2x` spell can place two blast shapes; a further placement replaces the oldest
+(`appendReplacingOldest`). Every marker is resolved independently and the summed
+damage applies once. A ship firing an area weapon keeps one blast per shot, and a
+unit casting area magic at a **ship** uses the ship attack path (one blast per
+authored attack, each auto-hitting for at least one component box).
+
 ## Command shape
 
 An ATTACK command usually carries: optional WEAPON_SELECT sub-steps (auto-draw
 + AC change), the ATTACK sub-step (−1 action, +1 attacksUsed), DAMAGE
 sub-steps for both units + any hero damage, and chained ROUT entries for any
 units that break (see `09`). Undo reverts the whole exchange. Verbose-combat
-messages format the dice (see `units/verboseCombat.ts`).
+messages format the dice (see `units/verboseMessages.ts`).
 
 ## Upcast (damage-die count)
 

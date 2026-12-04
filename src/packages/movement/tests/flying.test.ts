@@ -107,6 +107,10 @@ describe('flying', () => {
     expect(elevationSliderRange(0, 2, true)).toEqual({ min: 10, max: 20, defaultValue: 10 });
     // Grounded over an EMPTY hex still defaults to 0 (may land).
     expect(elevationSliderRange(0, 1, false)).toEqual({ min: 0, max: 10, defaultValue: 0 });
+    // A ROOF occupant (surface 10) pushes the hover minimum to 20 - never roof height.
+    expect(elevationSliderRange(20, 2, true, 10)).toEqual({ min: 20, max: 40, defaultValue: 20 });
+    // An empty roof still allows landing at the ground level (elevation 0).
+    expect(elevationSliderRange(0, 2, false, 10).min).toBe(0);
   });
 
   it('carryRule', () => {

@@ -5,18 +5,40 @@
 
 import { ShipBuild } from './shipStats';
 import { ShipHitCard, shipHitCards } from './shipCombat';
-import { ShipSnapshot, shipHullDestroyed } from './shipRuntime';
+import { ShipSnapshot, shipHullCardKey } from './shipRuntime';
 
 /**
  * Every card that currently has at least one destroyed box. Hull is included:
- * a partially damaged hull can have one box restored, but a fully destroyed
- * hull has no repair station (see `shipHullDestroyed`).
+ * restoring a hull box is a dry-dock job, never a field repair.
  */
 export function shipDamagedCards(
   build: ShipBuild,
   boxState: Record<string, unknown> | null | undefined,
 ): ShipHitCard[] {
   return shipHitCards(build).filter(card => Number(boxState?.[card.key] ?? 0) > 0);
+}
+
+/**
+ * Damaged non-Hull cards a field repair may restore. Hull boxes are excluded:
+ * a field repair only heals ship HP; restoring a hull box needs a dry dock.
+ */
+export function shipRepairableComponentCards(
+  build: ShipBuild,
+  boxState: Record<string, unknown> | null | undefined,
+): ShipHitCard[] {
+  const hullKey = shipHullCardKey(build);
+  return shipDamagedCards(build, boxState).filter(card => card.key !== hullKey);
+}
+
+/** Total destroyed boxes on every card (the dry-dock restoration quantity). */
+export function destroyedBoxCount(
+  boxState: Record<string, unknown> | null | undefined,
+): number {
+  let total = 0;
+  for (const value of Object.values(boxState ?? {})) {
+    total += Math.max(0, Math.floor(Number(value) || 0));
+  }
+  return total;
 }
 
 /** Restore one box on a card (never below 0). Returns a new box-state map. */
@@ -58,17 +80,20 @@ export interface ShipPatchDamage {
   currentHp: number;
   minHp: number;
   maxHp: number;
+  /** Destroyed boxes restored at the dock (Hull included). */
+  lostBoxes: number;
 }
 
 /**
  * Dry-dock repair amounts. The crew patched the ship up with repair kits, so the
  * dock must strip the patch (current above the worst point) and then repair the
- * real damage (worst point to max).
+ * real damage (worst point to max). Destroyed boxes are restored separately.
  */
 export function computeShipPatchDamage(args: {
   currentHp: number;
   minHp: number | null | undefined;
   maxHp: number;
+  lostBoxes?: number;
 }): ShipPatchDamage {
   const maxHp = Math.max(0, Math.round(Number(args.maxHp) || 0));
   const currentHp = Math.max(0, Math.min(maxHp, Math.round(Number(args.currentHp) || 0)));
@@ -81,12 +106,50 @@ export function computeShipPatchDamage(args: {
     maxHp,
     patchedHp: Math.max(0, currentHp - minHp),
     damageHp: Math.max(0, maxHp - minHp),
+    lostBoxes: Math.max(0, Math.floor(Number(args.lostBoxes) || 0)),
   };
 }
 
+export interface HullRepairOutcome {
+  newHp: number;
+  gained: number;
+  /** The repair skill bonus was added to this roll. */
+  bonusApplied: boolean;
+  /** The repaired HP reached the 80% cap. */
+  capped: boolean;
+}
+
 /**
- * Whether a repair would change anything: HP below the 80% cap, or at least one
- * destroyed box on a card. A fully destroyed hull cannot be repaired.
+ * Resolve one field repair's HP healing. `bonusUsedThisTurn` comes from the
+ * repair-bonus turn field: only the first HP-healing repair of the turn adds the
+ * repair skill. HP never exceeds the 80% cap and never falls below the current
+ * value (a negative skill cannot damage the ship).
+ */
+export function resolveHullRepair(args: {
+  currentHp: number;
+  maxHp: number;
+  rollTotal: number;
+  skillBonus: number;
+  bonusUsedThisTurn: boolean;
+}): HullRepairOutcome {
+  const maxHp = Math.max(0, Math.round(Number(args.maxHp) || 0));
+  const currentHp = Math.max(0, Math.min(maxHp, Math.round(Number(args.currentHp) || 0)));
+  const cap = repairHpCap(maxHp);
+  if (currentHp >= cap) {
+    return { newHp: currentHp, gained: 0, bonusApplied: false, capped: true };
+  }
+  const bonusApplied = !args.bonusUsedThisTurn;
+  const roll = Math.max(0, Math.round(Number(args.rollTotal) || 0));
+  const bonus = bonusApplied ? Math.round(Number(args.skillBonus) || 0) : 0;
+  const newHp = Math.max(currentHp, Math.min(cap, currentHp + roll + bonus));
+  return { newHp, gained: newHp - currentHp, bonusApplied, capped: newHp >= cap };
+}
+
+/**
+ * Whether a field repair would change anything: HP below the 80% cap, or at
+ * least one damaged non-Hull card. Hull boxes are dry-dock only, so a hull that
+ * is merely damaged at full HP does not enable a field repair. A hull wreck has
+ * HP 0 and is blocked by the caller because the dry dock is its only recovery.
  */
 export function shipHasRepairableDamage(
   snapshot: ShipSnapshot | null | undefined,
@@ -96,7 +159,6 @@ export function shipHasRepairableDamage(
 ): boolean {
   const build = snapshot?.build;
   if (!build) return false;
-  if (shipHullDestroyed(snapshot, boxState)) return false;
   if (shipHp < repairHpCap(shipHpMax)) return true;
-  return shipDamagedCards(build, boxState).length > 0;
+  return shipRepairableComponentCards(build, boxState).length > 0;
 }

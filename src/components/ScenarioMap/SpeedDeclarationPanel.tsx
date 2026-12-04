@@ -100,7 +100,11 @@ export function SpeedDeclarationPanel({
       title={`${ship.name} - speed declaration`}
       subtitle={`Round speed - previous ${previousSpeed} - accel +/-${maxAccel}`}
       onClose={onClose}
-      className="w-[380px] max-w-[94vw]"
+      resizable
+      initialSize={{ w: 380, h: 420 }}
+      minWidth={320}
+      minHeight={240}
+      className="max-w-[94vw]"
     >
       <div className="space-y-3 p-3 text-xs">
         <div className="space-y-2">

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseWeapons, stringifyWeapons, formatWeaponDisplay, isAreaWeapon, isOffensiveWeapon, validateTargetAlliance, weaponIndicesReaching, damageDiceCount, withDamageDiceCount, isWarMachineUnit, warMachineTurnActionCost, Weapon } from '@/packages/units/lib/weaponParser';
+import { parseWeapons, stringifyWeapons, formatWeaponDisplay, isAreaWeapon, isOffensiveWeapon, validateTargetAlliance, weaponIndicesReaching, damageDiceCount, withDamageDiceCount, isWarMachineUnit, warMachineTurnActionCost, unitWeaponType, weaponTypePrefix, Weapon } from '@/packages/units/lib/weaponParser';
 
 describe('damageDiceCount / withDamageDiceCount', () => {
   it('reads the leading die count (default 1)', () => {
@@ -278,37 +278,63 @@ describe('formatWeaponDisplay', () => {
   it('formats a melee weapon', () => {
     const weapon: Weapon = { name: 'Spear', attackBonus: 3, damageDice: '1d6+1', isHealing: false, range: 1, maxRange: 0, magicDimension: 0, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 1, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10 };
 
-    expect(formatWeaponDisplay(weapon)).toBe('Spear 1x +3 1d6+1 1hex');
+    expect(formatWeaponDisplay(weapon)).toBe('(p) Spear 1x +3 1d6+1 1hex');
   });
 
   it('formats a ranged weapon with max range as range-maxRange', () => {
     const weapon: Weapon = { name: 'Longbow', attackBonus: 3, damageDice: '1d8', isHealing: false, range: 4, maxRange: 8, magicDimension: 0, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 1, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10 };
 
-    expect(formatWeaponDisplay(weapon)).toBe('Longbow 1x +3 1d8 4-8hex');
+    expect(formatWeaponDisplay(weapon)).toBe('(p) Longbow 1x +3 1d8 4-8hex');
   });
 
   it('shows a single range when maxRange equals range', () => {
-    const weapon: Weapon = { name: 'Spell', attackBonus: 5, damageDice: '8d6', isHealing: false, range: 3, maxRange: 3, magicDimension: 0, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 1, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10 };
+    const weapon: Weapon = { name: 'Spell', attackClass: 'magic', attackBonus: 5, damageDice: '8d6', isHealing: false, range: 3, maxRange: 3, magicDimension: 0, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 1, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10 };
 
-    expect(formatWeaponDisplay(weapon)).toBe('Spell 1x +5 8d6 3hex');
+    expect(formatWeaponDisplay(weapon)).toBe('(m) Spell 1x +5 8d6 3hex');
   });
 
   it('formats an area weapon with radius', () => {
     const weapon: Weapon = { name: 'Fireball', attackBonus: 7, damageDice: '8d6', isHealing: false, range: 4, maxRange: 8, magicDimension: 2, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 2, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10 };
 
-    expect(formatWeaponDisplay(weapon)).toBe('Fireball 2x +7 8d6 4-8hex 2ft');
+    expect(formatWeaponDisplay(weapon)).toBe('(m) Fireball 2x +7 8d6 4-8hex 2ft');
   });
 
   it('shows a (h) appendix for healing weapons', () => {
     const weapon: Weapon = { name: 'Cure Wounds', attackBonus: 5, damageDice: '1d8', isHealing: true, range: 1, maxRange: 0, magicDimension: 0, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 1, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10 };
 
-    expect(formatWeaponDisplay(weapon)).toBe('Cure Wounds 1x +5 1d8(h) 1hex');
+    expect(formatWeaponDisplay(weapon)).toBe('(m) Cure Wounds 1x +5 1d8(h) 1hex');
   });
 
   it('shows attacks when a weapon makes more than one per round', () => {
     const weapon: Weapon = { name: 'Flame Blade', attackBonus: 5, damageDice: '2d6', isHealing: false, range: 1, maxRange: 0, magicDimension: 0, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 3, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10 };
 
-    expect(formatWeaponDisplay(weapon)).toBe('Flame Blade 3x +5 2d6 1hex');
+    expect(formatWeaponDisplay(weapon)).toBe('(p) Flame Blade 3x +5 2d6 1hex');
+  });
+});
+
+describe('unitWeaponType and weaponTypePrefix', () => {
+  const base: Weapon = { name: 'w', attackBonus: 0, damageDice: '1d6', isHealing: false, range: 1, maxRange: 1, magicDimension: 0, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 1, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10 };
+
+  it('uses an explicit attack class', () => {
+    expect(unitWeaponType({ ...base, attackClass: 'personal' })).toBe('personal');
+    expect(unitWeaponType({ ...base, attackClass: 'magic' })).toBe('magic');
+    expect(unitWeaponType({ ...base, attackClass: 'warmachine' })).toBe('warmachine');
+  });
+
+  it('infers legacy war machines, area magic and healing', () => {
+    expect(unitWeaponType({ ...base, warMachine: true })).toBe('warmachine');
+    expect(unitWeaponType({ ...base, magicDimension: 5 })).toBe('magic');
+    expect(unitWeaponType({ ...base, isHealing: true })).toBe('magic');
+  });
+
+  it('falls back to personal for an unclassified weapon', () => {
+    expect(unitWeaponType(base)).toBe('personal');
+  });
+
+  it('renders the runtime display tags', () => {
+    expect(weaponTypePrefix({ ...base, attackClass: 'personal' })).toBe('(p) ');
+    expect(weaponTypePrefix({ ...base, attackClass: 'magic' })).toBe('(m) ');
+    expect(weaponTypePrefix({ ...base, attackClass: 'warmachine' })).toBe('(w) ');
   });
 });
 

@@ -36,6 +36,7 @@ import {
   computeEffectiveMC,
   computeFittingMass,
   computeHullMass,
+  splitHullMass,
   computeMCBands,
   computeMCRaw,
   computeMinCrew,
@@ -57,6 +58,7 @@ import {
   heroCheckBonus,
   bestCheckBonus,
   captaincyBonus,
+  captaincyBonusFor,
   signedBonus,
   ShipBuild,
 } from '@/packages/ships/lib/shipStats';
@@ -165,8 +167,17 @@ describe('hull + armor mass', () => {
     expect(computeHullMass(60)).toBeCloseTo(13.2, 6);
   });
 
+  it('splitHullMass puts a one-point hull into the Hull (no Deck card)', () => {
+    expect(splitHullMass(0)).toEqual({ hull: 0, deck: 0 });
+    expect(splitHullMass(1)).toEqual({ hull: 1, deck: 0 });
+    expect(splitHullMass(2)).toEqual({ hull: 1, deck: 1 });
+    expect(splitHullMass(3)).toEqual({ hull: 2, deck: 1 });
+    expect(splitHullMass(10)).toEqual({ hull: 8, deck: 2 });
+  });
+
   it('rounds hull mass to the nearest whole ton (after the deck split)', () => {
-    expect(computeMassBreakdown(racer()).hull).toBe(0);
+    // A one-point hull allocation goes to the Hull, so the Racer has 1 hull / 0 deck.
+    expect(computeMassBreakdown(racer()).hull).toBe(1);
     expect(computeMassBreakdown(wasp()).hull).toBe(2);
     expect(computeMassBreakdown(damselfly()).hull).toBe(4);
     expect(computeMassBreakdown(starMoth()).hull).toBe(10);
@@ -182,19 +193,19 @@ describe('hull + armor mass', () => {
 });
 
 describe('reference template mass', () => {
-  it('Racer: 1 deck + 1 helm + 2 sails + 6 rudders = 10', () => {
+  it('Racer: 1 hull + 1 helm + 2 sails + 6 rudders = 10', () => {
     const t = computeMassBreakdown(racer());
     expect(t).toMatchObject({
-      hull: 0, deck: 1, armor: 0, helm: 1, commandBridge: 0, sails: 2, rudders: 6,
+      hull: 1, deck: 0, armor: 0, helm: 1, commandBridge: 0, sails: 2, rudders: 6,
       weapons: 0, reinforcement: 0, optionalComponents: 0, cargo: 0,
       used: 10, remaining: 0,
     });
   });
 
-  it('Shuttle: 1 deck + 1 helm + 1 sail + 2 rudders + 1 cargo = 6 (4t free)', () => {
+  it('Shuttle: 1 hull + 1 helm + 1 sail + 2 rudders + 1 cargo = 6 (4t free)', () => {
     const t = computeMassBreakdown(shuttle());
     expect(t).toMatchObject({
-      hull: 0, deck: 1, armor: 0, helm: 1, sails: 1, rudders: 2,
+      hull: 1, deck: 0, armor: 0, helm: 1, sails: 1, rudders: 2,
       cargo: 1, used: 6, remaining: 4,
     });
   });
@@ -351,6 +362,9 @@ describe('crew', () => {
     expect(captaincyBonus({ ...hero, int: 18 })).toBe(1);
     // Crew add their CrewSkill +2.
     expect(captaincyBonus(hero, true)).toBe(1);
+    expect(captaincyBonusFor(hero, 'cha')).toBe(-4);
+    expect(captaincyBonusFor({ ...hero, cha: 18 }, 'cha')).toBe(1);
+    expect(captaincyBonusFor({ ...hero, cha: 18 }, 'int')).toBe(-1);
     // Display never doubles the sign.
     expect(signedBonus(-1)).toBe('-1');
     expect(signedBonus(0)).toBe('0');

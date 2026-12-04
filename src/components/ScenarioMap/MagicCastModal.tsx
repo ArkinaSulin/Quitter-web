@@ -6,6 +6,7 @@ import { SizeCategory, Formation } from '@/types/gameProtocol';
 import { drawSpellCastToken, computeSpellCastLayout } from '@/components/TokenRenderer/drawToken';
 import { MagicCastState, MagicCircle } from '@/hooks/useMagicCast';
 import { SaveStat, SAVE_STATS, AreaShape } from '@/packages/units';
+import { WindowFrame } from '@/components/shared/WindowFrame';
 
 export const MAGIC_CANVAS_WIDTH = 400;
 export const MAGIC_CANVAS_HEIGHT = 300;
@@ -202,12 +203,6 @@ export function MagicCastModal({
   onRequestResolve,
 }: MagicCastModalProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [pos, setPos] = useState<{ x: number; y: number }>(() => {
-    const w = Math.min(500, window.innerWidth - 40);
-    const h = Math.min(560, window.innerHeight - 40);
-    return { x: Math.round((window.innerWidth - w) / 2), y: Math.round((window.innerHeight - h) / 2) };
-  });
-  const dragRef = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
   const [hover, setHover] = useState<MagicCircle | null>(null);
 
   const isCaster = playerId === cast.casterId;
@@ -298,52 +293,33 @@ export function MagicCastModal({
     setHover(null);
   }, []);
 
-  // Window drag (local per client).
-  const startDrag = (e: React.MouseEvent<HTMLDivElement>) => {
-    dragRef.current = { startX: e.clientX, startY: e.clientY, originX: pos.x, originY: pos.y };
-  };
-  useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      const d = dragRef.current;
-      if (!d) return;
-      setPos({ x: d.originX + (e.clientX - d.startX), y: d.originY + (e.clientY - d.startY) });
-    };
-    const onUp = () => { dragRef.current = null; };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, []);
-
   const totalAffected = cast.markers.reduce((a, m) => a + m.affectedCount, 0);
   const okDisabled = !canEdit || cast.resolved || cast.markers.length === 0 || totalAffected <= 0;
   const savedCount = cast.result?.savedCount ?? 0;
   const failedCount = cast.result?.failedCount ?? 0;
 
   return (
-    <div className="fixed inset-0 z-[260] flex items-center justify-center pointer-events-none">
-      <div
-        className="absolute bg-gray-900 border border-yellow-600/60 rounded-xl shadow-2xl w-[500px] max-w-[92vw] pointer-events-auto select-none"
-        style={{ left: pos.x, top: pos.y }}
-      >
-        {/* Title bar (draggable - position is local to each client) */}
-        <div
-          className="px-4 py-2 border-b border-gray-700 flex items-center justify-between cursor-move"
-          onMouseDown={startDrag}
-        >
-          <div className="text-white text-sm font-semibold truncate">
-            {cast.weapon.name} on {cast.targetUnitName || 'target'}
-            {cast.shipShot ? <span className="text-gray-400 font-normal"> - {cast.casterName}</span> : null}
-          </div>
-          <div className="text-xs text-yellow-400 whitespace-nowrap ml-3">
-            {areaShape === 'circle' ? 'radius' : areaShape === 'cube' ? 'side' : areaShape === 'line' ? 'line' : 'cone'} {cast.weapon.magicDimension}ft
-          </div>
-        </div>
-
-        {/* Token + area canvas */}
-        <div className="p-4">
+    <WindowFrame
+      title={(
+        <>
+          {cast.weapon.name} on {cast.targetUnitName || 'target'}
+          {cast.shipShot ? <span className="text-gray-400 font-normal"> - {cast.casterName}</span> : null}
+        </>
+      )}
+      headerExtra={(
+        <span className="whitespace-nowrap text-xs text-yellow-400">
+          {areaShape === 'circle' ? 'radius' : areaShape === 'cube' ? 'side' : areaShape === 'line' ? 'line' : 'cone'} {cast.weapon.magicDimension}ft
+        </span>
+      )}
+      z={300}
+      resizable
+      autoFitKey={cast.resolved}
+      initialSize={{ w: 500, h: 600 }}
+      minSize={{ w: 360, h: 320 }}
+      className="border-yellow-600/60 select-none"
+    >
+      {/* Token + area canvas */}
+      <div className="p-4">
           <canvas
             ref={canvasRef}
             width={MAGIC_CANVAS_WIDTH}
@@ -361,7 +337,7 @@ export function MagicCastModal({
           )}
         </div>
 
-        {/* Markers (one per hit for a war machine; a single area for a spell) */}
+        {/* Markers (one per attack/hit; a single area for a one-attack spell) */}
         <div className="px-4 pb-3 flex flex-col items-center gap-1">
           <div className="text-xs text-gray-400">
             {cast.maxMarkers > 1
@@ -384,7 +360,7 @@ export function MagicCastModal({
           </div>
           {cast.maxMarkers > 1 && !cast.resolved && (
             <div className="text-[11px] text-gray-500">
-              Click the map to place up to {cast.maxMarkers} markers (one per hit); placing more replaces the oldest
+              Click the map to place up to {cast.maxMarkers} markers (one per attack or hit); placing more replaces the oldest
             </div>
           )}
         </div>
@@ -501,7 +477,6 @@ export function MagicCastModal({
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </WindowFrame>
   );
 }

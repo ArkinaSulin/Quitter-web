@@ -13,7 +13,7 @@ import { isDeadCorpse } from '@/packages/units';
 import { computeEffectiveMovement, getFormationMultiplier } from '@/packages/units';
 import { corpseDots, corpseDotShape, FallenMap } from '@/packages/battle';
 import { TEAM_COLORS, TEAM_SHAPES, getDotColor, Team } from '@/packages/units';
-import { parseWeapons, warMachineWeapon } from '@/packages/units';
+import { parseWeapons, warMachineWeapon, weaponTypePrefix } from '@/packages/units';
 import { DEFAULT_GRID_RADIUS, HEX_SIZE, TOKEN_HEIGHT, TOKEN_WIDTH, tokenDrawOrder, getAttachedHeroPos, elevationOffset, canFly, isAirborne, MapBackgroundConfig, PlacedShip, costShade, hexMpLabelAt, HEX_DIRS } from '@/packages/world';
 import { shipImageHeightPx, shipImageOffsetPx } from '@/components/ShipRenderer/shipImageScale';
 import { shipFacingRadians } from '@/packages/ships';
@@ -24,6 +24,7 @@ import { MapStructures, isHexStructureKey, structureSurfaceAt, climbStepsFromFee
 import { StructureTemplate } from '@/types/structure';
 import { strokeFillText, fillHexPath, strokeHexPath, traceHexPath, MP_COST_GREY, edgeStructureVisuals, mapTextStyles, MONO, drawHexStructure, drawEffectMark, climbLabelText, drawClimbLabel, hexClimbLabels, CLIMB_LABEL_OFFSET } from '@/components/shared/mapFeatureDraw';
 import { AiOverlayData } from './aiTypes';
+import { OVERLAY } from './overlayColors';
 
 /** Compact deployed war-machine card drawn inside a unit token. */
 function drawDeployedWarMachineCard(
@@ -88,7 +89,7 @@ function drawDeployedWarMachineCard(
   ctx.textBaseline = 'middle';
   const font = Math.max(1, 9 * zoom);
   ctx.font = `bold ${font}px monospace`;
-  ctx.fillText((weapon?.name ?? 'War machine').slice(0, 18), 0, -h * 0.3);
+  ctx.fillText((weapon ? `${weaponTypePrefix(weapon)}${weapon.name}` : 'War machine').slice(0, 18), 0, -h * 0.3);
   ctx.fillStyle = ink;
   ctx.font = `${font}px monospace`;
   ctx.fillText(`reload ${reload}`, 0, -h * 0.08);
@@ -155,6 +156,8 @@ interface CanvasDrawDeps {
   aiOverlay?: AiOverlayData | null;
   /** Unit currently hovered on the map - highlights its AI route. */
   aiHoveredUnitId?: string | null;
+  /** Hovered hostile that is not attackable (draws a red X on the hex). */
+  invalidTargetHex?: Hex | null;
   /** Leftover-MP text on the boundary of the drag preview (hex key -> number). */
   overlayLabels?: Record<string, string>;
 }
@@ -290,6 +293,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
     corpseCounts,
     aiOverlay,
     aiHoveredUnitId,
+    invalidTargetHex,
     overlayLabels,
   } = deps;
 
@@ -440,6 +444,8 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       ctx.save();
       ctx.translate(shipCx, shipCy);
       ctx.rotate(shipFacingRadians(ship.facing));
+      // A destroyed ship is greyed like a dead hero; its position/elevation stay put.
+      if (ship.destroyed) ctx.filter = 'grayscale(100%)';
       // Two glow passes trace the image alpha silhouette: the outer (larger)
       // ring is the helmsman's alliance, the inner (smaller) ring the crew's.
       // Contrasting rings signal split control (foreign crew / hijacked helm).
@@ -456,7 +462,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       ctx.shadowBlur = 0;
       ctx.drawImage(img, -width / 2, -height / 2 - offset, width, height);
       ctx.restore();
-      drawShipBackReadout(ctx, ship, shipCx, shipCy, height, offset);
+      if (!ship.destroyed) drawShipBackReadout(ctx, ship, shipCx, shipCy, height, offset);
       if (hidden) ctx.restore();
         };
     for (const ship of ships ?? []) if (!ship.airborne) drawShip(ship);
@@ -569,13 +575,12 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       ctx.restore();
     }
 
-    // Shift-dragging a unit over a hex structure: highlight the drop target (the
-    // Shift-drop routes to a structure attack, not the unit standing there).
-    // Highlighted in the drag-ghost yellow so every drop indicator shares one colour.
+    // Shift-dragging a unit over a hex structure: valid structure attack target.
+    // Green = beneficial/valid target (theme).
     if (hoveredStructureHex) {
       const { cx, cy } = hexCenter({ q: hoveredStructureHex.q, r: hoveredStructureHex.r, s: -hoveredStructureHex.q - hoveredStructureHex.r });
-      fillHexPath(ctx, cx, cy, HEX_SIZE * currentZoom, 'rgba(250, 204, 21, 0.22)');
-      strokeHexPath(ctx, cx, cy, HEX_SIZE * currentZoom, 'rgba(250, 204, 21, 0.95)', Math.max(2, 4 * currentZoom));
+      fillHexPath(ctx, cx, cy, HEX_SIZE * currentZoom, OVERLAY.rangeOptimal);
+      strokeHexPath(ctx, cx, cy, HEX_SIZE * currentZoom, OVERLAY.targetOptimal, Math.max(2, 4 * currentZoom));
     }
 
     // Edge walls/barriers: a thick segment along the shared edge, styled by
@@ -680,10 +685,9 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
             drawClimbLabel(ctx, { text, x: lx, y: ly, unit: 1, zoom: currentZoom });
           }
         }
-        // Drag-to-attack hint: the edge under the pointer gets a bright cap (in the
-        // drag-ghost yellow so every drop indicator shares one colour).
+        // Drag-to-attack hint: valid edge-structure target (green = valid target).
         if (hoveredWallEdge && hoveredWallEdge.key === key) {
-          ctx.strokeStyle = 'rgba(250, 204, 21, 0.95)';
+          ctx.strokeStyle = OVERLAY.targetOptimal;
           ctx.lineWidth = 11 * currentZoom;
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
@@ -1078,6 +1082,26 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       }
     }
 
+    // Hovered hostile that cannot be attacked: a red X over the target hex.
+    if (invalidTargetHex) {
+      const c = hexCenter(invalidTargetHex);
+      const s = Math.max(8, HEX_SIZE * currentZoom * 0.26);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.lineWidth = Math.max(4, 5 * currentZoom);
+      ctx.beginPath();
+      ctx.moveTo(c.cx - s, c.cy - s);
+      ctx.lineTo(c.cx + s, c.cy + s);
+      ctx.moveTo(c.cx + s, c.cy - s);
+      ctx.lineTo(c.cx - s, c.cy + s);
+      ctx.stroke();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = Math.max(2, 2.5 * currentZoom);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // AI assist overlay - drawn last so the DM always reads it. Checkmarks on
     // AI-selected units, grey opt-out badges on AI-excluded-but-eligible units,
     // and preview/execute routes (polyline + crossed swords for attacks + a
@@ -1281,6 +1305,32 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
             ctx.stroke();
           }
         }
+        // Pennant at each stop (waypoint); the final destination is larger.
+        const drawPennant = (p: { x: number; y: number }, scale: number) => {
+          const poleH = Math.max(10, 12 * currentZoom) * scale;
+          const flagW = Math.max(7, 8 * currentZoom) * scale;
+          const flagH = Math.max(5, 6 * currentZoom) * scale;
+          const x = p.x + Math.max(5, 6 * currentZoom);
+          const y = p.y - Math.max(4, 5 * currentZoom);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+          ctx.lineWidth = Math.max(1, 1.2 * currentZoom);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, y - poleH);
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(x, y - poleH);
+          ctx.lineTo(x + flagW, y - poleH + flagH * 0.4);
+          ctx.lineTo(x, y - poleH + flagH);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        };
+        for (let i = 1; i < pts.length; i++) {
+          drawPennant(pts[i], i === pts.length - 1 ? 1.35 : 1);
+        }
         // Formation chip drawn under the start hex when the unit will reform.
         if (route.formation && pts.length > 0) {
           const s = pts[0];
@@ -1335,7 +1385,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
         ctx.restore();
       }
     }
-  }, [displayUnits, displayTurnNumber, displayAlliances, isGM, fogReveal, fogDim, fogUnseenAlpha, formationsMap, sizeCategories, activeHeroId, reactionOffers, reactionMode, bowBlinkOn, canReactToUnit, walls, structures, templates, ships, hoveredWallEdge, hoveredStructureHex, targetFilter, keepVisibleUnitIdRef, groundZones, mpZones, corpseCounts, aiOverlay, aiHoveredUnitId, overlayLabels, imageTick, moraleMods]);
+  }, [displayUnits, displayTurnNumber, displayAlliances, isGM, fogReveal, fogDim, fogUnseenAlpha, formationsMap, sizeCategories, activeHeroId, reactionOffers, reactionMode, bowBlinkOn, canReactToUnit, walls, structures, templates, ships, hoveredWallEdge, hoveredStructureHex, targetFilter, keepVisibleUnitIdRef, groundZones, mpZones, corpseCounts, aiOverlay, aiHoveredUnitId, invalidTargetHex, overlayLabels, imageTick, moraleMods]);
 
   const captureAndUploadScreenshot = useCallback(async () => {
     const canvas = canvasRef.current;

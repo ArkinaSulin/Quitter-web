@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { UnitTemplate } from '@/types/gameProtocol';
 import { useUnitTemplates } from '@/hooks/useUnitTemplates';
 import {
@@ -16,6 +16,7 @@ import {
   type SiegeWave,
 } from '@/packages/world';
 import { HalloweenSiegePresetBar } from './HalloweenSiegePresetBar';
+import { WindowFrame } from '@/components/shared/WindowFrame';
 
 interface HalloweenSiegeWindowProps {
   config: HalloweenSiegeConfig | null;
@@ -39,31 +40,9 @@ export function HalloweenSiegeWindow({
   const [search, setSearch] = useState('');
   const [activeWaveId, setActiveWaveId] = useState<string | null>(() => (config?.waves[0]?.id ?? null));
   const [dragOverWaveId, setDragOverWaveId] = useState<string | null>(null);
-  const [pos, setPos] = useState(() => ({
-    x: typeof window !== 'undefined' ? Math.max(20, (window.innerWidth - 760) / 2) : 40,
-    y: typeof window !== 'undefined' ? Math.max(20, (window.innerHeight - 720) / 2) : 40,
-  }));
-  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
-  const modalRef = useRef<HTMLDivElement>(null);
   const waveRefs = useRef(new Map<string, HTMLDivElement>());
   const waveListRef = useRef<HTMLDivElement>(null);
   const pendingScrollWaveRef = useRef<string | null>(null);
-
-  const clampPos = useCallback((p: { x: number; y: number }) => {
-    const el = modalRef.current;
-    const w = el?.offsetWidth ?? 760;
-    const h = el?.offsetHeight ?? 720;
-    const maxX = Math.max(8, window.innerWidth - w - 8);
-    const maxY = Math.max(8, window.innerHeight - h - 8);
-    return { x: Math.min(Math.max(8, p.x), maxX), y: Math.min(Math.max(8, p.y), maxY) };
-  }, []);
-
-  useLayoutEffect(() => {
-    setPos(p => clampPos(p));
-    const onResize = () => setPos(p => clampPos(p));
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [clampPos]);
 
   useLayoutEffect(() => {
     const waveId = pendingScrollWaveRef.current;
@@ -75,24 +54,6 @@ export function HalloweenSiegeWindow({
     const delta = target.getBoundingClientRect().top - list.getBoundingClientRect().top;
     list.scrollTo({ top: list.scrollTop + delta, behavior: 'smooth' });
   }, [draft.waves]);
-
-  const startDrag = (e: React.MouseEvent) => {
-    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: pos.x, origY: pos.y };
-    const onMove = (ev: MouseEvent) => {
-      if (!dragRef.current) return;
-      setPos(clampPos({
-        x: dragRef.current.origX + (ev.clientX - dragRef.current.startX),
-        y: dragRef.current.origY + (ev.clientY - dragRef.current.startY),
-      }));
-    };
-    const onUp = () => {
-      dragRef.current = null;
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  };
 
   const templateById = useMemo(() => {
     const map = new Map<string, UnitTemplate>();
@@ -184,24 +145,17 @@ export function HalloweenSiegeWindow({
   };
 
   return (
-    <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40 pointer-events-auto">
-      <div
-        ref={modalRef}
-        className="bg-gray-900 border border-gray-600 rounded-xl shadow-2xl w-[760px] h-[720px] max-h-[92vh] flex flex-col"
-        style={{ left: pos.x, top: pos.y, position: 'absolute' }}
-      >
-        <div
-          className="flex items-center justify-between px-4 py-2 border-b border-gray-700 cursor-move select-none rounded-t-xl bg-gray-800"
-          onMouseDown={startDrag}
-        >
-          <div>
-            <div className="text-white font-semibold text-sm">Halloween Siege</div>
-            <div className="text-[11px] text-gray-400">After each wave the siege pauses; the DM starts the next wave from the top-bar banner.</div>
-          </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-white text-sm px-1">Close</button>
-        </div>
-
-        <div className="flex-1 min-h-0 overflow-hidden px-4 py-3 flex flex-col gap-4">
+    <WindowFrame
+      title="Halloween Siege"
+      subtitle="After each wave the siege pauses; the DM starts the next wave from the top-bar banner."
+      onClose={onClose}
+      z={300}
+      modal
+      resizable
+      initialSize={{ w: 760, h: 720 }}
+      minSize={{ w: 520, h: 400 }}
+      bodyClassName="min-h-0 overflow-hidden px-4 py-3 flex flex-col gap-4"
+    >
           <div className="flex shrink-0 items-end gap-4">
             <label className="flex items-center gap-2 text-sm text-gray-200">
               <span className="font-medium text-amber-300">Turns per wave</span>
@@ -418,7 +372,6 @@ export function HalloweenSiegeWindow({
           <div className="text-[11px] text-gray-400">
             Each wave must total 100%. The first wave starts on the next Enemy turn after saving; a single break turn follows each wave.
           </div>
-        </div>
 
         <div className="flex items-center justify-between px-4 py-2 border-t border-gray-700">
           <div className={`text-xs ${valid ? 'text-emerald-400' : 'text-amber-300'}`}>
@@ -439,7 +392,6 @@ export function HalloweenSiegeWindow({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </WindowFrame>
   );
 }

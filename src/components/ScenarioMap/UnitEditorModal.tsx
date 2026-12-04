@@ -5,7 +5,7 @@
 // footer pinned (no scrolling to save). Derived read-only values ({...}) recompute
 // live from the draft.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Unit, Formation, AllianceGroup, getOrganizationLevel, UnitEffect } from '@/types/gameProtocol';
 import { TEAM_COLORS, TEAM_SHAPES, Team } from '@/packages/units';
 import { TeamShape } from '@/components/TokenRenderer/TeamChip';
@@ -17,6 +17,7 @@ import { ImagePickerModal } from '@/components/ImagePickerModal';
 import { supabase } from '@/packages/infra/supabase';
 import { getSetting } from '@/packages/infra';
 import { StatValueHint } from '@/components/shared/StatValueHint';
+import { WindowFrame } from '@/components/shared/WindowFrame';
 
 const SIZE_LABELS: Record<number, string> = {
   75: 'Small',
@@ -171,31 +172,6 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
   const [showImagePicker, setShowImagePicker] = useState(false);
   const [mounts, setMounts] = useState<{ id: string; name: string }[]>([]);
   const [saving, setSaving] = useState(false);
-  const [pos, setPos] = useState(() => ({
-    x: typeof window !== 'undefined' ? Math.max(20, (window.innerWidth - 460) / 2) : 60,
-    y: typeof window !== 'undefined' ? Math.max(20, (window.innerHeight - 640) / 2) : 40,
-  }));
-  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
-  const modalRef = useRef<HTMLDivElement>(null);
-
-  // Clamp a proposed position using the modal's REAL measured size (never a
-  // hard-coded estimate) so the modal is never cropped by the browser edges.
-  const clampPos = useCallback((p: { x: number; y: number }) => {
-    const el = modalRef.current;
-    const w = el?.offsetWidth ?? 460;
-    const h = el?.offsetHeight ?? 640;
-    const maxX = Math.max(8, window.innerWidth - w - 8);
-    const maxY = Math.max(8, window.innerHeight - h - 8);
-    return { x: Math.min(Math.max(8, p.x), maxX), y: Math.min(Math.max(8, p.y), maxY) };
-  }, []);
-
-  // Re-center/clamp once the real size is known, and keep it in view on resize.
-  useLayoutEffect(() => {
-    setPos(p => clampPos(p));
-    const onResize = () => setPos(p => clampPos(p));
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [clampPos]);
 
   useEffect(() => {
     supabase.from('unit_mounts').select('id, name').order('name').then(({ data }) => {
@@ -230,24 +206,6 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
     // formation while down) - hide it from the picker and availability chips.
     .filter(name => !(draft.ignoreMoraleChecks && name === 'Routed'))
     .sort((a, b) => getOrganizationLevel(b) - getOrganizationLevel(a) || a.localeCompare(b));
-
-  const startDrag = (e: React.MouseEvent) => {
-    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: pos.x, origY: pos.y };
-    const onMove = (ev: MouseEvent) => {
-      if (!dragRef.current) return;
-      setPos(clampPos({
-        x: dragRef.current.origX + (ev.clientX - dragRef.current.startX),
-        y: dragRef.current.origY + (ev.clientY - dragRef.current.startY),
-      }));
-    };
-    const onUp = () => {
-      dragRef.current = null;
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  };
 
   const set = (key: string, value: any) => setDraft(d => ({ ...d, [key]: value }));
 
@@ -331,23 +289,21 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
   const mountOptions = [{ value: '', label: 'None' }, ...mounts.map(m => ({ value: m.id, label: m.name }))];
 
   return (
-    <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/30 pointer-events-auto">
-      <div
-        ref={modalRef}
-        className="bg-gray-900 border border-gray-600 rounded-xl shadow-2xl w-[460px] max-h-[92vh] flex flex-col"
-        style={{ left: pos.x, top: pos.y, position: 'absolute' }}
-      >
-        {/* Title bar - drag to move */}
-        <div
-          className="flex items-center justify-between px-4 py-2 border-b border-gray-700 cursor-move select-none rounded-t-xl bg-gray-800"
-          onMouseDown={startDrag}
-        >
-          <span className="text-white font-semibold text-sm">Edit Unit - {unit.unitName}</span>
-          <button onClick={onClose} className="text-gray-400 hover:text-white text-sm px-1">X</button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5">
-          {/* R1 Identity */}
+    <>
+    <WindowFrame
+      title={`Edit Unit - ${unit.unitName}`}
+      onClose={onClose}
+      closeLabel="X"
+      z={320}
+      modal
+      backdropClassName="bg-black/30"
+      resizable
+      initialSize={{ w: 460, h: 640 }}
+      minSize={{ w: 360, h: 320 }}
+      bodyClassName="flex min-h-0 flex-col"
+    >
+      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5">
+      {/* R1 Identity */}
           <div className="flex items-center gap-2">
             <span
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium shrink-0"
@@ -610,7 +566,7 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
             {saving ? 'Saving...' : 'Save'}
           </button>
         </div>
-      </div>
+    </WindowFrame>
 
       {/* Shared weapon editor overlay */}
       {weaponEditorOpen && (
@@ -639,6 +595,6 @@ export function UnitEditorModal({ unit, formationsMap, units, alliances, onClose
           onClose={() => setShowImagePicker(false)}
         />
       )}
-    </div>
+    </>
   );
 }

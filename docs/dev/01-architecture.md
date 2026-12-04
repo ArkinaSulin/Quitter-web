@@ -107,7 +107,7 @@ the dock toggle (left/right edge). A new tab = one entry in the `panels` array.
 (normal) and `addError` (rendered red — every soft-enforcement over-budget
 notification) both take an optional `verboseText`. Producers **always** record
 the verbose variant (dice/roll detail) regardless of the scenario setting; the
-setting only decides what `MessagesPanel` **displays** (`verboseCombat ?
+setting only decides what `MessagesPanel` **displays** (`verboseMessages ?
 verboseText ?? text : text`), so toggling verbose re-renders the whole history.
 The command-log description (log/replay text) stays the plain `text`. Messages
 panel auto-scrolls; rows can be copied (copies the displayed variant).

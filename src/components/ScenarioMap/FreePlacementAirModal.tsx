@@ -4,6 +4,7 @@
 // chooser. Existing flyers keep the normal elevation modal.
 
 import { useState } from 'react';
+import { ModalShell, ModalCard } from '@/components/shared/ModalShell';
 
 export interface FreePlacementAirRequest {
   title: string;
@@ -17,8 +18,8 @@ export interface FreePlacementAirRequest {
 export function FreePlacementAirModal({ request }: { request: FreePlacementAirRequest }) {
   const [value, setValue] = useState(request.defaultValue);
   return (
-    <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/50">
-      <div className="w-[360px] max-w-[94vw] rounded-xl border border-gray-700 bg-gray-900 p-5 shadow-2xl">
+    <ModalShell z={300}>
+      <ModalCard className="w-[360px] p-5">
         <p className="text-sm font-semibold text-white">{request.title}</p>
         <p className="mt-1 text-[11px] text-gray-500">Choose the starting altitude.</p>
         <input
@@ -54,7 +55,7 @@ export function FreePlacementAirModal({ request }: { request: FreePlacementAirRe
             Place at {value} ft
           </button>
         </div>
-      </div>
-    </div>
+      </ModalCard>
+    </ModalShell>
   );
 }

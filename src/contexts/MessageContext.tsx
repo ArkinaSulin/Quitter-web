@@ -7,7 +7,7 @@ export type MessageTone = 'default' | 'error';
 
 export interface GameMessage {
   text: string;
-  /** Full dice/roll detail for the "verbose combat" view. Always recorded (when
+  /** Full dice/roll detail for the "verbose messages" view. Always recorded (when
    *  available) so toggling verbose re-renders history; only DISPLAY is gated. */
   verboseText?: string;
   tone: MessageTone;

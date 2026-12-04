@@ -52,7 +52,11 @@ rule for `isGM`); other clients still receive the ship state through realtime.
 
 **Station crew.** A card's occupant capacity is the crew requirement the card
 actually shows (`shipStationCards`). Helm and Command bridge per-unit cards use
-the component's own crew, never the ship-wide helm/bridge count. When a hero
+the component's own crew, never the ship-wide helm/bridge count. Generic optional
+components with a crew slot (e.g. Scorpion Legs) are stations too: their deck card
+(`optional:<id>` combined / `optional:<id>:N` per unit) gets a station card of kind
+`component` with **no skill check** (they need bodies, not a stat); the Hull is
+explicitly excluded (a repair station, not an operating station). When a hero
 leaves a station by moving to another card, exactly one living, unassigned
 reserve crew fills the vacancy **only when the vacated card has exactly one empty
 slot** (`needsStationReplacement`); zero or two-plus empty slots never auto-pull.
@@ -161,8 +165,10 @@ reset at end of turn; display floors fractions to integers.
 
 Movement uses **MP only when it starts and ends grounded** (on the hex surface,
 including structure tops). Any takeoff/landing move that touches the air uses
-**FP**. Grounded terrain legs ignore the MC gate; every 60° turn still costs 1
-from the active pool. Sails/rudder trim are disabled while grounded.
+**FP**. Grounded terrain legs ignore the MC gate (effective MC 0); the first 60°
+turn still costs 1 from the active pool, then further 60° turns in the same
+window are free (see **Turning / MC**). Sails/rudder trim are disabled while
+grounded.
 
 Atmosphere moves may also change altitude: each hex moved allows up to **10 ft of
 free climb or dive** (never more than the path length in hexes), chosen with the
@@ -216,9 +222,13 @@ enough to identify two ships of the same class.
 
 Right-clicking a ship (with no unit under the cursor) opens the ship context menu:
 
-- **Rotate Left/Right** — 60° for 1 pool point, obeying the MC gate
-  (`turnsSinceFacing`). Free play rotates freely. Rotation can spend remaining
-  step MP.
+- **Rotate Left/Right** - 60° for 1 point from the active movement pool
+  (`M` when grounded in atmosphere, `F` flying point when airborne, a speed point
+  in wildspace), obeying the MC gate (`turnsSinceFacing`). It also spends **1 helm
+  card step** and, when the helmsman is a PC hero, **1 helmsman action**. At
+  effective MC 0 the first rotation pays that cost and later rotations in the
+  same hex/turn (and wildspace step) are free. Free play rotates freely (no
+  cost). Rotation can spend remaining step MP.
 - **Hide/Unhide** (DM only) — toggles `hidden`. Players cannot see, click, drag,
   or open a hidden ship’s window; an already-open window closes. Hidden ships are
   dim (0.3 alpha) for the DM. Heroes may remain aboard.
@@ -344,13 +354,15 @@ the view jumps to the new current version.
 
 There is **no stored invoice**. The left panel is a live summary of the design
 difference plus the calculated cost: removal and addition labour, repair and
-patch labour, and equipment cost per ton. Crew and cargo changes are listed but
-never charged. The cost is regenerated from the difference whenever the middle
-or right panel changes.
+patch labour, destroyed-box restoration, and equipment cost per ton. Crew and
+most cargo changes are listed but never charged; restocked **repair kits** are
+the exception at 1,000 gp each. The cost is regenerated from the difference
+whenever the middle or right panel changes.
 
 A campaign ship starts at `min_hp_attained = ship_hp_max`. Every damage sub-step
 lowers it (`min(previous, newHp)`); field repair kits raise current HP but never
-this value. Full deployment resets it; a dry-dock Save resets it to the new max.
+this value. Full deployment resets it; a dry-dock Save restores every destroyed
+component box and resets HP to the new max.
 
 #### Refit cost rules
 
@@ -362,13 +374,17 @@ The cost summary is produced by `src/packages/ships/lib/shipRefit.ts`:
 | Labour — addition | 100 gp × tons added |
 | Labour — remove patch | 50 gp × patched HP |
 | Repair | 100 gp × damaged HP |
+| Box repair | 500 gp × destroyed component box (Hull included); every box is restored |
 | Equipment | cost per ton × tons added, itemized by component/weapon/armor |
 | Crew | displayed, never charged |
-| Cargo | displayed, never charged |
+| Cargo — Ship repair kit | 1,000 gp × kits added |
+| Cargo — everything else | displayed, never charged |
 
 Removed parts are never refunded but still pay removal labour. Editing an
-existing crew member's name/stats/level is free; crew and cargo are never part
-of the price.
+existing crew member's name/stats/level is free; crew and non-kit cargo are never
+part of the price. A dry-dock visit restores **all** destroyed boxes (including
+Hull boxes) at 500 gp each, so a hull wreck can be rebuilt; the `boxState` map is
+cleared on Save / Save as new version.
 
 **One equipment rule:** every part is priced per ton. Components and weapons
 derive `costPerTon = unitCost / unitMass`; armor authors `ship_armors.cost_per_ton`
@@ -378,7 +394,9 @@ no equipment line.
 **Example:** a version that removes 3 sails (3 tons) and installs 2 rudders
 (2 × 1.5 = 3 tons) shows 300 gp removal labour + 300 gp addition labour + 2,000 gp
 rudders = **2,600 gp**. Adding a 1 ton / 100 gp ballista into spare weapon
-capacity adds 100 gp labour + 100 gp equipment.
+capacity adds 100 gp labour + 100 gp equipment. A ship that lost 4 component
+boxes and restocks 1 repair kit shows **2,000 gp** box restoration (4 × 500) plus
+**1,000 gp** for the kit; other cargo in the same manifest costs nothing.
 
 **Scenario deletion.** `ship_campaign` rows survive. The scenario name is baked
 into `scenario_label`, `scenario_id` is cleared, and the scenario slot is
@@ -456,12 +474,29 @@ leftover atmosphere MP is allowed.
 
 ### Turning / MC
 
-- A facing change costs **1 pool point**.
+- A facing change costs **1 point from the active movement pool** - `M` (MP) when
+  grounded in atmosphere, `F` (the **flying point**, FP) when airborne, or one
+  wildspace speed point. The preview labels use the same prefix: `F` for flying
+  points, bare numbers for the ground default (space has no prefix).
+- The turn also spends **1 helm card step**, and **1 action from the payer**: the
+  PC helmsman when the Helm has a hero, otherwise the captain (Bridge step +
+  Helm step + captain action) when a captain controls through an NPC helm. An
+  NPC-crewed helm with no captain pays no action. 0 actions or 0 required steps
+  blocks the turn. The helm card step is charged to the controlling helm card
+  (`shipHelmOwner.cardKey`); a destroyed ship's helm has 0 steps, so it cannot
+  turn. Free play/turn 0 is free.
 - It is legal only after the ship has travelled `ceil(effectiveMC)` hexes since
   the previous facing change. The counter resets **only on a real facing change**
   (normal rotation); it persists across End Step/End Turn, speed re-declarations,
   and Free Move.
-- MC 0 turns freely (still 1 pool point per turn).
+- **MC 0 free-turn window:** the first 60° turn in a window still costs 1
+  active-pool point + 1 helm card step + 1 PC helmsman action. After that, any
+  number of further 60° changes in the same window are free (no pool, step,
+  action, or distance gate). The window is tied to the ship's hex and the
+  alliance turn; wildspace also ties it to the ship step. It ends when the ship
+  leaves the hex, and at the start of the next alliance turn (or alliance step
+  in wildspace), whichever comes first. Effective MC (after rudder trim) 0
+  triggers it; NPC helm crews use it too.
 - **Wildspace** MC comes from the speed band (`mcBands` in `ShipDerivedStats`).
   **Atmosphere** uses the single **base MC** (`ceil(stats.mcRaw)`) with no speed
   band. `shipMC(stats, speed, mode)` is the single source; `shipTurnDistance`
@@ -589,9 +624,10 @@ enemy-crewed weapon cards act on the enemy turn.
 `ship_spelljammer.team` is never written by the client and is not consulted for
 any of these gates; helm ownership and card leadership are canonical.
 
-**Hero transitions.** Attach, detach, embark, and disembark are all
-adjacent-hex-only. Boarding requires the hero to be beside the ship; detaching
-from a unit requires an adjacent destination (same-hex detach is allowed).
+**Hero transitions.** Attach, detach, embark, and disembark: boarding uses the
+universal reach rule (beside at the same elevation, or sharing the ship's hex
+within 10 ft above or below); detaching from a unit requires an adjacent
+destination (same-hex detach is allowed).
 
 **Hero tokens on the deck.** Token visual width = `min(card width, card height)
 × 1.2` (min card width 64px); the drag hitbox is 50% of the token. Horizontal
@@ -634,26 +670,55 @@ to an adjacent map hex disembarks it (same elevation, unoccupied, target-hex
 terrain MP).
 
 **Deck & hull.** Every ship has a mandatory hittable **Deck** card carved out of
-the hull: `deck = max(1, round(hull x 0.2))`, `hull = allocated - deck`. The Hull
-card is always present as the **no-box Hull exception** even when `hull = 0`, and
-is the repair station; Deck is never the repair station. Deck is movable in the
-Ship Editor but non-removable.
+the hull: `deck = max(1, round(hull x 0.2))`, `hull = allocated - deck` - with
+one exception: a **one-point hull allocation goes to the Hull** (`hull 1 /
+deck 0`) and the 0-box Deck card is **not created**. A one-point ship must be
+destroyable, and the Deck is the open entry point; with no Deck card the ship is
+entered via **Cargo** (the backup entrance). Deck is movable in the Ship Editor
+but non-removable when it exists.
 
-**Hull holds the ship together.** The hull is the ship's structural spine: when
-every hull box is destroyed the ship falls apart and its HP is **0**, regardless
-of any HP it still had left. A fully destroyed hull has no repair station
-(capacity 0), so it cannot be repaired. Deck and other cards can be at 0 boxes
+**Hull holds the ship together.** The Hull is the structural spine: when every
+Hull box is destroyed the ship is **destroyed** and its HP is 0, regardless of
+any HP left. A destroyed **Deck alone does not destroy** the ship.
+**The Hull repair station survives 0 HP while at least one Hull box remains** -
+it keeps its 3 slots and its card step, because repairing HP is the only field
+way back. When the Hull itself has 0 boxes, the Hull card loses its step too and
+only a **dry dock** can restore it. Deck and other cards can be at 0 boxes
 without destroying the ship.
 
-The Hull card is a hard **3-slot repair station** on every ship (until the hull
-card is destroyed). Its slots appear only while occupied: a hero dropped on the
-card shows the three circles, and they disappear again when the card is empty.
-Those slots do **not** count toward the ship's min/full crew and are **not**
-filled by Auto assign; they are filled by hand (context menu **Fill station**,
-or dropping heroes). A card's hero capacity still equals its crew requirement;
-**Deck and Cargo are unlimited** hero holders. Boarded heroes default to the Deck
-(the primary gathering spot), then Cargo. There is no crew-quarters displacement.
-Sail and rudder crew share one pool: `max(1, ceil((sails + 2 × rudders) / 4))`.
+**Operational again.** A ship returns to service only when the **Hull has at
+least one surviving box and HP > 0**. The Deck is not required for operation
+(entrance via Cargo). Field repair restores HP (never a Hull box); the dry dock
+restores every destroyed box, including Hull boxes. Fully destroyed cards stay
+destroyed until the dry dock.
+
+**Destroyed state.** A destroyed ship (Hull gone or HP 0):
+- is greyed on the map like a dead hero; it does not fall in atmosphere and does
+  not drift in space (both explicitly **out of game scope** - the token stays at
+  its hex/elevation);
+- is immobile: **players** cannot drag, rotate or declare speed. The **DM** may
+  drag the wreck as a free reposition (no pool/HP/dodge). Other players can still
+  click/double-click to inspect;
+- at **0 HP with at least one Hull box**: every card except the **Hull** reads 0
+  card steps (Helm/Sail/Rudder/Bridge/components **and weapons**), so the Hull
+  repair station is the only thing that works;
+- with **0 Hull boxes**: every card reads 0 steps, the Hull included. Only a dry
+  dock can restore the ship;
+- weapons are not special: they are blocked by 0 steps exactly like every other
+  card (no hard block and no separate weapon rule);
+- no longer projects a ship ZoC (but still occupies its hex);
+- recovers its colour/movement/steps when it is operational again (the stored
+  card ledger is untouched, so restoring HP/hull boxes restores the same steps).
+
+The Hull card is a hard **3-slot repair station** on every ship. Its slots appear
+only while occupied: a hero/crew dropped on the card shows the three circles, and
+they disappear again when the card is empty. Those slots do **not** count toward
+the ship's min/full crew and are **not** filled by Auto assign; they are filled by
+hand (context menu **Fill station**, or dropping heroes). A card's hero capacity
+still equals its crew requirement; **Deck and Cargo are unlimited** hero holders.
+Boarded heroes default to the Deck (the primary gathering spot), then Cargo.
+There is no crew-quarters displacement. Sail and rudder crew share one pool:
+`max(1, ceil((sails + 2 × rudders) / 4))`.
 
 **Crew checks.** Generic crew default to Str 12, Dex 14, Con 14, Int 10, Wis
 12, Cha 8 and implicitly have CrewSkill (+2 on ship checks). Heroes use their
@@ -682,30 +747,60 @@ In verbose mode both sail checks name the action (`Sail maxing +1 speed`,
 `Sail trimming`) and show the `D20` face, bonus and **DC** (skill checks use a
 Difficulty Class, never Armour Class).
 
-Repair is `4d8 + best repair bonus` (Str + proficiency, +2 for NPC crew), capped
-at 80% HP, and the **same one repair kit** also attempts **one ton** of a damaged
-card with a **DC 15 repair check** (`d20 + repair bonus`). A failed check still
-consumes the kit and card step but restores no ton; a success can revive a fully
-destroyed card to 1 box and make it operational again. Repair needs 3 heroes/crew
-on the Hull card and one Ship repair kit; it heals HP, repairs one ton, or both,
-and ignores whichever part is not applicable. In verbose mode the repair message
-shows the `4d8` faces, the repair bonus, and the component `D20` vs DC 15 roll.
+Repair is the Hull card's card function. It needs **3 heroes/crew on the Hull
+card** and **one Ship repair kit**. The first **HP-healing** repair of the turn
+rolls `1d8 + best repair bonus` (Str + proficiency, +2 for NPC crew); every later
+repair that turn rolls only `1d8`. HP is capped at **80% of max**. If HP is
+already at the cap no HP is healed and the skill bonus is not consumed. The same
+action also attempts **one ton** of a damaged non-Hull card with a **DC 15
+repair check** (`d20 + repair bonus`, plus any pending Bridge command bonus).
+Only **one component repair can succeed per turn**; failed attempts still consume
+the kit and card step, and after a success no further component can be restored
+until the next turn. Hull boxes are **dry-dock only** - a field repair never
+restores a Hull box; clicking the Hull card always means HP only. There is no
+"nothing to repair" abort for a component attempt: a failed check still spends
+the kit and step. In verbose mode the repair message shows the `1d8` face, the
+repair bonus when it applied, and the component `D20` vs DC 15 roll.
+
 A repair spends **1 card step** and **1 action from every hero on the Hull card**
 (crew cost nothing); when no hero is on the card, the **captain** (or the
 **helmsman** when no captain exists) pays the action instead. Trigger it as a
 same-team player with a hero on the card, the captain, a helmsman when no captain
 exists, or the DM. **Click Repair, then click a card on the deck**: every damaged
-card is highlighted for restoring one ton, and clicking the Hull card repairs
-HP only. Click Repair again to cancel. When the repair must go negative (no card
-steps or a hull hero has no action), clicking the target opens the same approval
-dialog used by the other card actions.
+non-Hull card is highlighted for restoring one ton, and clicking the Hull card
+repairs HP only. Click Repair again to cancel. When the repair must go negative
+(no card steps or a hull hero has no action), clicking the target opens the same
+approval dialog used by the other card actions.
+
+**Repair button gate.** The button is enabled only when a **Ship repair kit** is
+in cargo **and** (`HP < 80% max` **or** a damaged non-Hull card exists) **and**
+the Hull still has at least one box. A hull wreck shows "only a dry dock can
+restore it" and cannot be field-repaired. Below the cap with no damaged
+components, Repair heals HP directly; at/above the cap with damaged components,
+the same button spends a kit to attempt a component box (HP gain 0). When no
+component is repairable that turn, the button falls back to HP only.
 
 **Card steps.** Every card function except Fill/Empty station spends one of the
-card's **5 card steps per turn**. Wildspace: at most one card step per global
-step; atmosphere: all five are available during the turn. Once a card is at 5/5,
-an approved **negative action** may still use it: the function happens, but no
-card step is spent and the hero action is logged as a separate `OTHER_ACTION`
-command. Fill/Empty station is free.
+card's **5 card steps per turn** (the Helm too - turning spends one). Wildspace:
+at most one card step per global step; atmosphere: all five are available during
+the turn. Once a card is at 5/5, an approved **negative action** may still use
+it: the function happens, but no card step is spent and the hero action is logged
+as a separate `OTHER_ACTION` command. Fill/Empty station is free for the captain,
+the DM, and a hero on their own card; a helmsman pays 1 action + 1 Helm step per
+send/recall. A **destroyed
+ship at 0 HP with at least one Hull box has 0 steps on every card except the
+Hull**; a **hull wreck (0 Hull boxes) has 0 steps on every card, the Hull
+included**. Weapons follow the same rule as every other card. The stored ledger
+is untouched, so restoring the ship restores the same steps.
+
+**Hero action = home-card step.** A ship-card hero action always spends one step
+on the card the hero occupies. If the action controls another card, that card
+also spends its step(s). So a captain on the Bridge firing a weapon spends a
+Bridge step **and** a weapon step; a helmsman on the Helm does the same with a
+Helm step. With 0 steps on the home card the action is hard-blocked (negative
+action approval does not bypass a missing card step). Moving the ship and a
+Bridge crew redirect are free of actions/steps; movement still spends the ship's
+MP/FP/speed pool.
 
 **Ram.** A ship weapon whose **Ram type** is not *No ram* exposes a **Ram** card
 action (no reload/load step); the old ram component flag is gone. Only the
@@ -796,9 +891,10 @@ complement (the bridge only functions fully crewed) and the viewer is the
 captain's player or the DM.
 
 **Intelligence captaincy (Command bonus).** The captain awards
-`Int + proficiency − 5` to one card; the value may be negative. Click
+`Int + proficiency − 5` to one card; the bonus must be **positive** (the control
+is unavailable at 0 or lower). Click
 **Command bonus**, then click a target card (weapons, Sail, Rudder, Hull, Helm or
-Ram): the target shows a thick gold badge with `+N`/`−N` at the middle top of the
+Ram): the target shows a thick gold badge with `+N` at the middle top of the
 card. Awarding costs **one Bridge card step and one captain action**; the card-step
 ledger enforces the frequency limit (up to 5 per turn in atmosphere and at most
 once per ship step in wildspace), and a captain with no actions left may still
@@ -843,9 +939,26 @@ share the role).
   status tint, hero tokens, or tooltip). A player with no hero aboard sees every
   card name+boundary only.
 - **Crew management (Fill/Empty, Auto, Clear, Fill Helm, crew team):** the DM
-  and a captain manage every card. A helmsman manages every card **only while no
-  captain exists**; with a captain present the helmsman is limited to the Helm
-  card. Any other stationed hero manages only their own card(s).
+  and a captain manage every card freely. A helmsman may always **Send Crew /
+  Recall crew** on any card (1 helmsman action + 1 Helm step per send/recall; no
+  destination-card step); the other crew-management controls remain available
+  only while no captain exists. Any other stationed hero manages only their own
+  card(s).
+
+| Order | Captain (Bridge) | Helmsman (Helm) | Hero on the weapon card |
+|---|---|---|---|
+| Auto-load | 1 action + Bridge step + weapon step(s); Cha DC 15 waives action + Bridge | - | - |
+| Fire | 1 action + Bridge step + weapon step | 1 action + Helm step + weapon step | 1 action + weapon step |
+| Manual load | - | - | 1 action + 1 weapon step per step |
+| See all cards | free | free | own card only |
+| Redirect crew | free | 1 action + Helm step | own card only (free) |
+| Move ship | current helm-control rule; spends the pool, no action/step | free of action/step; spends the pool | - |
+| Turn ship | captain action + Bridge step + Helm step (NPC helm) | 1 action + Helm step | - |
+| Command bonus | 1 action + Bridge step; positive Int only | - | - |
+
+The captain outranks the helmsman for weapon orders: when a captain is aboard,
+weapon fire/load pays the captain (or the hero on the weapon card); the
+helmsman's weapon-order costs apply when no captain exists.
 - **Card context menu:** right-click a card with crew slots to get **Fill
   station** and **Empty station**. Fill picks the best reserve crew for the
   card's check stat (partial fill when reserves are short); Empty returns the
@@ -858,13 +971,15 @@ share the role).
 
 **Auto-assign crew.** The roster has **Auto** and **Clear**.
 - Auto arms on the first click: only eligible, not-yet-full Helm/Bridge/Rudder/
-  Sail/Weapon cards show a top-right check (`-` = skipped; click toggles). Deck,
-  Hull and Cargo are never eligible. A second click fills only
+  Sail/Weapon cards **and crewed optional components** (e.g. Scorpion Legs) show a
+  top-right check (`-` = skipped; click toggles). Deck, Hull and Cargo are never
+  eligible. A second click fills only
   the enabled cards with **reserve crew only**; crew already on cards are never
   moved (Clear first for a fresh start). All eligible cards default enabled.
 - Priority: Helm (best Wis) -> Bridge (best Int until full) -> Rudder (Int) ->
-  Sail (Con) -> weapons. Weapons get their **first slot** filled first, so each
-  manned weapon can use its best-crew check; then remaining weapon slots. Left
+  Sail (Con) -> weapons -> remaining enabled cards (generic components take any
+  reserve crew - no skill check). Weapons get their **first slot** filled first, so
+  each manned weapon can use its best-crew check; then remaining weapon slots. Left
   side first: if the target is off the port side and crew are short, manning the
   port battery lets those guns bear while the starboard battery stays uncrewed.
 - Clear removes every generic crew member from every station on the ship and returns them to reserve (heroes stay). Cards no longer preview-assign roster crew from the top down; hollow slots mean empty until Auto assigns reserve crew. Both auto and clear
@@ -947,6 +1062,26 @@ heroes on the card.
   firing hero — a hero on the card, else the captain (helmsman when no captain
   exists; the DM can always order). Manual Load/Fire is only legal during the
   acting hero/captain's alliance turn (DM/free-play bypass).
+- **Captain order (`Auto`):** a captain on a functional bridge card with at least
+  2 living crew can order a *batch* load. The order spends **1 captain action +
+  1 step on the captain's bridge card**, and the weapon card spends **N card
+  steps** where `N = min(remaining reload steps, weapon card's remaining card
+  steps)`; reload advances by N. It works in atmosphere and wildspace, needs the
+  weapon's full crew, and a missing captain action can still use negative-action
+  approval; a missing Bridge step is a hard block.
+  **Cha waive:** when `Cha + PB - 5 > 0`, the captain rolls `d20 + bonus` vs
+  **DC 15**. Success waives the captain action **and** the Bridge step; the
+  weapon card steps are always spent. Failure uses the normal cost and the load
+  still happens. The check is automatic and exists only for this order (command
+  bonus and Captaincy stay Intelligence-based).
+  It is **not automatic**: the END_TURN crew auto-load no longer free-loads every
+  weapon for a captain. A **same-team hero** on the weapon card outranks the
+  captain (use manual `Load`). When the weapon hero is on a **different team**,
+  both options are shown: the hero's player can `Load` (1 hero action + 1 weapon
+  card step per step) and the captain's player can `Auto` (the batch above, no
+  hero actions). Each button is disabled for a viewer who cannot spend its
+  payer's action. A helmsman has no batch order: with no captain, the ordinary
+  free NPC-crew batch remains.
 - **Split control example:** a friendly hero holds the helm of a ship whose
   original enemy crew still mans a weapon card. The hull moves on the friendly
   turn (outer friendly glow); that weapon card auto-loads on the enemy turn
@@ -992,7 +1127,7 @@ and its results, e.g. `Shrike hit Turtle with Ballista light for 23 (Sail) — 2
 Sail boxes destroyed; 1 crew hit (Deckhand killed)`. Each card draws one box per
 ton; destroyed boxes render as **hollow red** boxes and the card shows a
 `remaining/total` counter, so a penetrating hit is visible on the struck card
-even when the component still has boxes left. With **verbose combat** enabled, the
+even when the component still has boxes left. With **verbose messages** enabled, the
 same message additionally records the `D20` attack roll(s) (both dice for
 disadvantage), the damage faces and total, the `max_targets` roll and affected
 crew names, plus component tons and cargo lost. The verbose report is ordered:
@@ -1007,8 +1142,9 @@ this turn** (0-5; red at 0), straddling the bottom border. Cards with no action
 (e.g. Deck/Cargo) omit the badge, as do the Helm card (Dodge placeholder spends
 no steps), the Ship Editor, and the dry dock (no turn ledger). Destroying every
 hull box **sinks the ship**: HP becomes 0 and it falls apart (see the hull rule
-above). 0 HP = derelict: components stop, weapons fire at disadvantage, the ship
-drifts.
+above). At 0 HP with a Hull box left, every card except the Hull reads 0 steps
+(weapons included); a hull wreck (0 Hull boxes) stops every card and only a dry
+dock revives it. The wreck does not drift or fall.
 
 **Cargo damage and floating barrels.** A Cargo-card hit uses the same component
 tons. Pack the current manifest into `effectiveCapacity = max(0, cargoCapacity −
@@ -1022,10 +1158,12 @@ in the message. All destroyed boxes from a hit **merge into one floating cargo
 barrel per hex** (same-name/same-category contents sum). The marker draws one,
 two or three barrels for a merged count of 1, 2 or 3+, arranged in a small
 triangle; each barrel's rotation is deterministically seeded by the hex
-coordinate. Hovering shows `50% of [merged items]` (the new rule deliberately
-leaves percentage rounding undefined, because item units vary too widely).
-Barrels are permanent, display-only, and the DM can remove one from the
-hex-effects list; players then add recovered cargo manually.
+coordinate. Barrels land on the **structure top** when the ship is over one in
+atmosphere, otherwise at ground level; in **space** they always land at
+elevation 0, so no elevation mark is drawn. Hovering shows `50% of [merged
+items]` (the new rule deliberately leaves percentage rounding undefined, because
+item units vary too widely). Barrels are permanent, display-only, and the DM can
+remove one from the hex-effects list; players then add recovered cargo manually.
 
 **Barrel collision.** A ship entering a hex containing a merged floating-cargo
 barrel rolls the Helm dodge: d20 + the best helm occupant's Dex check vs **DC 15**.
@@ -1047,28 +1185,53 @@ hex on the movement path.
 
 **Stations / crew.** Card crew capacity = catalog `crew`; the PC counts as crew
 and bumps the last crew to reserve. Leader = PC else highest level. Intelligence
-captaincy = `Int + PB − 5` (may be negative) awarded from the Bridge Command
+captaincy = `Int + PB − 5` (**positive only**) awarded from the Bridge Command
 bonus button: one Bridge card step **and one captain action** per award, one
 pending bonus per target card, consumed by that card's next d20 roll. Sail ±1 speed (DC `current speed + 10`,
 Con) and rudder −1 MC (DC `20 − effective MC`, Int) each cost 1 action from every
 hero on the card (captain/helmsman when no hero), one success per turn, failed
-checks still spend the action; hull repair (`4d8 + best Str`,
-cap 80% max HP, 3 heroes/crew on the Hull card, consumes 1 Ship repair kit and
-also restores one damaged ton; each hull hero spends 1 action, or the captain /
-helmsman when no hero is on the card). Weapons use Dex; the Helmsman check
+checks still spend the action; hull repair (`1d8`, plus the repair skill on the
+first HP-healing repair of the turn, cap 80% max HP, 3 heroes/crew on the Hull
+card, consumes 1 Ship repair kit and also attempts one non-Hull ton at DC 15 once
+per turn; each hull hero spends 1 action, or the captain / helmsman when no hero
+is on the card). Weapons use Dex; the Helmsman check
 (control, ramming and barrel dodging) uses the higher of Wis or Int. Weapon
 load/fire orders spend one of the card's 5 card steps per turn; load spends 1 action
 from every hero on the card, and fire spends 1 from each of those heroes (or the
 captain/helmsman when no hero is on the card).
 
-**Boarding.** Ships are structure-like: they have no intrinsic alliance, and any
-hero (any alliance) may board any ship if the ship hex is in its normal reachable
-set (same terrain/threat/occupancy pipeline), at the same elevation and within
-`hero_attach_max_size`. Boarding spends the normal move cost (ship hex = 1 MP).
-A boarded hero leaves the map (`units.attached_to_ship_id` + `ship_station_key`),
-shares card damage, and sleeps in Deck/Cargo. The ship window lists boarded
-heroes; assign 1 hero per normal card (Deck and Cargo allow multiple) or
-disembark to an adjacent free hex manually.
+**Boarding and ship attacks use one reach rule: "can reach = can board".**
+Boards and attacks both test `isMeleeReachable(hero, ship, structures,
+templates)` - the universal melee reach: an adjacent hex at the SAME elevation
+(a wall between them blocks it), or the SAME hex within 10 ft above OR below
+(ships hover, so a hero directly under or over the hull is as engaged as one
+beside it). This replaces the former adjacency-only/same-elevation rule for
+boarding. Justification: a hovering hull has no meaningful floor edge, and one
+reach rule keeps boarding and weapon eligibility consistent. Example: a Siege
+Engineer beside or directly under the Bee Hive J with a Dagger and a Trebuchet
+is *engaged*, so every offensive weapon is offered (the Personal Dagger is
+flagged "no ship damage"); 5 hexes away it is not engaged, only the Trebuchet
+reaches, and the shot fires with no prompt.
+
+**Unit attacks against a ship fire every authored attack.** `unitShipAttackCount`
+returns the weapon's `numberOfAttacks` for every damaging class (single-target
+magic, area magic, War Machine, Huge), so `Eldritch Blast 4x` rolls four
+independent d20 + damage attacks and sums the penetrating damage. Each attack
+resolves its own AC/DT check and class consequences (area magic always destroys
+at least one box per blast; component tons, crew rolls and cargo are per
+penetrating attack). The plain message appends `(x/N attacks)`; when every hit is
+below DT it reports the best damage rolled. Personal weapons resolve no attack.
+
+Ships are structure-like: they have no intrinsic alliance, and any hero (any
+alliance) may board any ship in reach within `hero_attach_max_size`. Boarding
+spends the normal move cost (ship hex = 1 MP). A hero sharing the ship's hex is
+boarded by dragging the token onto the ship sprite (or the context-menu **Board
+{ship}** entry). A hostile hero in reach gets a Board/Attack choice; a hostile
+hero out of reach attacks with the weapons that reach. A boarded hero leaves the
+map (`units.attached_to_ship_id` + `ship_station_key`), shares card damage, and
+sleeps in Deck/Cargo. The ship window lists boarded heroes; assign 1 hero per
+normal card (Deck and Cargo allow multiple) or disembark to an adjacent free hex
+manually.
 
 The **helm occupant defines the ship’s owner/alliance**: helm hero → helm crew
 team → none. The ship image rotates with `facing` (0 = nose north; +1 = 60°

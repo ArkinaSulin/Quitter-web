@@ -120,6 +120,37 @@ action is resolved by the server (last `seq` wins the authoritative write).
   on your own client broadcasts to others but is not re-added locally
   (self:false), and every client renders the same log.
 
+## Unit reconciliation layers (why "reload fixes it")
+
+Unit state is written by `execute_command` / `undo_commands` / `redo_commands`;
+clients paint optimistically and Realtime is **lossy** (per-change writes, no
+replay). Four layers keep clients converging:
+
+1. **Execute refetch** - the acting client re-reads every touched unit after its
+   command (`refreshUnitsByIds`, revision-guarded so an older response cannot
+   overwrite a newer one).
+2. **Other clients** - each `scenario_command_log` event triggers a refetch of the
+   units named in that command's substeps.
+3. **Undo/redo checkpoint** - the payload is hydrated from
+   `scenario_command_substeps`. If hydration fails or a row is missing, or the
+   payload names no units, the client falls back to a **full unit resync**
+   (`refreshAllUnits`, exactly what a page reload does). A successful undo/redo
+   refetch uses `force` to bypass the revision guard: the undo RPC result is the
+   latest state and must win.
+4. **Watermark delta catch-up** - `syncUnitDeltas` selects rows with
+   `updated_at >` the newest stamp already seen and merges them (never regressing a
+   newer optimistic `command_seq`). It runs ~400 ms after any command-log event,
+   on window focus / tab visibility, and every 15 s while visible. Empty when
+   nothing was missed, so it is cheap.
+
+A turn-boundary micro-sync (`refreshTurnResources`) additionally refreshes only
+the active alliance's turn-resource columns at a turn change.
+
+Symptom this prevents: an undo consumes a step but the map does not move, then a
+second undo appears to "work" and the reload shows the true state. That was a
+failed/empty substep hydration silently yielding no deltas; it is now detected
+and replaced by a full resync.
+
 ## Concurrency invariants
 
 - **Single writer for rules**: commands go through `execute_command`; the DB is

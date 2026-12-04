@@ -42,15 +42,19 @@ export interface ShipComponentCardData {
   onContextMenu?: (event: React.MouseEvent, data: ShipComponentCardData) => void;
 }
 
-export interface ShipCardWeaponInfo {
-  damage: string;
-  reloadLabel: string;
-  armed: boolean;
-  /** Primary weapon button: Fire, Load, or Auto. */
+export interface ShipCardWeaponAction {
   label: string;
   canUse: boolean;
   title?: string;
   onUse?: () => void;
+}
+
+export interface ShipCardWeaponInfo {
+  damage: string;
+  reloadLabel: string;
+  armed: boolean;
+  /** Weapon buttons (Fire, or Load/Auto while unloaded). Invalid ones are disabled. */
+  actions: ShipCardWeaponAction[];
 }
 
 export interface ShipCardFunction {
@@ -171,16 +175,21 @@ export function ShipComponentCard({ data, weaponInfo, functions }: { data: ShipC
           <span className={`text-[8px] ${weaponInfo?.armed ? 'text-emerald-300' : 'text-gray-400'}`}>
             {weaponInfo?.reloadLabel ?? 'load 0/0'}
           </span>
-          <button
-            type="button"
-            disabled={!weaponInfo?.canUse}
-            title={weaponInfo?.title}
-            onClick={e => { e.stopPropagation(); weaponInfo?.onUse?.(); }}
-            onMouseDown={e => e.stopPropagation()}
-            className="rounded border border-amber-600 px-1 py-0.5 text-[8px] text-amber-200 hover:bg-amber-700/30 disabled:opacity-30"
-          >
-            {weaponInfo?.label ?? 'Fire'}
-          </button>
+          <div className="flex items-center gap-1">
+            {(weaponInfo?.actions ?? []).map(action => (
+              <button
+                key={action.label}
+                type="button"
+                disabled={!action.canUse}
+                title={action.title}
+                onClick={e => { e.stopPropagation(); action.onUse?.(); }}
+                onMouseDown={e => e.stopPropagation()}
+                className="rounded border border-amber-600 px-1 py-0.5 text-[8px] text-amber-200 hover:bg-amber-700/30 disabled:opacity-30"
+              >
+                {action.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {functions && functions.length > 0 && (

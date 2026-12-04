@@ -8,6 +8,7 @@ import { ImagePickerModal } from '@/components/ImagePickerModal';
 import { ColorField } from '@/components/ColorField';
 import { EffectModifierFields, DEFAULT_INPUT_CLASS } from '@/components/EffectEditor/EffectModifierFields';
 import { EffectModifier, EffectLayer } from '@/packages/effects';
+import { WindowFrame } from '@/components/shared/WindowFrame';
 
 export interface EffectFormValue {
   name: string;
@@ -59,10 +60,20 @@ export function EffectFormModal({
   const setMod = (i: number, next: EffectModifier) => patch({ modifiers: value.modifiers.map((m, idx) => (idx === i ? next : m)) });
 
   return (
-    <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40" onMouseDown={onCancel}>
-      <div className="bg-gray-900 border border-gray-700 rounded-xl p-5 w-[480px] max-h-[85vh] overflow-y-auto" onMouseDown={e => e.stopPropagation()}>
-        <p className="text-white font-semibold mb-3">{title}</p>
-
+    <>
+    <WindowFrame
+      title={title}
+      onClose={onCancel}
+      closeLabel="X"
+      z={300}
+      modal
+      backdropClassName="bg-black/40"
+      onBackdropMouseDown={onCancel}
+      resizable
+      initialSize={{ w: 480, h: 560 }}
+      minSize={{ w: 360, h: 280 }}
+      bodyClassName="overflow-y-auto px-5 pt-4 pb-5"
+    >
         <div className="space-y-3">
           <label className="block text-xs text-gray-400">Name
             <input className={input + ' w-full'} value={value.name} onChange={e => patch({ name: e.target.value })} />
@@ -181,7 +192,7 @@ export function EffectFormModal({
           <button className="px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-white text-sm" onClick={onCancel}>Cancel</button>
           <button className="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-sm" onClick={onConfirm}>{confirmLabel}</button>
         </div>
-      </div>
+    </WindowFrame>
 
       {showImagePicker && (
         <ImagePickerModal
@@ -194,6 +205,6 @@ export function EffectFormModal({
           onClose={() => setShowImagePicker(false)}
         />
       )}
-    </div>
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hexMpLabelAt, makeCostOfHex, makeBlockedEdge, mpCostOverrides, mpPairText, computeOccupiedHexes, tokenDrawOrder, isHexOnGrid } from '@/packages/world/lib/mapGeometry';
+import { hexMpLabelAt, makeCostOfHex, makeBlockedEdge, mpCostOverrides, mpPairText, computeOccupiedHexes, airOccupiedHexes, tokenDrawOrder, isHexOnGrid } from '@/packages/world/lib/mapGeometry';
 import { StructureTemplate } from '@/types/structure';
 import { GroundEffect } from '@/types/gameProtocol';
 import { directionBetween, edgeRef } from '@/packages/movement';
@@ -185,7 +185,7 @@ describe('mpPairText', () => {
   });
 });
 
-describe('computeOccupiedHexes - ground slot + air slot', () => {
+describe('computeOccupiedHexes - standing layers + shared air layer', () => {
   const u = (id: string, q: number, r: number, elevation = 0, over: any = {}) => ({
     id, hex: { q, r, s: -q - r }, elevation, isDeleted: false, attachedToUnitId: null, currentUnitHp: 10, isHero: false, flySpeed: 0, ...over,
   });
@@ -193,21 +193,28 @@ describe('computeOccupiedHexes - ground slot + air slot', () => {
   const garrison = u('t', 0, 0, 10);
   const flyer = u('f', 1, 0, 30);
   const rider = u('h', 0, 0, 10, { attachedToUnitId: 'g' });
+  // The garrison's hex has a 10-ft structure top.
+  const surfaceOf = (hex: { q: number; r: number }) => (hex.q === 0 && hex.r === 0 ? 10 : 0);
 
-  it('ground mover is blocked only by a ground occupant (not a garrison/flyer)', () => {
+  it('the ground layer holds only elevation-0 units', () => {
     expect(computeOccupiedHexes([ground, garrison, flyer, rider], undefined, 0).has('0,0')).toBe(true);
     expect(computeOccupiedHexes([garrison, flyer], undefined, 0).size).toBe(0);
   });
 
-  it('air mover (surface > 0) is blocked by ANY elevated unit (one air slot)', () => {
-    const air = computeOccupiedHexes([ground, garrison, flyer], undefined, 1);
-    expect(air.has('0,0')).toBe(true); // garrison occupies the air slot
-    expect(air.has('1,0')).toBe(true); // flyer occupies the air slot
-    expect(air.has('2,0')).toBe(false);
+  it('a structure top is its OWN standing layer, not the air slot', () => {
+    expect(computeOccupiedHexes([garrison, flyer], undefined, 10).has('0,0')).toBe(true);
+    expect(computeOccupiedHexes([ground], undefined, 10).size).toBe(0);
+  });
+
+  it('the air layer holds only actually-airborne units (one shared slot)', () => {
+    const air = airOccupiedHexes([ground, garrison, flyer], undefined, surfaceOf);
+    expect(air.has('0,0')).toBe(false); // garrison stands on the roof
+    expect(air.has('1,0')).toBe(true);  // flyer
   });
 
   it('an attached/rider hero does not occupy a slot', () => {
-    expect(computeOccupiedHexes([rider], undefined, 1).size).toBe(0);
+    expect(computeOccupiedHexes([rider], undefined, 10).size).toBe(0);
+    expect(airOccupiedHexes([rider], undefined, surfaceOf).size).toBe(0);
   });
 });
 

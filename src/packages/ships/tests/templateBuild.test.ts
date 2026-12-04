@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ShipArmor, ShipComponent, ShipTemplate, ShipWeapon } from '@/types/ship';
-import { bodySlots, buildShipFromTemplate, createDefaultDeckLayout, findCardKeyForComponent } from '@/packages/ships';
+import { bodySlots, buildShipFromTemplate, createDefaultDeckLayout, deckOrderedCardKeys, findCardKeyForComponent } from '@/packages/ships';
 
 const ARMORS: ShipArmor[] = [
   { id: 'wood', name: 'wood', massPct: 0, ac: 15, hpMult: 1 },
@@ -71,6 +71,14 @@ describe('buildShipFromTemplate', () => {
   it('keeps a no-box Hull card for tiny ships', () => {
     const build = buildShipFromTemplate({ ...TEMPLATE, totalMass: 1 }, ARMORS, COMPONENTS, WEAPONS)!;
     expect(bodySlots(build.deckLayout!).some(s => s.cardKey === 'component:hull')).toBe(true);
+  });
+
+  it('gives a one-point hull allocation to the Hull and omits the Deck card', () => {
+    // totalMass 9 -> hull allocation 1 -> hull 1 / deck 0 (entry via Cargo).
+    const build = buildShipFromTemplate({ ...TEMPLATE, totalMass: 9 }, ARMORS, COMPONENTS, WEAPONS)!;
+    const keys = deckOrderedCardKeys(build.deckLayout!);
+    expect(keys).toContain('component:hull');
+    expect(keys).not.toContain('component:deck');
   });
 
   it('returns null when no armor is available', () => {
