@@ -131,6 +131,25 @@ describe('swoopDropVerdict', () => {
     expect(verdict(swooper(), roofTarget, { structures, structureTemplates: templates })).toEqual({ ok: true });
   });
 
+  it('accepts a swoop while a rider is attached (the rider dives with the flyer)', () => {
+    const attacker = swooper();
+    const rider = makeUnit({
+      id: 'r',
+      team: 'blue',
+      hex: h(0, 0),
+      elevation: 20,
+      attachedToUnitId: attacker.id,
+      attachedPosition: 'rider',
+    });
+    expect(verdict(attacker, enemy(), { units: [attacker, enemy(), rider] })).toEqual({ ok: true });
+  });
+
+  it('ignores an intervening airborne unit on an airborne swoop', () => {
+    const attacker = swooper();
+    const blocker = makeUnit({ id: 'b', team: 'red', hex: h(0, -1), elevation: 20 });
+    expect(verdict(attacker, enemy(), { units: [attacker, enemy(), blocker] })).toEqual({ ok: true });
+  });
+
   it('refuses when the attacker is not actually swooping', () => {
     expect(verdict(swooper({ isCharging: false }), enemy()).ok).toBe(false);
     expect(verdict(swooper({ elevation: 0 }), enemy()).ok).toBe(false);

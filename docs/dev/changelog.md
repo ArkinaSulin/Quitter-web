@@ -1,5 +1,18 @@
 # QuiTTER Changelog
 
+## Swoop carries its rider and ignores air route blockers (2026-12-03)
+**Files:** src/packages/combat/{lib/swoop.ts,tests/swoop.test.ts}, src/components/ScenarioMap/useCombatActions.ts, docs/dev/{08-combat,changelog}.md, AGENTS.md
+
+- **Attached heroes no longer block a swoop.** The old "flyer drops alone"
+  guard made any rider turn the swoop into the generic outside-route refusal.
+  The landing now also moves the attached hero (hex + elevation) and drains its
+  fly pool passively like a normal fly move. The rider gets no extra attack.
+- **Airborne swoops ignore route blockers.** Ground occupancy, walls, terrain
+  and ZoC/threat hexes no longer stop the dive; other airborne units are ignored
+  too. Only the front charge wedge, the fly pool and `charge_full_distance`
+  constrain the landing.
+- Tests cover an attached rider and an intervening airborne unit being accepted.
+
 ## Swoop target clicks resolve the swoop (2026-12-03)
 **Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/changelog.md, AGENTS.md
 

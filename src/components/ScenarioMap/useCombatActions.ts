@@ -18,7 +18,7 @@ import { nextLowerFormation } from '@/packages/movement';
 import { isUnitRouted, computeEffectiveMoraleModifier, shouldRout, computeThreatRating, isInKillZone, isHeroMoraleBoostEnabled, isZocPursuitEnabled, withCombatantSnapshots } from '@/packages/morale';
 import { isHostile, sameAlliance, allianceOf, facingToward } from '@/packages/primitives';
 import { FISTS_WEAPON, isMeleeWeapon, findFirstMeleeWeaponIndex, isMeleeReachable, computeWeaponSwitchAc, attackKind, canWeaponAttack, defaultAttackWeaponIndex } from '@/packages/combat';
-import { meleeElevationFor, flyingFormationCap, flyMax, moveBudgetUnit, parseClimbTo, isAirborne, computeMoveBudget, computeHeroMoveBudget, structureClimbPerStep10 } from '@/packages/movement';
+import { meleeElevationFor, flyingFormationCap, flyMax, moveBudgetUnit, parseClimbTo, isAirborne, computeMoveBudget, computeHeroMoveBudget, structureClimbPerStep10, passengerDrain } from '@/packages/movement';
 import { isSwooping } from '@/packages/combat';
 import { computeChargeReachable, applyMoveCost, applyHeroMoveCost, isMoveAffordable, isHeroMoveAffordable, isLooseUnit } from '@/packages/movement';
 import { parseWeapons, Weapon, validateTargetAlliance, weaponIndicesReaching, formatWeaponDisplay, damageDiceCount, withDamageDiceCount } from '@/packages/units';
@@ -1243,6 +1243,28 @@ export function useCombatActions(deps: CombatActionsDeps) {
         changes: elevChanges,
       });
     }
+    // A rider/attached hero dives with the flyer. It never limits the swoop and
+    // does not get an extra attack; its fly pool drains passively like any fly move.
+    const attachedHero = units.find(u => u.attachedToUnitId === attacker.id && !u.isDeleted) ?? null;
+    if (attachedHero) {
+      const drain = passengerDrain(plan.cost, plan.maxMP, attachedHero, unitMaxMP(attachedHero));
+      const heroChanges: UnitChange[] = [
+        { field: 'hex', from: { ...attachedHero.hex }, to: { ...plan.landHex } },
+      ];
+      if ((attachedHero.elevation ?? 0) !== plan.elevation) {
+        heroChanges.push({ field: 'elevation', from: attachedHero.elevation ?? 0, to: plan.elevation });
+      }
+      heroChanges.push({ field: 'movementPointsAvailable', from: attachedHero.movementPointsAvailable, to: drain.movementPointsAvailable });
+      if ((attachedHero.flySpeed ?? 0) > 0 || (attachedHero.flySpeedAvailable ?? 0) !== drain.flySpeedAvailable) {
+        heroChanges.push({ field: 'flySpeedAvailable', from: attachedHero.flySpeedAvailable ?? 0, to: drain.flySpeedAvailable });
+      }
+      prepend.push({
+        type: 'MOVE',
+        description: `${attachedHero.unitName} dives with ${attacker.unitName}`,
+        unitId: attachedHero.id,
+        changes: heroChanges,
+      });
+    }
     prepend.push({
       type: 'CHARGE',
       description: `${attacker.unitName} advanced ${plan.cost} hex(es) in its swoop`,
@@ -1266,7 +1288,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const result = await performAttack(adjusted, target, plan.overBudget, { isCharging: true, attackFrom: { ...attacker.hex } });
     if (!result) return;
     await finishChargeAfterAttack(adjusted, target, result);
-  }, [units, buildSwoopDropPlan, performAttack, finishChargeAfterAttack, execute]);
+  }, [units, buildSwoopDropPlan, performAttack, finishChargeAfterAttack, execute, unitMaxMP]);
 
   const handleAttackRequest = useCallback(async (attackerId: string, targetId: string, opts?: { forceCast?: boolean; forceAction?: boolean; weaponIndex?: number; heroJoin?: boolean; heroOverBudget?: boolean; mainTarget?: 'mount' | 'rider'; damageDice?: string }) => {
     let attacker = units.find(u => u.id === attackerId);

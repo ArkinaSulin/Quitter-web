@@ -14,7 +14,6 @@ import {
   MapStructures,
   structureSurfaceAt,
 } from '@/packages/movement';
-import { airOccupiedHexes, computeThreatHexes } from '@/packages/world';
 import { facingToward, isHostile } from '@/packages/primitives';
 import { StructureTemplate } from '@/types/structure';
 import { isSwooping } from './chargeStance';
@@ -41,23 +40,18 @@ export function buildSwoopDropPlan(attacker: Unit, target: Unit, ctx: SwoopConte
   if (!isSwooping(attacker, structureSurfaceAt(attacker.hex, ctx.structures, ctx.structureTemplates))) return null;
   if (isAirborne(target.elevation, structureSurfaceAt(target.hex, ctx.structures, ctx.structureTemplates))) return null;
   if (target.isDeleted || target.id === attacker.id) return null;
-  // v1: the flyer drops alone.
-  if (ctx.units.some(u => u.attachedToUnitId === attacker.id && !u.isDeleted)) return null;
 
   const maxMP = flyMax(attacker);
   const budgetUnit = moveBudgetUnit(attacker, 'fly');
-  const occupied = airOccupiedHexes(ctx.units, attacker.id, h => structureSurfaceAt(h, ctx.structures, ctx.structureTemplates));
-  const threatHexes = computeThreatHexes(ctx.units, attacker.id, ctx.alliances, ctx.formations, ctx.structures, ctx.structureTemplates);
   const loose = isLooseUnit(attacker, ctx.formations[attacker.currentFormation]);
   const facing = loose ? facingToward(attacker.hex, target.hex) : attacker.facing;
+  // An airborne swoop is a dive: ground occupancy, walls, terrain and ZoC do not
+  // stop it. Only the flyer's own front wedge, fly pool and full-charge distance
+  // constrain the landing.
   const reach = computeChargeReachable(
     { hex: attacker.hex, facing },
-    occupied,
+    new Set(),
     maxMP,
-    undefined,
-    undefined,
-    threatHexes,
-    !!ctx.archerReactionEnabled,
   );
   const cost = reach.get(`${target.hex.q},${target.hex.r}`);
   if (cost == null) return null;

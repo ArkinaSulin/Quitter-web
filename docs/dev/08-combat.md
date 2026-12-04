@@ -421,6 +421,14 @@ while a swoop is declared:
   ground charge: (1) the **landing** - `MOVE` + `ELEVATE` + `CHARGE` tick, then
   (2) the **free charge attack** from the landed position. Undo reverts the
   attack, then the landing. The attack ends the charge as usual.
+- **Airborne swoops ignore route blockers.** Only the flyer's front charge
+  wedge, its fly pool and `charge_full_distance` constrain the landing. Ground
+  occupancy, edge walls, terrain and ZoC/threat hexes do not stop a swoop, and
+  other airborne units are ignored too.
+- **A rider/attached hero dives with the flyer.** The landing also moves the
+  attached hero's hex/elevation and drains its fly pool passively, exactly like
+  a normal fly move. The rider never limits the swoop and gets **no extra
+  attack**; only the normal front-attached-hero volley rule can add an attack.
 - Because the landing is committed first, the attack's morale check sees the
   flyer already above the target (the roster also substitutes the resolved
   combatants - see `09`).

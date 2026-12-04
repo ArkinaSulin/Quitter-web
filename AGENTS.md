@@ -49,6 +49,13 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Swoop carries its rider and ignores air route blockers (2026-12-03)**: the
+  "flyer drops alone" guard is gone; the landing moves the attached hero's
+  hex/elevation and drains its fly pool passively, with no extra rider attack.
+  Airborne swoops now ignore ground occupancy, walls, terrain, ZoC/threats and
+  other airborne units - only the front wedge, fly pool and full-charge distance
+  matter. **Files:** `combat/lib/swoop.ts`, `useCombatActions.ts`, tests, docs.
+  No migration.
 - **Swoop target clicks resolve the swoop (2026-12-03)**: clicking the target
   token in swoop mode now uses the clicked unit (the target is not grabbable, so
   the click arrives as a hex click), runs the fog check and performs the swoop;
