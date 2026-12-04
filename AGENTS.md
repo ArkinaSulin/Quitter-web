@@ -49,6 +49,12 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Swoop target clicks resolve the swoop (2026-12-03)**: clicking the target
+  token in swoop mode now uses the clicked unit (the target is not grabbable, so
+  the click arrives as a hex click), runs the fog check and performs the swoop;
+  dragging onto the target also resolves directly instead of opening the generic
+  flyer modal. Invalid drops keep the shared refusal and stay armed.
+  **Files:** `ScenarioMap.tsx`, docs. No migration.
 - **Ship command roles + hero-action/card-step economy (2026-12-03)**: ship-card
   hero actions now follow one rule (1 action + home-card step; a controlled card
   also spends its step(s); a 0-step home card hard-blocks). Captain auto-load

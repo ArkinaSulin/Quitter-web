@@ -1,5 +1,18 @@
 # QuiTTER Changelog
 
+## Swoop target clicks resolve the swoop (2026-12-03)
+**Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/changelog.md, AGENTS.md
+
+- **Clicking a swoop target now works.** In swoop mode only the swooping flyer
+  is grabbable, so a click on the target token is routed as a hex click;
+  `onHexClick` ignored the clicked unit and passed `null` to `swoopDropVerdict`,
+  producing the "must swoop onto an enemy land unit" refusal. It now uses the
+  clicked unit, runs the same fog check, and resolves `performSwoopDrop`.
+- **Dragging onto a target resolves directly too.** `onAttack` no longer falls
+  through to the generic flyer Move/Swoop/Range modal once a swoop is already
+  declared; it validates and performs the swoop. Empty/ally/airborne drops keep
+  their existing refusal messages and leave the swoop armed.
+
 ## Ship command roles + hero-action/card-step economy (2026-12-03)
 **Files:** src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx}, src/packages/ships/{lib/shipStats.ts,tests/shipStats.test.ts}, docs/dev/{21-ship-runtime.md,changelog.md}, AGENTS.md
 

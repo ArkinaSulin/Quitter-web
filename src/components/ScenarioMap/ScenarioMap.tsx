@@ -6917,12 +6917,20 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             }
             handleUnitMove(unitId, targetHex);
           },
-    onHexClick: (hex, _unit, clientX, clientY) => {
-      // Swoop mode: the map is a target picker - a plain click is not a valid
-      // drop, so it reports the refusal and keeps the mode armed.
+    onHexClick: (hex, unit, clientX, clientY) => {
+      // Swoop mode: only a legal ground swoop target is accepted. A target unit
+      // under the click is a valid drop even though it is not grabbable (only the
+      // swooping flyer is), so use the clicked unit here.
       if (swoopActive && swoopUnit) {
-        const verdict = swoopDropVerdict(swoopUnit, null, swoopCtx);
-        addError(verdict.ok ? `${swoopUnit.unitName} must swoop onto a target.` : verdict.message);
+        const target = unit && unit.id !== swoopUnit.id && !unit.isDeleted ? unit : null;
+        const verdict = swoopDropVerdict(swoopUnit, target, swoopCtx);
+        if (!verdict.ok) { addError(verdict.message); return; }
+        if (target && !canAttackInFog(swoopUnit, target)) {
+          addError(`${swoopUnit.unitName} cannot see ${target.unitName} - it is hidden in the dark beyond the side's sight`);
+          return;
+        }
+        if (target) { void performSwoopDrop(swoopUnit.id, target.id); return; }
+        addError(`${swoopUnit.unitName} must swoop onto a target.`);
         return;
       }
       // A ship ram/weapon is armed for targeting: this click is the target.
@@ -6950,6 +6958,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     },
     onUnitClick: (unit, clientX, clientY) => {
       if (controlsLocked || reactionMode) return;
+      // In swoop mode a click on the target is resolved by `onHexClick` (the
+      // target is not grabbable, so the click is routed as a hex click).
+      if (swoopActive) return;
       if (warMachineFireMode) {
         const attacker = units.find(u => u.id === warMachineFireMode && !u.isDeleted);
         if (!attacker?.hex || !unit.hex || !isHostile(attacker.team, unit.team, alliances)) {
@@ -7106,6 +7117,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           addError(`${swoopUnit.unitName} cannot see ${swoopTarget.unitName} - it is hidden in the dark beyond the side's sight`);
           return;
         }
+        if (swoopTarget) { void performSwoopDrop(swoopUnit.id, swoopTarget.id); return; }
       }
       const attacker = units.find(u => u.id === attackerId);
       const target = units.find(u => u.id === targetId);
