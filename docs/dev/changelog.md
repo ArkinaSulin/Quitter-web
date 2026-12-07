@@ -1,5 +1,21 @@
 # QuiTTER Changelog
 
+## Shared campaign dry dock on every player screen (2026-12-06)
+**Files:** src/hooks/useCampaignShips.ts, src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21-ship-runtime,changelog}.md, docs/players/campaign-ships.md, AGENTS.md
+
+- **Cause:** campaign rows were loaded only with `.eq('owner_id', currentUser.id)`.
+  The DM's `dryDockOpen` ship flag reached every client, but non-owners had no
+  `ship_campaign` row, so `dryDockCampaign` stayed null, the window did not
+  render, and the table was locked with no dry dock visible.
+- **Fix:** the active dry-dock campaign id is passed to `useCampaignShips` as a
+  focus. Every client focus-loads that campaign row **and its owner family**
+  regardless of ownership (RLS already allows authenticated SELECT), merges it
+  into the returned ships, and subscribes to `ship_campaign_runtime` for the
+  active row so the editor lease and saved snapshots stay live. The normal Ship
+  Selector still uses the owner-scoped `mine` list.
+- Players now see the shared window and can browse the family's versions
+  read-only; only the owner/DM edits. No migration.
+
 ## Swoop carries its rider and ignores air route blockers (2026-12-03)
 **Files:** src/packages/combat/{lib/swoop.ts,tests/swoop.test.ts}, src/components/ScenarioMap/useCombatActions.ts, docs/dev/{08-combat,changelog}.md, AGENTS.md
 

@@ -306,6 +306,13 @@ copied, and the slot rules apply.
 The session pauses the table: map actions, End Turn and hotkeys are locked until
 the DM ends it.
 
+Every client **focus-loads the active campaign family by campaign id** for the
+open session, independently of the normal owner-scoped selector query. Campaign
+rows are readable by every authenticated player (see the access rule below), so
+a non-owner sees the same window and can browse the family's versions read-only;
+only the owner/DM can edit. A `ship_campaign_runtime` subscription for the active
+row keeps the editor lease and saved snapshots current on every screen.
+
 The dry dock is the **same Ship Editor builder** in `dryDock` mode, presented as a
 movable, resizable window (`DraggablePanel`, z 150) rather than a full-screen
 overlay. Each client keeps its own window size (`quitter.dryDock.size`,
@@ -416,7 +423,10 @@ The owner can rename a family root, delete leaves, and splice-delete frozen rows
 **Access rule:** campaign rows are readable by authenticated players (the dry
 dock is shared), but only the owner can write or delete them. The dry dock is a
 player-facing editor, so every authenticated player may **read** the
-armor/component/weapon/cargo catalogs; catalog writes stay gated.
+armor/component/weapon/cargo catalogs; catalog writes stay gated. The shared
+session focus-loads the active family for every participant; the normal Ship
+Selector remains owner-scoped (`mine`), so a player does not see other DMs'
+campaign lists.
 
 ### Speed declaration
 

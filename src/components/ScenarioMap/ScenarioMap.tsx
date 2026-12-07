@@ -1044,7 +1044,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const [campaignDrop, setCampaignDrop] = useState<{ root: CampaignShip; hex: Hex } | null>(null);
   // Scenario ship instances live in `ship_spelljammer` (one row per placed ship).
   const { ships: shipRuntime, setShipLocal, refresh: refreshShips, refreshByIds: refreshShipsByIds } = useShips(scenarioId);
-  const campaignStore = useCampaignShips(scenarioId, currentUser?.id ?? null);
+  // A shared dry-dock session focuses the campaign family on EVERY client, even
+  // though the campaign rows are owned by the DM. Without this, players get the
+  // locked table but no window (their owner-scoped store does not contain it).
+  const activeDryDockCampaignId = shipRuntime.find(
+    s => s.dryDockOpen && !!s.campaignId && !s.isDeleted,
+  )?.campaignId ?? null;
+  const campaignStore = useCampaignShips(scenarioId, currentUser?.id ?? null, activeDryDockCampaignId);
   const [scenarioName, setScenarioName] = useState('');
 
   useEffect(() => {

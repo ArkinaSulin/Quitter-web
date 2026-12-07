@@ -49,6 +49,14 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Shared campaign dry dock on every player screen (2026-12-06)**: the active
+  dry-dock campaign id is now a focus for `useCampaignShips`. Every client loads
+  that campaign row and its owner family regardless of ownership (RLS allows
+  authenticated read), merges it into the visible ships, and subscribes to the
+  active `ship_campaign_runtime` row for editor lease/snapshot changes. Players
+  see the window and browse versions read-only; the Ship Selector stays
+  owner-scoped. **Files:** `useCampaignShips.ts`, `ScenarioMap.tsx`, docs. No
+  migration.
 - **Swoop carries its rider and ignores air route blockers (2026-12-03)**: the
   "flyer drops alone" guard is gone; the landing moves the attached hero's
   hex/elevation and drains its fly pool passively, with no extra rider attack.

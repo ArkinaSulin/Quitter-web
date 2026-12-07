@@ -39,8 +39,9 @@ that one first.
 
 The DM opens **Dry Dock** from the ship’s right-click menu (only for a ship that
 is a campaign ship, not a plain copy). The whole table sees the window and one
-person edits at a time. The window can be moved and resized from either bottom
-corner to fit your screen; each player’s size is their own. The game’s left panel
+person edits at a time. Every player can browse the family's versions read-only;
+only the owner/DM changes the design. The window can be moved and resized from either bottom
+corner to fit your screen; each player's size is their own. The game's left panel
 (including Messages) stays available while the dry dock is open, but placing new
 units or ships is paused.
 

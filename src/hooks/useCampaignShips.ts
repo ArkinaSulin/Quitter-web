@@ -28,12 +28,15 @@ export interface CampaignForkArgs {
   cargo: CargoManifestItem[];
 }
 
-export function useCampaignShips(scenarioId: string, ownerId: string | null) {
+export function useCampaignShips(scenarioId: string, ownerId: string | null, focusCampaignId?: string | null) {
   const [ships, setShips] = useState<CampaignShip[]>([]);
+  const [focusedShips, setFocusedShips] = useState<CampaignShip[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [channelId] = useState(() => crypto.randomUUID());
   const snapshotVersions = useRef<Record<string, number>>({});
+  const focusVersions = useRef<Record<string, number>>({});
+  const focusRequestRef = useRef(0);
 
   const fetchSnapshot = useCallback(async (campaignId: string, version: number) => {
     const { data } = await supabase
@@ -46,6 +49,49 @@ export function useCampaignShips(scenarioId: string, ownerId: string | null) {
     setShips(prev => prev.map(ship => (
       ship.id === campaignId ? { ...ship, snapshot: data.snapshot ?? ship.snapshot } : ship
     )));
+  }, []);
+
+  /**
+   * Load the campaign family focused by an active dry dock. Campaign rows are
+   * owner-scoped for the selector, but the dry dock is a shared table session:
+   * every authenticated player may READ the focused row and its family (RLS
+   * allows it), while only the owner may write. This is what lets non-owners see
+   * the window and browse versions read-only.
+   */
+  const loadFocus = useCallback(async (campaignId: string) => {
+    const request = ++focusRequestRef.current;
+    const { data: focusRow } = await supabase
+      .from('ship_campaign')
+      .select('*')
+      .eq('id', campaignId)
+      .maybeSingle();
+    if (request !== focusRequestRef.current) return;
+    if (!focusRow) {
+      setFocusedShips([]);
+      return;
+    }
+    let rows: any[] = [focusRow];
+    if (focusRow.owner_id) {
+      const { data: family } = await supabase
+        .from('ship_campaign')
+        .select('*')
+        .eq('owner_id', focusRow.owner_id)
+        .order('created_at');
+      if (request !== focusRequestRef.current) return;
+      if (family && family.length > 0) rows = family;
+    }
+    const mapped = rows.map(mapCampaignShipRow);
+    setFocusedShips(mapped);
+    const { data: versions } = await supabase
+      .from('ship_campaign_runtime')
+      .select('campaign_id, snapshot_version')
+      .in('campaign_id', mapped.map(ship => ship.id));
+    if (request !== focusRequestRef.current) return;
+    const nextVersions: Record<string, number> = {};
+    for (const row of versions ?? []) {
+      nextVersions[row.campaign_id] = Number(row.snapshot_version) || 0;
+    }
+    focusVersions.current = nextVersions;
   }, []);
 
   const reload = useCallback(async () => {
@@ -226,6 +272,55 @@ export function useCampaignShips(scenarioId: string, ownerId: string | null) {
     await supabase.rpc('heartbeat_campaign_ship_editor', { p_campaign_id: campaignId });
   }, []);
 
+  useEffect(() => {
+    if (!focusCampaignId) {
+      focusRequestRef.current += 1;
+      setFocusedShips([]);
+      return;
+    }
+    void loadFocus(focusCampaignId);
+    const channel = supabase
+      .channel(`ship_campaign_focus:${focusCampaignId}:${channelId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'ship_campaign_runtime', filter: `campaign_id=eq.${focusCampaignId}` },
+        (payload: any) => {
+          if (payload.eventType === 'DELETE') {
+            setFocusedShips(prev => prev.filter(ship => ship.id !== focusCampaignId));
+            return;
+          }
+          const runtime = payload.new;
+          if (!runtime?.campaign_id) return;
+          const mapped = mapCampaignShipRow({ ...(runtime.state ?? {}), id: runtime.campaign_id });
+          setFocusedShips(prev => {
+            const index = prev.findIndex(ship => ship.id === mapped.id);
+            if (index === -1) {
+              // A family member appeared (e.g. a fork before the carrier switched).
+              void loadFocus(focusCampaignId);
+              return prev;
+            }
+            const next = [...prev];
+            next[index] = { ...next[index], ...mapped, snapshot: next[index].snapshot };
+            return next;
+          });
+          const version = Number(runtime.snapshot_version) || 0;
+          if (version > (focusVersions.current[mapped.id] ?? 0)) {
+            focusVersions.current[mapped.id] = version;
+            void loadFocus(focusCampaignId);
+          }
+        },
+      )
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [focusCampaignId, channelId, loadFocus]);
+
+  const mergedShips = useMemo(() => {
+    const map = new Map<string, CampaignShip>();
+    for (const ship of ships) map.set(ship.id, ship);
+    for (const ship of focusedShips) map.set(ship.id, ship);
+    return Array.from(map.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }, [ships, focusedShips]);
+
   const mine = useMemo(
     () => (ownerId ? ships.filter(ship => ship.ownerId === ownerId) : []),
     [ships, ownerId],
@@ -240,7 +335,7 @@ export function useCampaignShips(scenarioId: string, ownerId: string | null) {
   }, [reload]);
 
   return {
-    ships,
+    ships: mergedShips,
     /** Rows owned by this user (the selector and manager use these). */
     mine,
     loading,
