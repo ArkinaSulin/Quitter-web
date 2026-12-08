@@ -271,6 +271,8 @@ as applied in the notes — check the live DB before relying on it).
 | 198 | Ship repair turn tracking: `ship_spelljammer.repair_bonus_turn`/`component_repair_turn` + ship field mapping | pending |
 | 199 | MC-0 free-turn window: `ship_spelljammer.helm_turn_state` jsonb + ship field mapping | pending |
 | 200 | Rename `scenarios.verbose_combat` to `verbose_messages` (the setting now covers all messages) | pending |
+| 201 | Land war-machine crew targets: `unit_weapons.max_targets` (nullable, `>= 0`), seeded by name on land and ship weapons (ballista 1, mangonel/catapult 3, trebuchet 5, other 1); `weapon_string` backfill (22nd field) | pending |
+| 202 | Scenario-wide `scenarios.ship_atmosphere_offset` (default true): render atmospheric ships centred instead of with the flying-unit elevation offset/shadow | pending |
 
 ### Verify what's actually applied
 

@@ -823,6 +823,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   // Spelljammer (DM-only): atmosphere vs wildspace, firing arcs, current step.
   const [shipMode, setShipMode] = useState<'atmosphere' | 'wildspace'>('atmosphere');
   const [shipFiringArcs, setShipFiringArcs] = useState(true);
+  const [shipAtmosphereOffset, setShipAtmosphereOffset] = useState(true);
   const [shipStep, setShipStep] = useState(1);
   // AI selection state lives here so canvas clicks can toggle per-unit opt-out.
   const [aiTeams, setAiTeams] = useState<string[]>([]);
@@ -1182,6 +1183,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         speedThisTurn,
         elevation: s.elevation ?? 0,
         airborne: shipMode === 'atmosphere' && (s.elevation ?? 0) > 0,
+        elevationOffset: shipAtmosphereOffset,
         turnsSinceFacing: s.turnsSinceFacing ?? 0,
         turnDistance,
         destroyed,
@@ -2378,12 +2380,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             }
           }
           if (cls === 'magic-aoe') {
-            const crewCount = unitAreaCrewTargets(weapon.magicDimension);
+            // Magic derives its crew ceiling from shape + area, so new spells
+            // need no per-spell authoring.
+            const crewCount = unitAreaCrewTargets(weapon.magicDimension, weapon.shape);
             if (crewCount > 0) hitCrewOnCard(card.key, crewCount, damageRoll.total);
           } else if (cls === 'warmachine') {
-            // Unit war machines use the same derived area ceiling as magic AoE.
-            // 0 ft = no crew damage; Huge+ units keep their fixed one.
-            const crewCount = unitAreaCrewTargets(weapon.magicDimension);
+            // War machines author one shared crew-target ceiling (land and ship).
+            // Huge+ units keep their fixed one.
+            const crewCount = Math.max(0, Math.floor(weapon.maxTargets ?? 1));
             if (crewCount > 0) {
               hitCrewOnCard(card.key, rollMaxTargets(crewCount, Math.random), damageRoll.total);
             }
@@ -7948,7 +7952,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     let cancelled = false;
     supabase
       .from('scenarios')
-      .select('current_turn_alliance, turn_number, free_move, archer_reaction_enabled, mounted_charge_enabled, verbose_messages, fog_of_war, sight_radius, ai_assist_enabled, ai_assist_players, hero_morale_boost_enabled, zoc_pursuit_enabled, halloween_siege, ship_mode, ship_firing_arcs, ship_step, map_data_version')
+      .select('current_turn_alliance, turn_number, free_move, archer_reaction_enabled, mounted_charge_enabled, verbose_messages, fog_of_war, sight_radius, ai_assist_enabled, ai_assist_players, hero_morale_boost_enabled, zoc_pursuit_enabled, halloween_siege, ship_mode, ship_firing_arcs, ship_atmosphere_offset, ship_step, map_data_version')
       .eq('id', scenarioId)
       .single()
       .then(({ data, error }) => {
@@ -7977,6 +7981,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         setZocPursuitEnabled(data.zoc_pursuit_enabled ?? true);
         setShipMode(data.ship_mode === 'wildspace' ? 'wildspace' : 'atmosphere');
         setShipFiringArcs(data.ship_firing_arcs ?? true);
+        setShipAtmosphereOffset(data.ship_atmosphere_offset ?? true);
         setShipStep(Math.min(5, Math.max(1, Number(data.ship_step) || 1)));
         mapDataVersionRef.current = Number(data.map_data_version) || 0;
         setHalloweenSiege(parseHalloweenSiegeConfig(data.halloween_siege));
@@ -8033,6 +8038,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           }
           if (row.ship_firing_arcs !== undefined) {
             setShipFiringArcs(row.ship_firing_arcs ?? true);
+          }
+          if (row.ship_atmosphere_offset !== undefined) {
+            setShipAtmosphereOffset(row.ship_atmosphere_offset ?? true);
           }
           if (row.ship_step !== undefined) {
             setShipStep(Math.min(5, Math.max(1, Number(row.ship_step) || 1)));
@@ -9205,6 +9213,24 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                 <span className="font-medium text-amber-300">Use firing arcs</span>
                 <span className="block text-gray-400 text-[11px]">
                   When off, every ship weapon except the ram fires 360deg.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm text-gray-200 mb-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={shipAtmosphereOffset}
+                onChange={async (e) => {
+                  setShipAtmosphereOffset(e.target.checked);
+                  await updateScenarioField(scenarioId, { ship_atmosphere_offset: e.target.checked });
+                }}
+                className="h-4 w-4 accent-amber-400 mt-0.5"
+              />
+              <span>
+                <span className="font-medium text-amber-300">Show ship altitude offset in atmosphere</span>
+                <span className="block text-gray-400 text-[11px]">
+                  When on, airborne ships render with the flying-unit offset and a ground shadow. When off,
+                  they sit centred on their hex (still drawn above ground units).
                 </span>
               </span>
             </label>

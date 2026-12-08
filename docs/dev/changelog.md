@@ -1,5 +1,31 @@
 # QuiTTER Changelog
 
+## Land war-machine crew targets + shape-aware magic crew rules (2026-12-07)
+**Files:** src/packages/units/{lib/unitShipAttack.ts,lib/weaponParser.ts,tests/unitShipAttack.test.ts,tests/weaponParser.test.ts}, src/packages/infra/{lib/weaponMappers.ts,tests/weaponMappers.test.ts}, src/components/WeaponEditor/WeaponFields.tsx, src/components/ScenarioMap/ScenarioMap.tsx, src/components/ComponentEditor/ComponentEditor.tsx, supabase/migrations/201_land_warmachine_max_targets.sql, docs/dev/{02,08,14,16,21,changelog}.md, AGENTS.md
+
+- **One war-machine crew rule for land and ship.** `max_targets` is now authored
+  on the unit weapon too (`unit_weapons.max_targets`, optional in the 22nd
+  `weapon_string` field) and is the only crew-target ceiling rolled `1..N` on a
+  penetrating hit. Seeded by name: Ballista 1, Mangonel/Catapult 3, Trebuchet 5,
+  other war machine 1 (ship rows the same; new ship weapons default 1). The Unit
+  Weapon Editor shows the editable field only for War Machine class; the library
+  mapper writes `NULL` for every other class.
+- **Magic keeps a separate derived rule** so new spells need no authoring:
+  line = 1; circle <= 5 ft / cube-cone <= 10 ft = 1; circle <= 10 ft /
+  cube-cone <= 20 ft = 3; larger = 5. `unitAreaCrewTargets` now takes the shape.
+  Huge+ units keep their fixed 1.
+- Migration 201 also rewrites stored `units`/`unit_templates` weapon strings for
+  war-machine entries; all other entries are untouched.
+
+## Scenario setting: atmospheric ship altitude offset (2026-12-07)
+**Files:** src/types/gameProtocol.ts, src/hooks/{useScenarios.ts,useHexGrid.ts}, src/packages/world/lib/placedShips.ts, src/components/ScenarioMap/{ScenarioMap.tsx,useCanvasDraw.ts}, supabase/migrations/202_ship_atmosphere_offset.sql, docs/dev/{02,21,changelog}.md, AGENTS.md
+
+- Adds a GM **Spelljammer** setting, **Show ship altitude offset in atmosphere**
+  (`scenarios.ship_atmosphere_offset`, default true). When off, airborne
+  atmosphere ships render centred on their hex with no flying offset or ground
+  shadow, keep their above-ground draw order, and their whole-hex hit box stays
+  at the centre. Wildspace is unaffected.
+
 ## Shared campaign dry dock on every player screen (2026-12-06)
 **Files:** src/hooks/useCampaignShips.ts, src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21-ship-runtime,changelog}.md, docs/players/campaign-ships.md, AGENTS.md
 

@@ -2,7 +2,7 @@
 // Classification for unit attacks against Spelljammer ships. Personal weapons
 // cannot damage a ship; magic, siege engines and Huge+ units follow the
 // ship-damage rules (docs/dev/21, docs/dev/outstanding.md).
-import { unitWeaponType, weaponIndicesReaching, type Weapon } from './weaponParser';
+import { unitWeaponType, weaponIndicesReaching, type AreaShape, type Weapon } from './weaponParser';
 
 export type UnitShipAttackClass = 'personal' | 'magic-single' | 'magic-aoe' | 'warmachine' | 'huge';
 
@@ -10,16 +10,29 @@ export type UnitShipAttackClass = 'personal' | 'magic-single' | 'magic-aoe' | 'w
 export const HUGE_SHIP_ATTACK_SIZE = 300;
 
 /**
- * Crew targets for a unit weapon's area, derived from its AoE dimension (feet):
- * 0 ft (single target) = 0, up to 5 ft = 1, under 20 ft = 2, 20 ft or more = 3.
- * Ship weapons author their own max_targets instead.
+ * Crew targets for a MAGIC weapon, derived from its shape and AoE dimension so
+ * new spells need no per-spell authoring. War machines author `max_targets`
+ * instead (one shared field for land and ship engines), and Huge+ units keep a
+ * fixed one.
+ *
+ * - line: always 1 (long, but only 5 ft wide)
+ * - circle (dimension = radius): <= 5 ft = 1, <= 10 ft = 3, > 10 ft = 5
+ * - cube / cone (dimension = side): <= 10 ft = 1, <= 20 ft = 3, > 20 ft = 5
+ * - dimension 0 (single target): 0 (ship HP/components only)
  */
-export function unitAreaCrewTargets(magicDimension: number): number {
+export function unitAreaCrewTargets(magicDimension: number, shape: AreaShape = 'circle'): number {
   const dimension = Math.max(0, Number(magicDimension) || 0);
   if (dimension <= 0) return 0;
-  if (dimension <= 5) return 1;
-  if (dimension < 20) return 2;
-  return 3;
+  if (shape === 'line') return 1;
+  if (shape === 'circle') {
+    if (dimension <= 5) return 1;
+    if (dimension <= 10) return 3;
+    return 5;
+  }
+  // cube / cone: roughly comparable covered area at the same dimension.
+  if (dimension <= 10) return 1;
+  if (dimension <= 20) return 3;
+  return 5;
 }
 
 export function classifyUnitShipAttack(

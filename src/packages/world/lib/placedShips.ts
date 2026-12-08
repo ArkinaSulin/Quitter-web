@@ -28,6 +28,9 @@ export interface PlacedShip {
   elevation?: number;
   /** Render/hit-test with the flying-unit elevation offset (atmosphere only). */
   airborne?: boolean;
+  /** Scenario setting: draw the atmospheric elevation offset + shadow. Default
+   *  true; false renders the ship centred on its hex (still drawn on top). */
+  elevationOffset?: boolean;
   /** Hexes travelled since the last facing change. */
   turnsSinceFacing?: number;
   /** Effective MC turn gate (base MC - rudder trim). */

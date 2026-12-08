@@ -422,7 +422,8 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       }
       const { cx, cy } = hexCenter(ship.hex);
       const shipElevated = !!ship.airborne;
-      const shipOffset = shipElevated
+      const showOffset = shipElevated && ship.elevationOffset !== false;
+      const shipOffset = showOffset
         ? elevationOffset(ship.elevation, HEX_SIZE, true)
         : { dx: 0, dy: 0 };
       const shipCx = cx + shipOffset.dx * currentZoom;
@@ -432,7 +433,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       const offset = shipImageOffsetPx(ship.imageOffsetY, HEX_SIZE) * currentZoom;
       const helmsmanColor = ship.alliance ? ALLIANCE_COLORS[ship.alliance] : null;
       const crewColor = ship.crewAlliance ? ALLIANCE_COLORS[ship.crewAlliance] : null;
-      if (shipElevated) {
+      if (showOffset) {
         ctx.save();
         ctx.globalAlpha = 0.35;
         ctx.fillStyle = '#000';

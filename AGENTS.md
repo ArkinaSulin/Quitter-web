@@ -49,6 +49,23 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Land war-machine crew targets + shape-aware magic (2026-12-07)**: war
+  machines (land and ship) share one authored `max_targets` field, rolled
+  `1..N` on a penetrating ship-card hit and seeded by name (Ballista 1,
+  Mangonel/Catapult 3, Trebuchet 5, other 1); the Unit Weapon Editor exposes it
+  only for War Machine class and stores NULL otherwise. Magic keeps a separate
+  derived rule from shape + area (line 1; circle <=5 / cube-cone <=10 = 1;
+  circle <=10 / cube-cone <=20 = 3; larger = 5) so new spells need no authoring;
+  Huge+ keeps its fixed 1. **Files:** `weaponParser.ts`, `unitShipAttack.ts`,
+  `weaponMappers.ts`, `WeaponFields.tsx`, `ScenarioMap.tsx`, `ComponentEditor.tsx`,
+  tests, docs. **Apply 201 in Supabase.**
+- **Scenario setting: atmospheric ship altitude offset (2026-12-07)**: the GM
+  Spelljammer section gains **Show ship altitude offset in atmosphere**
+  (`scenarios.ship_atmosphere_offset`, default true). Off renders airborne
+  atmosphere ships centred on their hex (no offset/shadow, still above ground)
+  and hit-tests at the centre. **Files:** `ScenarioMap.tsx`, `useCanvasDraw.ts`,
+  `useHexGrid.ts`, `placedShips.ts`, `useScenarios.ts`, `gameProtocol.ts`, docs.
+  **Apply 202 in Supabase.**
 - **Shared campaign dry dock on every player screen (2026-12-06)**: the active
   dry-dock campaign id is now a focus for `useCampaignShips`. Every client loads
   that campaign row and its owner family regardless of ownership (RLS allows

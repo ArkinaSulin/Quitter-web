@@ -34,6 +34,7 @@ function mapScenario(row: any): Scenario {
     aiAssistPlayers: !!row.ai_assist_players,
     shipMode: row.ship_mode === 'wildspace' ? 'wildspace' : 'atmosphere',
     shipFiringArcs: row.ship_firing_arcs ?? true,
+    shipAtmosphereOffset: row.ship_atmosphere_offset ?? true,
     shipStep: Math.min(5, Math.max(1, Number(row.ship_step) || 1)),
   };
 }
@@ -95,7 +96,7 @@ export function useScenarios() {
           'current_turn_alliance', 'turn_number', 'room_open',
           'delete_requested_by', 'delete_requested_by_name', 'delete_requested_at',
           'deletion_locked', 'zoc_pursuit_enabled', 'ai_assist_players',
-          'ship_mode', 'ship_firing_arcs', 'ship_step',
+          'ship_mode', 'ship_firing_arcs', 'ship_atmosphere_offset', 'ship_step',
         ].join(','))
         .order('updated_at', { ascending: false });
       if (error) throw error;

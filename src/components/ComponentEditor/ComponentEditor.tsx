@@ -66,7 +66,7 @@ function freshTemplate(kind: ShipCatalogKind): ShipComponentTemplate {
     range: 1,
     maxRange: 1,
     reloadSteps: 0,
-    maxTargets: 0,
+    maxTargets: kind === 'weapon' ? 1 : 0,
     numberOfAttacks: 1,
     grapple: false,
     ramType: 'none',

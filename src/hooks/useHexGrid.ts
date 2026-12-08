@@ -36,6 +36,7 @@ export interface GrabbableShip {
   /** Ship altitude + whether the atmosphere elevation offset applies. */
   elevation?: number;
   airborne?: boolean;
+  elevationOffset?: boolean;
 }
 
 /** Does `unit` pass the active target filter? (`structure` never passes a unit.) */
@@ -516,7 +517,7 @@ export function useHexGrid({
     let bestD = Infinity;
     for (const ship of ships) {
       const pos = hexToPixel(ship.hex, size);
-      const elev = ship.airborne
+      const elev = ship.airborne && ship.elevationOffset !== false
         ? elevationOffset(ship.elevation, size, true)
         : { dx: 0, dy: 0 };
       const h = (Math.max(1, ship.keelLength) * size) / 50;

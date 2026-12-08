@@ -153,16 +153,18 @@ front; **Scattered** → all sides flank; **Routed** → all sides rear.
   Surfaces: unit/weapon editors, the add-weapon library, weapon pickers, unit
   and template tooltips, the context menu, and the deployed war-machine card.
 - **War-machine crew targets vs ships** (Weapon Editor **Max crew targets**,
-  derived read-only): a penetrating unit war-machine hit against a ship rolls
-  `1..N` living occupants on the struck card, capped by the crew and heroes
-  there; each takes the full shot damage. `N` comes from the weapon's AoE
-  dimension: 0 ft = 0 (ship HP/components only), up to 5 ft = 1, under 20 ft = 2,
-  20 ft or more = 3. The unit weapon is a separate copy of a ship weapon, so it
-  cannot inherit `ship_weapons.max_targets`; deriving the value keeps one rule
-  for every unit weapon. Huge+ units do not use the derived value and keep their
-  fixed one crew target. Example: a war machine with a 20 ft blast rolls `1d3`
-  and may wound 1–3 crew on the struck card; the same weapon at 0 ft only damages
-  ship HP and components.
+  authored): a penetrating unit war-machine hit against a ship rolls `1..N`
+  living occupants on the struck card, capped by the crew and heroes there; each
+  takes the full shot damage. `N` is authored per engine (seeded Ballista 1,
+  Mangonel/Catapult 3, Trebuchet 5, other war machine 1; free-form numeric
+  afterwards) and is the **same field** as ship weapons
+  (`unit_weapons.max_targets` / `ship_weapons.max_targets`), so land and ship
+  engines follow one rule. Magic does **not** use this field: its crew ceiling is
+  derived from shape + area (line always 1; circle <= 5 ft, cube/cone <= 10 ft = 1;
+  circle <= 10 ft, cube/cone <= 20 ft = 3; larger = 5) so new spells work without
+  authoring. Huge+ units keep their fixed one crew target. Example: a Mangonel
+  rolls `1d3` and may wound 1-3 crew on the struck card; a 20 ft-radius Fireball
+  derives 5.
 - **War-machine AC (vs units)**: a siege bolt/rock ignores armour, shield and the
   shield-wall formation, so a war machine rolls to-hit against `acVsWarMachine` =
   `unit.baseAc` (the **unarmoured** base AC, carried from the template — migration

@@ -45,6 +45,11 @@ export interface Weapon {
   /** Crew needed to operate the weapon. Stored for later use (e.g. ships); no
    *  rule consumes it yet. 0/absent = no requirement. */
   minCrew?: number;
+  /** War Machine only: max living crew on a struck ship card that a penetrating
+   *  hit can wound, rolled 1..N. Seeded 1 (ballista) / 3 (mangonel, catapult) /
+   *  5 (trebuchet). Magic derives its own crew targets from shape + dimension,
+   *  so this is never authored for magic or personal weapons. */
+  maxTargets?: number;
 }
 
 /** An area-effect weapon is any weapon with a magic dimension (feet). */
@@ -228,6 +233,15 @@ export function parseWeapons(weaponString: string): Weapon[] {
         // Personal and magic weapons need no loading; 0 is also the default for
         // legacy weapons without a stored step count.
         : 0;
+      // Field 22 (0-based 21): war-machine crew targets. Magic derives its own
+      // ceiling from shape + dimension, so the field is ignored for other
+      // classes. Legacy war-machine entries without it default to 1.
+      const maxTargetsRaw = parts[21];
+      const maxTargets = attackClass === 'warmachine'
+        ? (maxTargetsRaw === undefined || maxTargetsRaw === ''
+            ? 1
+            : Math.max(0, parseInt(maxTargetsRaw) || 0))
+        : undefined;
       return {
         name: parts[0] || 'Unknown',
         attackBonus: parseInt(parts[1]) || 0,
@@ -252,6 +266,7 @@ export function parseWeapons(weaponString: string): Weapon[] {
         minCrew: Math.max(0, parseInt(parts[18]) || 0),
         reloadSteps,
         ...(attackClass ? { attackClass } : {}),
+        ...(maxTargets !== undefined ? { maxTargets } : {}),
       };
     });
 }
@@ -266,11 +281,17 @@ export function stringifyWeapons(weapons: Weapon[]): string {
   return weapons
     .map(w => {
       const base = `${w.name},${w.attackBonus},${w.damageDice},${w.isHealing ?? false},${w.range},${w.maxRange ?? w.range},${w.magicDimension},${w.reach},${w.noRetaliation},${w.freeAction},${w.isTwoHanded},${w.numberOfAttacks ?? 1},${w.onSaveHalfOrNeg ?? true},${w.savingThrow ?? 'Dex'},${w.shape ?? 'circle'},${w.saveDC ?? 10},${w.attackClass === 'warmachine' || w.warMachine ? 'true' : 'false'},${w.minRange ?? 0},${w.minCrew ?? 0}`;
-      // Class and reload always travel together when a class is authored; a
-      // weapon without a class keeps the legacy 19-column shape (its reload is
-      // implicitly 0).
+      // War machines always carry their class, reload and authored crew-target
+      // ceiling. Magic/personal keep the legacy shape: class + reload only when
+      // a class is authored (magic derives crew targets from shape + dimension).
+      const warmachine = w.attackClass === 'warmachine' || (!w.attackClass && !!w.warMachine);
+      if (warmachine) {
+        const reload = Math.max(0, Math.floor(w.reloadSteps ?? 1));
+        const maxTargets = Math.max(0, Math.floor(w.maxTargets ?? 1));
+        return `${base},warmachine,${reload},${maxTargets}`;
+      }
       if (!w.attackClass) return base;
-      return `${base},${w.attackClass},${Math.max(0, Math.floor(w.reloadSteps ?? (w.attackClass === 'warmachine' ? 1 : 0)))}`;
+      return `${base},${w.attackClass},${Math.max(0, Math.floor(w.reloadSteps ?? 0))}`;
     })
     .join(';');
 }

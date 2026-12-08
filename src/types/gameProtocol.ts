@@ -377,6 +377,9 @@ export interface Scenario {
   shipMode: 'atmosphere' | 'wildspace';
   /** DM-only: enforce per-weapon firing arcs (false = 360deg except ram). */
   shipFiringArcs: boolean;
+  /** Scenario-wide: render atmosphere ships with the flying-unit elevation
+   *  offset + shadow (true) or centred on their hex (false). */
+  shipAtmosphereOffset: boolean;
   /** Wildspace step counter 1..5 (atmosphere/legacy = 1). */
   shipStep: number;
 }

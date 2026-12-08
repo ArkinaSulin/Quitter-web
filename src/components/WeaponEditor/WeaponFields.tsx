@@ -95,8 +95,9 @@ export function WeaponFields({ value, onChange, meta, onMetaChange, error }: Wea
   // healing effect, so an old spell never displays as Personal.
   const attackClass = unitWeaponType(value);
   const isWarMachineWeapon = attackClass === 'warmachine';
+  const isMagic = attackClass === 'magic';
   const isPersonal = attackClass === 'personal';
-  const maxCrewTargets = unitAreaCrewTargets(value.magicDimension);
+  const maxCrewTargets = unitAreaCrewTargets(value.magicDimension, value.shape);
 
   const handleRangeChange = (raw: number) => {
     const next = Math.max(1, raw || 1);
@@ -129,8 +130,11 @@ export function WeaponFields({ value, onChange, meta, onMetaChange, error }: Wea
                 attackClass: next,
                 warMachine: warmachine,
                 // Magic and personal weapons need no loading; war machines keep
-                // their authored reload count (default 1).
+                // their authored reload count (default 1). War machines also
+                // carry an authored crew-target ceiling (default 1); magic's is
+                // derived from shape + dimension.
                 reloadSteps: warmachine ? Math.max(1, value.reloadSteps ?? 1) : 0,
+                ...(warmachine ? { maxTargets: Math.max(0, value.maxTargets ?? 1) } : {}),
               });
             }}
             title={ATTACK_CLASS_HELP}
@@ -201,14 +205,24 @@ export function WeaponFields({ value, onChange, meta, onMetaChange, error }: Wea
       <div className="flex items-end gap-3">
         <Cell label="AoE dimension (ft, 0 = single)"><NumInput value={value.magicDimension} min={0} onChange={v => patch({ magicDimension: Math.max(0, v) })} /></Cell>
         <Cell label="Shape"><SelectInput value={value.shape} onChange={v => patch({ shape: v as AreaShape })} options={AREA_SHAPES.map(s => ({ value: s, label: s }))} /></Cell>
-        <Cell label="Max crew targets">
-          <div
-            className="w-full bg-gray-800 text-gray-300 text-sm rounded px-3 py-1.5 border border-gray-600"
-            title="Derived from AoE dimension: 0 ft = 0, up to 5 ft = 1, under 20 ft = 2, 20 ft or more = 3."
-          >
-            {maxCrewTargets}
-          </div>
-        </Cell>
+        {isWarMachineWeapon ? (
+          <Cell label="Max crew targets">
+            <NumInput
+              value={value.maxTargets ?? 1}
+              min={0}
+              onChange={v => patch({ maxTargets: Math.max(0, v) })}
+            />
+          </Cell>
+        ) : isMagic ? (
+          <Cell label="Max crew targets">
+            <div
+              className="w-full bg-gray-800 text-gray-300 text-sm rounded px-3 py-1.5 border border-gray-600"
+              title="Magic crew targets are derived from shape and AoE dimension: line = 1; circle <= 5 ft / cube-cone <= 10 ft = 1; circle <= 10 ft / cube-cone <= 20 ft = 3; larger = 5."
+            >
+              {maxCrewTargets}
+            </div>
+          </Cell>
+        ) : null}
       </div>
 
       <div className="flex items-end gap-3">
@@ -228,7 +242,7 @@ export function WeaponFields({ value, onChange, meta, onMetaChange, error }: Wea
       </div>
       {value.savingThrow === 'none' && <p className="text-xs text-gray-500 -mt-2">No save - every covered troop takes full damage (DC and Neg/1/2 are ignored).</p>}
 
-      <p className="text-xs text-gray-500">Shape: circle = dimension is radius - cube = side - cone = 60deg wedge - line = 5 ft-wide line. AoE dimension &gt; 0 makes this an area-effect weapon. Max crew targets applies only when this unit attacks a ship.</p>
+      <p className="text-xs text-gray-500">Shape: circle = dimension is radius - cube = side - cone = 60deg wedge - line = 5 ft-wide line. AoE dimension &gt; 0 makes this an area-effect weapon. Max crew targets applies only when this unit attacks a ship: War Machine values are authored, Magic values are derived from shape and area.</p>
       <p className="text-xs text-gray-500" title={ATTACK_CLASS_HELP}>Attack class controls ship damage and war-machine service (hover for details).</p>
 
       {error && <p className="text-red-400 text-xs">{error}</p>}

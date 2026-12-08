@@ -182,6 +182,10 @@ and a landed ship and an airborne ship may share a column. Neither can pass
 through the other. Heroes board a ship instead of occupying its hex; non-hero
 units cannot enter a ship hex. Airborne ships render with the flying-unit
 elevation offset and a ground shadow (atmosphere only; wildspace is centred).
+The GM can turn this off with the scenario **Spelljammer** setting **Show ship
+altitude offset in atmosphere** (`scenarios.ship_atmosphere_offset`): airborne
+ships then render centred on their hex (still drawn above ground units) and their
+whole-hex hit box stays at the centre.
 
 **Melee threat.** A ship weapon marked with `threat` (claws use 10 each) projects
 a one-hex melee ZoC only while the ship is **grounded**; catapults and sails add
@@ -1126,10 +1130,14 @@ card's remaining boxes (15 → 1, 21 → 2, 49 → 4); excess is lost. Subtract 
 full damage from ship HP. When the struck card has living occupants, separately
 roll **1..max_targets** and wound that many distinct occupants (capped by the
 available crew and heroes); each affected occupant takes the **full shot damage**.
-A weapon with **max_targets 0** damages only ship HP/components and rolls no crew.
-Unit war-machine and area-magic weapons derive the same ceiling from their AoE
-dimension instead (see `08`); Huge+ units keep their fixed one crew target.
-A card with no living occupants does not roll or report a crew-target line. The
+`max_targets` is authored on the weapon: ship and **land** war machines share the
+same field (`ship_weapons.max_targets` / `unit_weapons.max_targets`), seeded by
+name (Ballista 1, Mangonel/Catapult 3, Trebuchet 5, other war machine 1) and
+free-form numeric afterwards. **Magic** does not use it: its crew ceiling is
+derived from shape + area (line always 1; circle <= 5 ft, cube/cone <= 10 ft = 1;
+circle <= 10 ft, cube/cone <= 20 ft = 3; larger = 5) so new spells work without
+authoring. Huge+ units keep their fixed one crew target. A card with no living
+occupants does not roll or report a crew-target line. The
 two numbers are independent: a penetrating hit with 5 damage can still wound crew
 even though it destroys no component ton. A hit **below the effective DT is deflected** and
 changes nothing (no HP, no box, no crew). The hit message names the struck card

@@ -233,16 +233,17 @@ describe('stringifyWeapons', () => {
     expect(stringifyWeapons(weapons)).toBe('Cure Wounds,5,1d8,true,1,0,0,false,false,false,false,1,true,Dex,circle,10,false,0,0');
   });
 
-  it('roundtrips the war-machine fields (warMachine, minRange, minCrew)', () => {
+  it('roundtrips the war-machine fields (warMachine, minRange, minCrew, maxTargets)', () => {
     const weapons: Weapon[] = [
       { name: 'Ballista', attackBonus: 3, damageDice: '2d6', isHealing: false, range: 2, maxRange: 8, magicDimension: 0, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: true, numberOfAttacks: 1, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10, warMachine: true, minRange: 2, minCrew: 3 },
     ];
     const s = stringifyWeapons(weapons);
-    expect(s).toBe('Ballista,3,2d6,false,2,8,0,false,false,false,true,1,true,Dex,circle,10,true,2,3');
+    expect(s).toBe('Ballista,3,2d6,false,2,8,0,false,false,false,true,1,true,Dex,circle,10,true,2,3,warmachine,1,1');
     const back = parseWeapons(s)[0];
     expect(back.warMachine).toBe(true);
     expect(back.minRange).toBe(2);
     expect(back.minCrew).toBe(3);
+    expect(back.maxTargets).toBe(1);
   });
 
   it('returns empty string for empty array', () => {
@@ -390,10 +391,11 @@ describe('weapon attack class', () => {
 });
 
 describe('war machine reload steps', () => {
-  it('round-trips an explicit reload step count', () => {
-    const w: Weapon = { name: 'Ballista', attackBonus: 3, damageDice: '2d6', isHealing: false, range: 2, maxRange: 8, magicDimension: 0, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 1, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10, warMachine: true, attackClass: 'warmachine', reloadSteps: 3 };
+  it('round-trips an explicit reload step count and max targets', () => {
+    const w: Weapon = { name: 'Ballista', attackBonus: 3, damageDice: '2d6', isHealing: false, range: 2, maxRange: 8, magicDimension: 0, shape: 'circle', reach: false, noRetaliation: false, freeAction: false, isTwoHanded: false, numberOfAttacks: 1, onSaveHalfOrNeg: true, savingThrow: 'Dex', saveDC: 10, warMachine: true, attackClass: 'warmachine', reloadSteps: 3, maxTargets: 5 };
     const s = stringifyWeapons([w]);
     expect(parseWeapons(s)[0].reloadSteps).toBe(3);
+    expect(parseWeapons(s)[0].maxTargets).toBe(5);
     expect(parseWeapons(s)[0].attackClass).toBe('warmachine');
     expect(parseWeapons(s)[0].warMachine).toBe(true);
     // Personal and magic weapons never load: 0 even when the stored column says
@@ -415,8 +417,15 @@ describe('war machine reload steps', () => {
     expect(personal.warMachine).toBe(false);
   });
 
-  it('ignores legacy trailing max-target data', () => {
-    const legacy = parseWeapons('Ballista,3,2d6,false,2,8,0,false,false,false,false,1,true,Dex,circle,10,true,0,0,warmachine,2,3')[0];
-    expect(legacy.reloadSteps).toBe(2);
+  it('reads explicit max-target data', () => {
+    const wm = parseWeapons('Ballista,3,2d6,false,2,8,0,false,false,false,false,1,true,Dex,circle,10,true,0,0,warmachine,2,3')[0];
+    expect(wm.reloadSteps).toBe(2);
+    expect(wm.maxTargets).toBe(3);
+  });
+
+  it('defaults war-machine maxTargets to 1 and omits it for other classes', () => {
+    expect(parseWeapons('Ballista,3,2d6,false,2,8,0,false,false,false,false,1,true,Dex,circle,10,true,0,0,warmachine,2')[0].maxTargets).toBe(1);
+    expect(parseWeapons('Ballista,3,2d6,false,2,8,0,false,false,false,false,1,true,Dex,circle,10,true,0,0')[0].maxTargets).toBe(1);
+    expect(parseWeapons('Wand,5,2d6,false,4,8,0,false,false,false,false,1,true,Dex,circle,10,false,0,0,magic,0')[0].maxTargets).toBeUndefined();
   });
 });

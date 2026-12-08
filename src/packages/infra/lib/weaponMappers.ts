@@ -23,6 +23,7 @@ export function mapWeaponRow(row: any): LibraryWeapon {
         : row?.war_machine
           ? 'warmachine'
           : undefined;
+  const warmachine = attackClass === 'warmachine';
   return {
     id: row?.id,
     name: row?.name || '',
@@ -48,6 +49,9 @@ export function mapWeaponRow(row: any): LibraryWeapon {
     reloadSteps: attackClass === 'warmachine'
       ? (row?.reload_steps == null ? 1 : Math.max(0, Number(row.reload_steps) || 0))
       : 0,
+    ...(warmachine
+      ? { maxTargets: row?.max_targets == null ? 1 : Math.max(0, Number(row.max_targets) || 0) }
+      : {}),
     notes: row?.notes || '',
     costGp: Number(row?.cost_gp) || 0,
     ownerId: row?.owner_id || null,
@@ -82,6 +86,9 @@ export function mapWeaponToRow(w: LibraryWeapon) {
     reload_steps: warmachine
       ? Math.max(0, Math.floor(w.reloadSteps ?? 1))
       : 0,
+    max_targets: warmachine
+      ? Math.max(0, Math.floor(w.maxTargets ?? 1))
+      : null,
     notes: w.notes || '',
     cost_gp: w.costGp || 0,
   };

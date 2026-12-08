@@ -101,13 +101,31 @@ describe('ship attack class labels', () => {
   });
 });
 
-describe('unit area crew targets', () => {
-  it('derives 0 / 1 / 2 / 3 from the AoE dimension', () => {
-    expect(unitAreaCrewTargets(0)).toBe(0);
-    expect(unitAreaCrewTargets(5)).toBe(1);
-    expect(unitAreaCrewTargets(6)).toBe(2);
-    expect(unitAreaCrewTargets(19)).toBe(2);
-    expect(unitAreaCrewTargets(20)).toBe(3);
-    expect(unitAreaCrewTargets(60)).toBe(3);
+describe('unit area crew targets (magic, shape-aware)', () => {
+  it('single target deals no crew damage', () => {
+    expect(unitAreaCrewTargets(0, 'circle')).toBe(0);
+    expect(unitAreaCrewTargets(0, 'line')).toBe(0);
+  });
+
+  it('lines are always one crew target regardless of length', () => {
+    expect(unitAreaCrewTargets(5, 'line')).toBe(1);
+    expect(unitAreaCrewTargets(60, 'line')).toBe(1);
+  });
+
+  it('circle uses radius buckets (<=5 = 1, <=10 = 3, >10 = 5)', () => {
+    expect(unitAreaCrewTargets(5, 'circle')).toBe(1);
+    expect(unitAreaCrewTargets(6, 'circle')).toBe(3);
+    expect(unitAreaCrewTargets(10, 'circle')).toBe(3);
+    expect(unitAreaCrewTargets(11, 'circle')).toBe(5);
+    expect(unitAreaCrewTargets(20, 'circle')).toBe(5);
+  });
+
+  it('cube and cone use side buckets (<=10 = 1, <=20 = 3, >20 = 5)', () => {
+    for (const shape of ['cube', 'cone'] as const) {
+      expect(unitAreaCrewTargets(10, shape)).toBe(1);
+      expect(unitAreaCrewTargets(11, shape)).toBe(3);
+      expect(unitAreaCrewTargets(20, shape)).toBe(3);
+      expect(unitAreaCrewTargets(21, shape)).toBe(5);
+    }
   });
 });

@@ -74,6 +74,17 @@ describe('weaponMappers', () => {
     expect(mapWeaponToRow({ ...blankWeapon(), id: '', notes: '', costGp: 0, warMachine: true }).attack_class).toBe('warmachine');
   });
 
+  it('maps max_targets for war machines only', () => {
+    expect(mapWeaponRow({ id: 'w', name: 'Trebuchet', attack_class: 'warmachine', max_targets: 5 }).maxTargets).toBe(5);
+    // Legacy war-machine rows without a stored value default to 1.
+    expect(mapWeaponRow({ id: 'w', name: 'Ballista', war_machine: true }).maxTargets).toBe(1);
+    // Magic derives its own ceiling from shape + dimension; no authored value.
+    expect(mapWeaponRow({ id: 'w', name: 'Fireball', attack_class: 'magic', max_targets: 3 }).maxTargets).toBeUndefined();
+    expect(mapWeaponToRow({ ...blankWeapon(), id: '', notes: '', costGp: 0, attackClass: 'warmachine', maxTargets: 5 }).max_targets).toBe(5);
+    expect(mapWeaponToRow({ ...blankWeapon(), id: '', notes: '', costGp: 0, attackClass: 'warmachine' }).max_targets).toBe(1);
+    expect(mapWeaponToRow({ ...blankWeapon(), id: '', notes: '', costGp: 0, attackClass: 'magic', maxTargets: 5 }).max_targets).toBeNull();
+  });
+
   it('reads snake_case only - re-mapping an already-mapped object wipes fields', () => {
     const mapped = mapWeaponRow({
       id: 'w1', name: 'Long bow', damage_dice: '1d8', attack_bonus: 4,
