@@ -275,6 +275,7 @@ as applied in the notes — check the live DB before relying on it).
 | 202 | Scenario-wide `scenarios.ship_atmosphere_offset` (default true): render atmospheric ships centred instead of with the flying-unit elevation offset/shadow | pending |
 | 203 | Re-publish `scenario_team_alliance` to `supabase_realtime` (031 published `team_alliances`; 098 renamed it; membership was missing on the live project, so its `postgres_changes` subscription never fired) | pending |
 | 204 | Replace the dashboard-era `Public select/insert/update/delete` policies on `units` (roles `{public}`, `using true`): participants may SELECT, `role = 'GM'` may INSERT/DELETE, no UPDATE (all writes go through `execute_command`); enables RLS explicitly | pending |
+| 205 | Replay state: SELECT/INSERT/UPDATE on `scenario_replay_state` also accept the scenario creator (`scenarios.creator_id`), so a creator without a GM participant row can still drive replay | pending |
 
 ### Verify what's actually applied
 

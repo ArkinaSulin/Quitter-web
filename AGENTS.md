@@ -49,6 +49,13 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Client request-failure counter + replay creator fallback (2026-12-09)**: a
+  one-time `window.fetch` wrapper counts non-2xx responses to the Supabase origin
+  per path, warns at most once a minute, and exposes
+  `window.__quitterRequests.summary()/reset()` - so a "most requests failed"
+  report can be checked on the client, not only in the dashboard. Migration 205
+  lets the scenario creator read/write `scenario_replay_state` even without a GM
+  participant row (the creator insert is best-effort). **Apply 205 in Supabase.**
 - **Tighten `units` row access (2026-12-09)**: the four `Public
   select/insert/update/delete` policies (dashboard-made before migration 001,
   `{public}` + `using true`) allowed any signed-in user to read or delete any

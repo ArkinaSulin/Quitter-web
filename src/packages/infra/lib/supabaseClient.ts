@@ -1,8 +1,13 @@
 // src/packages/infra/lib/supabaseClient.ts
 import { createClient } from '@supabase/supabase-js';
+import { installRequestFailureCounter } from './requestFailures';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+// Counts non-2xx responses to this origin for the session (console summary +
+// window.__quitterRequests). Browser-only; a no-op on the server.
+installRequestFailureCounter(supabaseUrl);
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 

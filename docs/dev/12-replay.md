@@ -49,6 +49,9 @@ sync:
   retrying. Before this, a driver who was not a `scenario_participants` row
   produced one 403 per cursor tick (768 wasted requests in one 20-minute
   session). Transient network errors still retry on the next tick.
+- Migration 205 lets the scenario creator read and write the replay row even
+  without a GM participant row (the creator insert is best-effort in
+  `createScenario`), so that denial no longer happens for the owner.
 
 ## Read-only
 

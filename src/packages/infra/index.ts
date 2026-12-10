@@ -12,3 +12,4 @@ export * from './lib/contentOwnership';
 export * from './lib/imageUrls';
 export * from './lib/commandLog';
 export * from './lib/commandHistory';
+export * from './lib/requestFailures';

@@ -1,5 +1,20 @@
 # QuiTTER Changelog
 
+## Client request-failure counter + replay creator fallback (2026-12-09)
+**Files:** src/packages/infra/{lib/requestFailures.ts,lib/supabaseClient.ts,index.ts,tests/requestFailures.test.ts}, supabase/migrations/205_replay_state_creator_write.sql, docs/dev/{02,05,12,changelog}.md, AGENTS.md
+
+- **Request-failure counter:** `installRequestFailureCounter` wraps
+  `window.fetch` once before the Supabase client is created and counts every
+  non-2xx response to the project origin, grouped by pathname. A throttled
+  `console.warn` (once a minute) prints the session summary, and
+  `window.__quitterRequests.summary()/reset()` expose it manually. It never
+  throws and ignores 3xx/aborted requests. This makes the next "most requests
+  failed" report measurable on the client instead of inferred from a dashboard.
+- **Replay creator fallback (205):** `scenario_replay_state` SELECT/INSERT/UPDATE
+  now also accept `scenarios.creator_id`, because the creator-as-GM participant
+  insert is best-effort in `createScenario`. A creator without that row can still
+  drive replay. **Apply 205 in Supabase.**
+
 ## Tighten `units` row access (2026-12-09)
 **Files:** supabase/migrations/204_units_participant_rls.sql, docs/dev/{02,03,outstanding,changelog}.md, AGENTS.md
 

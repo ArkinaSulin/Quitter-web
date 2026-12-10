@@ -162,6 +162,24 @@ second undo appears to "work" and the reload shows the true state. That was a
 failed/empty substep hydration silently yielding no deltas; it is now detected
 and replaced by a full resync.
 
+## Measuring request failures
+
+`src/packages/infra/lib/requestFailures.ts` wraps `window.fetch` once (installed
+by `supabaseClient` before the client is created) and counts every **non-2xx**
+response to the Supabase origin, grouped by pathname. It exists because the app
+never throws on a failed query - callers log and keep their last state - so a
+broken table degrades play silently, and "the dashboard says most requests
+failed" is otherwise a guess.
+
+- A throttled `console.warn('[Requests] non-2xx responses this session:', ...)`
+  fires at most once a minute while failures keep arriving.
+- `window.__quitterRequests.summary()` returns the current list
+  (`path`, `status`, `count`, `lastAt`), most frequent first;
+  `window.__quitterRequests.reset()` clears it.
+- 3xx and cancelled requests are not counted; a `499`/aborted request is not a
+  failure. Compare with the Supabase Logs Explorer (`edge_logs`) when a count
+  looks real.
+
 ## Concurrency invariants
 
 - **Single writer for rules**: commands go through `execute_command`; the DB is
