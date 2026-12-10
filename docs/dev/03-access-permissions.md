@@ -119,6 +119,11 @@ Before 204 the table still carried four dashboard-era `Public *` policies with
 `roles = {public}` and `using true`, which allowed any signed-in user to read or
 delete any scenario's units. Those are dropped.
 
+**Type note:** `units.scenario_id` is **text** (the table predates
+`scenarios.id uuid`; the mapper even defaults it to `'default_mvp'`), while
+`scenario_participants.scenario_id` is uuid. The policies compare through
+`::text`; a plain `=` raises `operator does not exist: uuid = text`.
+
 ### Access capability (page-level) quick table
 
 | Page/cap | admin | dm | player | pending |

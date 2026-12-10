@@ -15,6 +15,11 @@
 --
 -- `role = 'GM'` is the same rule `execute_command` uses for its `is_gm` flag
 -- (051_server_authoritative_commands.sql), so no new capability model is added.
+--
+-- TYPE NOTE: `units.scenario_id` is text (the table predates `scenarios.id
+-- uuid`; `mapUnitToRow` even defaults it to 'default_mvp'), while
+-- `scenario_participants.scenario_id` is uuid. Compare through `::text` so the
+-- policies do not raise `operator does not exist: uuid = text`.
 
 ALTER TABLE public.units ENABLE ROW LEVEL SECURITY;
 
@@ -29,7 +34,7 @@ CREATE POLICY units_select_participant ON public.units
   USING (
     EXISTS (
       SELECT 1 FROM scenario_participants p
-      WHERE p.scenario_id = units.scenario_id AND p.user_id = auth.uid()
+      WHERE p.scenario_id::text = units.scenario_id::text AND p.user_id = auth.uid()
     )
   );
 
@@ -39,7 +44,7 @@ CREATE POLICY units_insert_gm ON public.units
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM scenario_participants p
-      WHERE p.scenario_id = units.scenario_id
+      WHERE p.scenario_id::text = units.scenario_id::text
         AND p.user_id = auth.uid()
         AND p.role = 'GM'
     )
@@ -51,7 +56,7 @@ CREATE POLICY units_delete_gm ON public.units
   USING (
     EXISTS (
       SELECT 1 FROM scenario_participants p
-      WHERE p.scenario_id = units.scenario_id
+      WHERE p.scenario_id::text = units.scenario_id::text
         AND p.user_id = auth.uid()
         AND p.role = 'GM'
     )

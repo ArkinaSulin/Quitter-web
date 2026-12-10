@@ -28,7 +28,9 @@
   `units_insert_gm` and `units_delete_gm` (`role = 'GM'`, the same predicate
   `execute_command` uses for `is_gm`). **No UPDATE policy** - the client has no
   direct unit update; every other write is a `SECURITY DEFINER` RPC. RLS is
-  explicitly enabled.
+  explicitly enabled. The comparisons cast to `::text` because
+  `units.scenario_id` is text while `scenario_participants.scenario_id` is uuid
+  (a plain `=` fails with `operator does not exist: uuid = text`).
 - Removed from `docs/dev/outstanding.md`. **Apply 204 in Supabase.**
 
 ## Fix killed units "flashing back" on other clients (2026-12-09)
