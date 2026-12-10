@@ -6,35 +6,43 @@ function unit(id: string, actionsAvailable: number): Unit {
   return { id, actionsAvailable } as Unit;
 }
 
+function stampedUnit(id: string, currentUnitHp: number, commandSeq: number): Unit {
+  return { id, currentUnitHp, commandSeq } as Unit;
+}
+
 describe('mergeRefreshedUnits', () => {
-  it('replaces units whose revision did not change while the fetch was in flight', () => {
-    const local = [unit('a', 0), unit('b', 0)];
-    const fetched = new Map<string, Unit>([
-      ['a', unit('a', 2)],
-      ['b', unit('b', 2)],
-    ]);
-    const snapshot = new Map([['a', 0], ['b', 0]]);
-    const merged = mergeRefreshedUnits(local, fetched, snapshot, () => 0);
-    expect(merged.map(u => u.actionsAvailable)).toEqual([2, 2]);
+  it('applies a newer command_seq row over the local copy', () => {
+    const local = [stampedUnit('a', 0, 3)];
+    const fetched = new Map<string, Unit>([['a', stampedUnit('a', 2, 4)]]);
+    expect(mergeRefreshedUnits(local, fetched)[0].currentUnitHp).toBe(2);
   });
 
-  it('keeps a unit that changed after the fetch started (stale response)', () => {
-    const local = [unit('a', 2), unit('b', 2)];
-    const fetched = new Map<string, Unit>([
-      ['a', unit('a', 0)],
-      ['b', unit('b', 0)],
-    ]);
-    // `a` did not change, but `b` was updated optimistically after the query.
-    const snapshot = new Map([['a', 0], ['b', 0]]);
-    const merged = mergeRefreshedUnits(local, fetched, snapshot, id => (id === 'b' ? 1 : 0));
-    expect(merged.map(u => u.actionsAvailable)).toEqual([0, 2]);
+  it('applies an EQUAL command_seq row (the final state of a command we already know)', () => {
+    // Per-field server writes emit several same-seq realtime events and the client
+    // keeps only the first, which can carry pre-damage HP. The equal-seq refetch is
+    // the correction - it must win (killed-unit "flash back" regression).
+    const local = [stampedUnit('a', 10, 7)];
+    const fetched = new Map<string, Unit>([['a', stampedUnit('a', 0, 7)]]);
+    expect(mergeRefreshedUnits(local, fetched)[0].currentUnitHp).toBe(0);
   });
 
-  it('keeps units missing from the fetch and never-seen revisions default to 0', () => {
-    const local = [unit('a', 2), unit('b', 3)];
-    const fetched = new Map<string, Unit>([['a', unit('a', 0)]]);
-    const merged = mergeRefreshedUnits(local, fetched, new Map(), () => 0);
-    expect(merged.map(u => u.actionsAvailable)).toEqual([0, 3]);
+  it('drops an OLDER command_seq row (stale SELECT overtaken by a newer command)', () => {
+    const local = [stampedUnit('a', 0, 9)];
+    const fetched = new Map<string, Unit>([['a', stampedUnit('a', 10, 8)]]);
+    expect(mergeRefreshedUnits(local, fetched)[0]).toBe(local[0]);
+  });
+
+  it('keeps units missing from the fetch', () => {
+    const local = [stampedUnit('a', 2, 1), stampedUnit('b', 3, 1)];
+    const fetched = new Map<string, Unit>([['a', stampedUnit('a', 0, 1)]]);
+    const merged = mergeRefreshedUnits(local, fetched);
+    expect(merged.map(u => u.currentUnitHp)).toEqual([0, 3]);
+  });
+
+  it('treats a missing command_seq as 0', () => {
+    const local = [unit('a', 0)];
+    const fetched = new Map<string, Unit>([['a', unit('a', 2)]]);
+    expect(mergeRefreshedUnits(local, fetched)[0].actionsAvailable).toBe(2);
   });
 });
 
@@ -64,12 +72,11 @@ describe('mergeTurnResources', () => {
 });
 
 describe('mergeRefreshedUnits (force)', () => {
-  it('force replaces a unit even when its revision changed mid-flight', () => {
-    const local = [unit('a', 0)];
-    const fetched = new Map<string, Unit>([['a', unit('a', 2)]]);
-    const snapshot = new Map([['a', 0]]);
-    const merged = mergeRefreshedUnits(local, fetched, snapshot, () => 5, true);
-    expect(merged[0].actionsAvailable).toBe(2);
+  it('force applies the fetched row even when its command_seq is older', () => {
+    const local = [stampedUnit('a', 0, 5)];
+    const fetched = new Map<string, Unit>([['a', stampedUnit('a', 2, 4)]]);
+    const merged = mergeRefreshedUnits(local, fetched, true);
+    expect(merged[0].currentUnitHp).toBe(2);
   });
 });
 

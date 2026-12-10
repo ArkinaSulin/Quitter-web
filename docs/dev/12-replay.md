@@ -39,9 +39,16 @@ sync:
   cursor/playing + bumps `reloadKey`) — fixes players landing on an empty 0/0
   timeline when the DM enters replay.
 - Local mode/cursor/playing are **debounced-upserted** to `scenario_replay_state`
-  (skipped for broadcast-derived state to avoid self-echo). A live realtime
-  subscribe on `scenario_replay_state` was deliberately dropped — it fought an actively
+  by the client that is **currently driving** (`controllerId === playerId`; every
+  local seek/play/pause/mode sets the controller). Followers never write: they
+  learn state from the broadcast plus the one hydration read, so a follower write
+  is useless and can be a permission denial. A live realtime subscribe on
+  `scenario_replay_state` was deliberately dropped — it fought an actively
   playing local clock; the broadcast channel handles live sync.
+- A persist error with code `42501` (RLS denied) sets a session flag and stops
+  retrying. Before this, a driver who was not a `scenario_participants` row
+  produced one 403 per cursor tick (768 wasted requests in one 20-minute
+  session). Transient network errors still retry on the next tick.
 
 ## Read-only
 

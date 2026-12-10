@@ -2,12 +2,10 @@
 // Guard for authoritative unit refetches: a command's post-write SELECT can be
 // overtaken by a later command (e.g. the AI move assist executing faster than
 // the player ends the turn). Applying that older snapshot would restore stale
-// values such as `actionsAvailable`. A per-unit revision is captured when the
-// query starts; a row is only merged when the unit has not changed since.
+// values such as `actionsAvailable`. `command_seq` (the monotonic command stamp)
+// is the same authority the realtime stream and the optimistic apply use, so a
+// fetched row is accepted only when its stamp is not older than the local one.
 import { Unit } from '@/types/gameProtocol';
-
-/** Reads the current local revision for one unit (0 when never seen). */
-export type UnitRevisionLookup = (unitId: string) => number;
 
 /** The per-turn resources a turn boundary refreshes (no full unit payload). */
 export type TurnResourcePatch = Pick<
@@ -41,24 +39,26 @@ export function mergeTurnResources(
  * Merge an authoritative unit refetch into local state without regressing a
  * unit that changed while the query was in flight.
  *
- * `revisionsAtRequest` is the revision snapshot taken immediately before the
- * SELECT. If a unit's current revision is different, a newer optimistic apply
- * or realtime event has landed since, so its fetched row may be older - keep
- * the local copy. Units absent from the fetch keep their local copy too.
+ * The rule is `command_seq`, not a wall-clock revision:
+ * - an OLDER stamp means the SELECT predates a command the client already has,
+ *   so keep the local copy (the undo "snaps back" / lost END_TURN cases);
+ * - an EQUAL stamp is the final row of a command the client already knows
+ *   about. Per-field server writes emit several realtime events with the same
+ *   stamp and the client keeps the first one, which can carry an intermediate
+ *   value (e.g. pre-damage HP). An equal-stamp refetch is the only correction
+ *   available, so it MUST win - this is the killed-unit "flash back" fix.
+ * Units absent from the fetch keep their local copy too.
  */
 export function mergeRefreshedUnits(
   current: Unit[],
   fetched: Map<string, Unit>,
-  revisionsAtRequest: Map<string, number>,
-  currentRevision: UnitRevisionLookup,
   force = false,
 ): Unit[] {
   return current.map(unit => {
     const incoming = fetched.get(unit.id);
     if (!incoming) return unit;
     if (force) return incoming;
-    const before = revisionsAtRequest.get(unit.id) ?? 0;
-    if (currentRevision(unit.id) !== before) return unit;
+    if ((incoming.commandSeq ?? 0) < (unit.commandSeq ?? 0)) return unit;
     return incoming;
   });
 }

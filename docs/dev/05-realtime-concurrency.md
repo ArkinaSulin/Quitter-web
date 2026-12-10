@@ -12,7 +12,7 @@ cursor), and **presence** (who's online). Plus deliberate polling fallbacks.
 | `realtime: postgres_changes` on `scenario_command_log` | postgres_changes | Every client sees executed/undone commands → reaction offers, undo-state refresh, debug panel | map clients |
 | `realtime: postgres_changes` on `scenarios` | postgres_changes | Turn counter / current alliance / free_move / settings toggles | map clients |
 | `realtime: postgres_changes` on `units` | postgres_changes | Direct unit row changes (GM stat edit etc.); command-driven writes arrive via the scenario_command_log path + refetch | map clients |
-| `realtime: postgres_changes` on `scenario_team_alliance` / `scenario_participants` / `scenario_replay_state` | postgres_changes | Alliance/roster/replay-state changes | map clients |
+| `realtime: postgres_changes` on `scenario_team_alliance` / `scenario_participants` / `scenario_replay_state` | postgres_changes | Alliance/roster/replay-state changes. `scenario_team_alliance` membership was found missing on the live project and is re-added by migration 203 (until then, the 30 s poll is the only path) | map clients |
 | `messages:{scenarioId}` | broadcast (`self:false`, event `game-message`) | Global game log lines (combat, rout, move, undo, errors) — see `useMessageSync` | map clients |
 | `replay:{scenarioId}` | broadcast (event `mode`) | Replay co-watch: pass-the-clicker, follow seeks, "controller is driving" | map clients |
 | Magic-cast channel | broadcast | Placed area shape + rotation synced while the caster aims | map clients |
@@ -123,25 +123,36 @@ action is resolved by the server (last `seq` wins the authoritative write).
 ## Unit reconciliation layers (why "reload fixes it")
 
 Unit state is written by `execute_command` / `undo_commands` / `redo_commands`;
-clients paint optimistically and Realtime is **lossy** (per-change writes, no
+clients paint optimistically and Realtime is **lossy** (per-field writes, no
 replay). Four layers keep clients converging:
 
 1. **Execute refetch** - the acting client re-reads every touched unit after its
-   command (`refreshUnitsByIds`, revision-guarded so an older response cannot
-   overwrite a newer one).
+   command (`refreshUnitsByIds`).
 2. **Other clients** - each `scenario_command_log` event triggers a refetch of the
    units named in that command's substeps.
 3. **Undo/redo checkpoint** - the payload is hydrated from
    `scenario_command_substeps`. If hydration fails or a row is missing, or the
    payload names no units, the client falls back to a **full unit resync**
    (`refreshAllUnits`, exactly what a page reload does). A successful undo/redo
-   refetch uses `force` to bypass the revision guard: the undo RPC result is the
+   refetch uses `force` to bypass the merge guard: the undo RPC result is the
    latest state and must win.
 4. **Watermark delta catch-up** - `syncUnitDeltas` selects rows with
-   `updated_at >` the newest stamp already seen and merges them (never regressing a
-   newer optimistic `command_seq`). It runs ~400 ms after any command-log event,
+   `updated_at >=` the newest stamp already seen and merges them (never regressing
+   a newer optimistic `command_seq`). It runs ~400 ms after any command-log event,
    on window focus / tab visibility, and every 15 s while visible. Empty when
-   nothing was missed, so it is cheap.
+   nothing was missed, so it is cheap. **Inclusive on purpose**: every field write
+   of one command shares `now()`, so a missed row can sit exactly on the watermark.
+
+**The merge authority is `command_seq`, not a wall-clock revision.** A fetched
+row is accepted when its stamp is not older than the local one (`>=`). An older
+stamp means the SELECT predates a command the client already has; an **equal**
+stamp is the final row of a command the client already knows. Equal must win,
+because the server writes one UPDATE per changed field, all with the same stamp:
+the client applies the first realtime event and drops the rest, so it can hold an
+intermediate row (the killed-unit "flash back": HP was updated by a later field
+write, the client kept the pre-damage event, and the refetch used to be discarded
+by a revision counter). `mergeRefreshedUnits` / `mergeUnitDeltas` in
+`src/packages/units/lib/unitRefresh.ts`.
 
 A turn-boundary micro-sync (`refreshTurnResources`) additionally refreshes only
 the active alliance's turn-resource columns at a turn change.
@@ -156,7 +167,8 @@ and replaced by a full resync.
 - **Single writer for rules**: commands go through `execute_command`; the DB is
   authoritative and the returned rows drive every client's refetch.
 - **Replay drives itself**: co-watch broadcasts the mode/cursor; the persisted
-  `scenario_replay_state` row (debounced upsert) lets late joiners land in replay too.
+  `scenario_replay_state` row (debounced upsert, **driver only**) lets late joiners
+  land in replay too.
 - Avoid opening two Supabase channels with the same topic for different
   purposes — `channel()` reuses by topic and mixing `presence`/`broadcast`/
   `postgres_changes` bindings on one joined channel is the source of several

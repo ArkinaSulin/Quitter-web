@@ -274,16 +274,10 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
   const [sizeCategories, setSizeCategories] = useState<SizeCategory[]>([]);
   const callbackRef = useRef<(payload: any) => void>();
   const nextSerialRef = useRef(0);
-  // Per-unit local revision. Bumped by optimistic applies and realtime events so
-  // a stale authoritative refetch (older SELECT overtaken by a newer command)
-  // cannot overwrite newer local state. See mergeRefreshedUnits.
-  const unitRevisionRef = useRef(new Map<string, number>());
   // Watermark for the delta catch-up: the newest units.updated_at seen. Any
-  // missed realtime/refetch is recovered by querying rows newer than this.
+  // missed realtime/refetch is recovered by querying rows at or newer than this
+  // (`>=`, never `>`: every field write of one command shares `now()`).
   const unitsSyncedAtRef = useRef<string | null>(null);
-  const bumpUnitRevision = useCallback((unitId: string) => {
-    unitRevisionRef.current.set(unitId, (unitRevisionRef.current.get(unitId) ?? 0) + 1);
-  }, []);
   nextSerialRef.current = Math.max(nextSerialRef.current, units.length);
 
   // 1. Load units on mount
@@ -327,10 +321,8 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
     getOrCreateChannel(scenarioId);
 
     const handleRealtime = (payload: RealtimePostgresChangesPayload<any>) => {
-      console.log('[Realtime] Payload received:', payload);
       const id = (payload.new as any)?.id;
       if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && typeof id === 'string') {
-        bumpUnitRevision(id);
         const at = (payload.new as any)?.updated_at;
         if (typeof at === 'string' && (!unitsSyncedAtRef.current || at > unitsSyncedAtRef.current)) {
           unitsSyncedAtRef.current = at;
@@ -356,6 +348,9 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
             // strictly newer than the local one reflects an older write - e.g. the
             // ATTACK row from a charge reaching the client after the CHARGE_END -
             // so applying it would regress state (the formation flicker bug).
+            // Same-stamp events (one per changed field) are dropped after the first;
+            // the post-command refetch repairs the intermediate row they carried,
+            // because mergeRefreshedUnits accepts an EQUAL stamp.
             const incoming = newRow.command_seq ?? 0;
             if (incoming <= u.commandSeq) return u;
             // Preserve attachedPosition from local state if DB has null (migration may not be applied yet)
@@ -382,17 +377,16 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
         removeListener(scenarioId, callbackRef.current);
       }
     };
-  }, [scenarioId, bumpUnitRevision]);
+  }, [scenarioId]);
 
   // 3. Apply unit updates to LOCAL state only (no DB write).
   //    The command engine (execute/undo/redo) writes the DB via server RPCs; this
   //    just paints the optimistic result on screen. Realtime confirms.
   const applyLocalUnit = useCallback((unitId: string, updates: Partial<Unit>) => {
-    bumpUnitRevision(unitId);
     setUnits(prev =>
       prev.map(u => (u.id === unitId ? { ...u, ...updates } : u))
     );
-  }, [bumpUnitRevision]);
+  }, []);
 
   // Authoritative refetch: replace the given units with their DB rows. Used after
   // undo/redo so local state can never diverge from the server - a stale local
@@ -401,11 +395,6 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
   const refreshUnitsByIds = useCallback(async (ids: string[], opts: { force?: boolean } = {}): Promise<void> => {
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (unique.length === 0) return;
-    // Snapshot revisions BEFORE the SELECT: a unit changed while the query is in
-    // flight (newer optimistic apply / realtime event) must not be replaced by
-    // this older snapshot. Out-of-order refetches caused lost turn refreshes
-    // when the AI batch and End Turn overlapped.
-    const revisionsAtRequest = new Map(unique.map(id => [id, unitRevisionRef.current.get(id) ?? 0]));
     const { data, error } = await supabase
       .from('units')
       .select('*')
@@ -419,15 +408,7 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
       const at = (r as any).updated_at;
       if (at && (!unitsSyncedAtRef.current || at > unitsSyncedAtRef.current)) unitsSyncedAtRef.current = at;
     }
-    setUnits(prev =>
-      mergeRefreshedUnits(
-        prev,
-        rows,
-        revisionsAtRequest,
-        id => unitRevisionRef.current.get(id) ?? 0,
-        !!opts.force,
-      ),
-    );
+    setUnits(prev => mergeRefreshedUnits(prev, rows, !!opts.force));
   }, [scenarioId]);
 
   /**
@@ -453,8 +434,10 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
   /**
    * Watermark delta catch-up. Realtime unit events are lossy (and the command-log
    * header no longer carries sub_steps, so per-command touched-id refetches cannot
-   * be derived on remote clients). Fetch only rows changed since the last seen
+   * be derived on remote clients). Fetch rows at or newer than the last seen
    * `updated_at` and merge them - a tiny query that is empty when nothing changed.
+   * Inclusive (`>=`) on purpose: every field write of one command shares `now()`,
+   * so a missed row can sit exactly on the watermark.
    */
   const syncUnitDeltas = useCallback(async (): Promise<void> => {
     const since = unitsSyncedAtRef.current;
@@ -462,7 +445,7 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
       .from('units')
       .select('*')
       .eq('scenario_id', scenarioId);
-    if (since) query = query.gt('updated_at', since);
+    if (since) query = query.gte('updated_at', since);
     const { data, error } = await query.order('updated_at', { ascending: true });
     if (error) {
       console.error('[syncUnitDeltas] Failed:', error);
@@ -470,12 +453,11 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
     }
     if (!data || data.length === 0) return;
     const fetched = new Map((data as any[]).map(r => [r.id, mapRowToUnit(r)]));
-    for (const id of Array.from(fetched.keys())) bumpUnitRevision(id);
     const newest = (data as any[]).reduce((max: string | null, r) =>
       r.updated_at && (!max || r.updated_at > max) ? r.updated_at : max, unitsSyncedAtRef.current);
     if (newest) unitsSyncedAtRef.current = newest;
     setUnits(prev => mergeUnitDeltas(prev, fetched));
-  }, [scenarioId, bumpUnitRevision]);
+  }, [scenarioId]);
 
   // Turn-boundary micro-sync: Refetch ONLY the turn-resource columns for the new
   // active alliance's teams. Realtime unit events are lossy under a burst (the
@@ -509,10 +491,9 @@ export function useSupabaseSync(scenarioId: string = 'default_mvp') {
       });
     }
     // Treat this as a local mutation: an older per-command refetch that lands
-    // later must not be allowed to restore the pre-turn resources.
-    for (const id of Array.from(patches.keys())) bumpUnitRevision(id);
+    // later is rejected by mergeRefreshedUnits (its command_seq is older).
     setUnits(prev => mergeTurnResources(prev, patches));
-  }, [scenarioId, bumpUnitRevision]);
+  }, [scenarioId]);
 
   // 4. Clear units
   const clearUnits = useCallback(async () => {

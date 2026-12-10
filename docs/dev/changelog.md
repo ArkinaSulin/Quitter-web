@@ -1,5 +1,37 @@
 # QuiTTER Changelog
 
+## Fix killed units "flashing back" on other clients (2026-12-09)
+**Files:** src/packages/units/{lib/unitRefresh.ts,tests/unitRefresh.test.ts}, src/hooks/{useSupabaseSync.ts,useReplay.ts}, supabase/migrations/203_publish_scenario_team_alliance.sql, docs/dev/{02,05,12,changelog}.md, AGENTS.md
+
+- **Symptom:** a destroyed unit vanished and reappeared alive on some players
+  (others stayed correct), it kept a non-zero HP, and only a page reload matched
+  the database. The actor's client usually looked right.
+- **Cause:** the server writes one `UPDATE` per changed field, all stamped with
+  the same `command_seq` and the same `now()`. A remote client applies the first
+  realtime event of the command and drops the rest, so it can land on an
+  intermediate row (the HP change is a later field). The post-command refetch
+  that would have repaired it was discarded by the wall-clock revision guard
+  (every event bumped it, including the dropped ones), and the delta catch-up
+  could never recover it because it queried `updated_at >` the watermark while
+  every row of the command shares that exact timestamp.
+- **Fix:** `command_seq` is now the only merge authority.
+  `mergeRefreshedUnits` accepts an **equal** stamp (the final row of a command
+  the client already knows) and rejects only an older one; the revision counter
+  is gone. `syncUnitDeltas` queries `updated_at >=` the watermark, so a row that
+  sits exactly on it is re-read (idempotent by seq). The realtime handler no
+  longer bumps anything for dropped events, and the per-event `console.log` of
+  the full row is removed.
+- **Replay 403s:** `scenario_replay_state` showed 768 `403`s in one 20-minute
+  replay session (the live-log investigation that found this). `useReplay` now
+  persists only from the client that is currently driving (local seek/play/
+  pause/mode set `controllerId`) and stops after a `42501` permission denial
+  instead of retrying on every cursor tick.
+- **Migration 203:** re-publishes `scenario_team_alliance` to
+  `supabase_realtime` (missing on the live project, so its subscription never
+  fired and alliance changes waited for the 30 s poll). **Apply 203 in Supabase.**
+- RLS `units` policies are still the permissive `Public *`/`true` set; tightening
+  them is recorded as a follow-up, not changed here.
+
 ## Land war-machine crew targets + shape-aware magic crew rules (2026-12-07)
 **Files:** src/packages/units/{lib/unitShipAttack.ts,lib/weaponParser.ts,tests/unitShipAttack.test.ts,tests/weaponParser.test.ts}, src/packages/infra/{lib/weaponMappers.ts,tests/weaponMappers.test.ts}, src/components/WeaponEditor/WeaponFields.tsx, src/components/ScenarioMap/ScenarioMap.tsx, src/components/ComponentEditor/ComponentEditor.tsx, supabase/migrations/201_land_warmachine_max_targets.sql, docs/dev/{02,08,14,16,21,changelog}.md, AGENTS.md
 

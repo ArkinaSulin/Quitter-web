@@ -108,6 +108,9 @@ export function useReplay(scenarioId: string, { initialMode = 'play', playerId =
   // Set once the initial scenario_replay_state read resolves, so the persist effect never
   // clobbers the driver's state with a pre-read default ('play').
   const hydratedRef = useRef(false);
+  // A permission denial (RLS 42501) must not be retried on every cursor tick: that
+  // turned one misconfigured replay session into hundreds of 403s.
+  const persistDeniedRef = useRef(false);
 
   const stepsRef = useRef<ReplayStep[]>([]);
   stepsRef.current = steps;
@@ -200,6 +203,7 @@ export function useReplay(scenarioId: string, { initialMode = 'play', playerId =
   // Read once on mount: auto-enter replay with the driver's cursor if replaying.
   useEffect(() => {
     let cancelled = false;
+    persistDeniedRef.current = false;
     supabase
       .from('scenario_replay_state')
       .select('mode, cursor, playing')
@@ -219,26 +223,36 @@ export function useReplay(scenarioId: string, { initialMode = 'play', playerId =
     return () => { cancelled = true; };
   }, [scenarioId]);
 
-  // Persist local mode/cursor/playing (debounced) so a late joiner can catch up
-  // to the current replay state. Skipped for state that arrived via broadcast
-  // (the driver's own changes are what reaches the DB, not echoed follower state)
-  // and until the initial read resolves (so we never clobber the driver's state
-  // with a pre-read default).
+  // Persist local mode/cursor/playing (debounced) so a late joiner can catch up.
+  // Only the client that is currently driving persists: followers learn state via
+  // broadcast plus the one hydration read, so a follower write is at best useless
+  // and at worst a 403 (it is not the row's owner in RLS terms).
+  // Skipped for state that arrived via broadcast (the driver's own changes are
+  // what reaches the DB, not echoed follower state) and until the initial read
+  // resolves (so we never clobber the driver's state with a pre-read default).
   useEffect(() => {
     if (!hydratedRef.current || applyingRemoteRef.current) {
       applyingRemoteRef.current = false;
       return;
     }
+    if (!playerId || controllerId !== playerId || persistDeniedRef.current) return;
     const t = setTimeout(() => {
       supabase
         .from('scenario_replay_state')
         .upsert({ scenario_id: scenarioId, mode, cursor, playing, updated_at: new Date().toISOString() })
         .then(({ error }) => {
-          if (error) console.error('[Replay] Persist failed:', error);
+          if (!error) {
+            persistDeniedRef.current = false;
+            return;
+          }
+          // 42501 = RLS permission denied. Stop retrying; a transient network
+          // error keeps the next tick able to recover.
+          if (error.code === '42501') persistDeniedRef.current = true;
+          console.error('[Replay] Persist failed:', error);
         });
     }, 200);
     return () => clearTimeout(t);
-  }, [scenarioId, mode, cursor, playing]);
+  }, [scenarioId, mode, cursor, playing, controllerId, playerId]);
 
   // Playback clock: advance one step per 1000/speed ms while playing.
   useEffect(() => {
@@ -258,16 +272,19 @@ export function useReplay(scenarioId: string, { initialMode = 'play', playerId =
   const seek = useCallback((step: number) => {
     const clamped = Math.max(0, Math.min(step, stepsRef.current.length));
     setCursor(clamped);
+    if (playerId) setControllerId(playerId);
     send({ type: 'seek', step: clamped, controllerId: playerId });
   }, [send, playerId]);
 
   const play = useCallback(() => {
     setPlaying(true);
+    if (playerId) setControllerId(playerId);
     send({ type: 'play', controllerId: playerId });
   }, [send, playerId]);
 
   const pause = useCallback(() => {
     setPlaying(false);
+    if (playerId) setControllerId(playerId);
     send({ type: 'pause', controllerId: playerId });
   }, [send, playerId]);
 
@@ -286,6 +303,7 @@ export function useReplay(scenarioId: string, { initialMode = 'play', playerId =
       setCursor(0);
       setReloadKey(k => k + 1);
     }
+    if (playerId) setControllerId(playerId);
     send({ type: 'mode', mode: next, controllerId: playerId });
   }, [send, playerId]);
 

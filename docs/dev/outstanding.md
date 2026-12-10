@@ -313,6 +313,14 @@ locked in `shipStats.test.ts`.
 
 ## Rules / housekeeping
 - ⏳ `UnitEditor`: toggling **Hero** may force the `Hero` formation (postponed).
+- ⏳ **`units` RLS is permissive** (found 2026-12-09): the four dashboard-created
+  `Public select/insert/update/delete` policies use `roles = {public}` and
+  `using/with_check = true`, so any client (anonymous if the table grant allows
+  it) can read, rewrite or delete any unit in any scenario. Replace with
+  participant/scenario-scoped policies that mirror `scenario_command_log`; the
+  client only writes `units` through the `execute_command` family, plus
+  insert/delete for DM placement, so the narrow policy should not break play.
+  Not changed with the command_seq fix because it needs its own live test.
 - ⏳ Troop soft caps per size category (Medium 80 / Large 20 / Huge 6) —
   enforcement style undecided.
 - ⏳ **Replay**: animation smoothing (currently step-through states); co-watch

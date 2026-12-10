@@ -49,6 +49,18 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Fix killed units "flashing back" on other clients (2026-12-09)**: the server
+  writes one UPDATE per changed field, all with the same `command_seq` and
+  `now()`; a remote client kept the first event (pre-damage HP), the post-command
+  refetch was discarded by the old revision counter, and the delta catch-up used
+  `updated_at >` so it could never recover the row. `command_seq` is now the only
+  merge authority (`mergeRefreshedUnits` accepts an equal stamp, rejects only an
+  older one), the delta watermark is inclusive (`>=`), and dropped events no
+  longer bump anything. `useReplay` persists `scenario_replay_state` only from the
+  driving client and stops after an RLS `42501` (768 wasted 403s in one session).
+  **Files:** `unitRefresh.ts` (+test), `useSupabaseSync.ts`, `useReplay.ts`,
+  `docs/dev/{02,05,12}`, changelog. **Apply 203 in Supabase**
+  (`scenario_team_alliance` re-published to Realtime).
 - **Land war-machine crew targets + shape-aware magic (2026-12-07)**: war
   machines (land and ship) share one authored `max_targets` field, rolled
   `1..N` on a penetrating ship-card hit and seeded by name (Ballista 1,
