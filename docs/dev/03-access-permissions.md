@@ -100,6 +100,25 @@ attack targets, cannot be reaction targets/movers. They still block movement
 (they occupy their hex). Non-GM players can't select them as targets at all
 (guards across `useCombatActions`/`useReactionActions`).
 
+### `units` row access (migration 204)
+
+Unit rows are scenario data, not page-level content, so they follow the
+per-scenario rule rather than the capability matrix:
+
+- **SELECT:** any `scenario_participants` row for that scenario (GM / AssistGM /
+  SuperPlayer / Player). A player removed from the scenario loses unit reads
+  immediately; replay is unaffected (it rebuilds from the command log).
+- **INSERT / DELETE:** `role = 'GM'` only - the same predicate `execute_command`
+  uses for `is_gm`. Only two direct client paths exist: `addUnitFromTemplate`
+  (GM placement + Halloween spawn) and `deleteUnit`/`clearUnits`/`deleteScenario`.
+- **UPDATE:** no policy. The client never updates `units` directly; every other
+  unit write is a `SECURITY DEFINER` RPC (`execute_command` family), which
+  bypasses RLS.
+
+Before 204 the table still carried four dashboard-era `Public *` policies with
+`roles = {public}` and `using true`, which allowed any signed-in user to read or
+delete any scenario's units. Those are dropped.
+
 ### Access capability (page-level) quick table
 
 | Page/cap | admin | dm | player | pending |

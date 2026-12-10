@@ -274,6 +274,7 @@ as applied in the notes — check the live DB before relying on it).
 | 201 | Land war-machine crew targets: `unit_weapons.max_targets` (nullable, `>= 0`), seeded by name on land and ship weapons (ballista 1, mangonel/catapult 3, trebuchet 5, other 1); `weapon_string` backfill (22nd field) | pending |
 | 202 | Scenario-wide `scenarios.ship_atmosphere_offset` (default true): render atmospheric ships centred instead of with the flying-unit elevation offset/shadow | pending |
 | 203 | Re-publish `scenario_team_alliance` to `supabase_realtime` (031 published `team_alliances`; 098 renamed it; membership was missing on the live project, so its `postgres_changes` subscription never fired) | pending |
+| 204 | Replace the dashboard-era `Public select/insert/update/delete` policies on `units` (roles `{public}`, `using true`): participants may SELECT, `role = 'GM'` may INSERT/DELETE, no UPDATE (all writes go through `execute_command`); enables RLS explicitly | pending |
 
 ### Verify what's actually applied
 

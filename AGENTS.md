@@ -49,6 +49,12 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Tighten `units` row access (2026-12-09)**: the four `Public
+  select/insert/update/delete` policies (dashboard-made before migration 001,
+  `{public}` + `using true`) allowed any signed-in user to read or delete any
+  scenario's units. Migration 204 drops them for participant-scoped SELECT, GM
+  INSERT/DELETE (`role = 'GM'`, same predicate as `execute_command`) and no UPDATE
+  (all other writes are SECURITY DEFINER RPCs). **Apply 204 in Supabase.**
 - **Fix killed units "flashing back" on other clients (2026-12-09)**: the server
   writes one UPDATE per changed field, all with the same `command_seq` and
   `now()`; a remote client kept the first event (pre-damage HP), the post-command

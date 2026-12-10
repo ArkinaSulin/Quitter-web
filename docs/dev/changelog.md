@@ -1,5 +1,21 @@
 # QuiTTER Changelog
 
+## Tighten `units` row access (2026-12-09)
+**Files:** supabase/migrations/204_units_participant_rls.sql, docs/dev/{02,03,outstanding,changelog}.md, AGENTS.md
+
+- `units` never had a migration-created table or policies: the four policies on
+  the live project (`Public select/insert/update/delete`, `roles = {public}`,
+  `using true`) were made by hand in the dashboard during the first prototype
+  (July 2026, before migration 001). Any signed-in user could read, rewrite or
+  delete units in any scenario.
+- Migration 204 replaces them with participant-scoped rules:
+  `units_select_participant` (any `scenario_participants` row for the scenario),
+  `units_insert_gm` and `units_delete_gm` (`role = 'GM'`, the same predicate
+  `execute_command` uses for `is_gm`). **No UPDATE policy** - the client has no
+  direct unit update; every other write is a `SECURITY DEFINER` RPC. RLS is
+  explicitly enabled.
+- Removed from `docs/dev/outstanding.md`. **Apply 204 in Supabase.**
+
 ## Fix killed units "flashing back" on other clients (2026-12-09)
 **Files:** src/packages/units/{lib/unitRefresh.ts,tests/unitRefresh.test.ts}, src/hooks/{useSupabaseSync.ts,useReplay.ts}, supabase/migrations/203_publish_scenario_team_alliance.sql, docs/dev/{02,05,12,changelog}.md, AGENTS.md
 
