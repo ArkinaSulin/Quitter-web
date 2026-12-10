@@ -49,6 +49,15 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Attached hero damage credited in Scenario Statistics (2026-12-09)**: a
+  front-attached hero's share of its host's blow is now its own `DAMAGE` sub-step
+  (`stageDamage` chains host `A->B`, hero `B->C` with the same troop ladder), so
+  the hero row gets its own troop/level/HP kills and the host keeps the rest; the
+  final HP/troops equal the previous combined hit. Damage dealt **to** an attached
+  hero now carries the attacker's `{ killerUnitId, victimLevel }` payload (it had
+  none). Rider/lone hero attacks were already correct. **Files:**
+  `combat/lib/damageStages.ts` (+test), `useCombatActions.ts`,
+  `battleStats.test.ts`, `docs/dev/08`. No migration.
 - **Client request-failure counter + replay creator fallback (2026-12-09)**: a
   one-time `window.fetch` wrapper counts non-2xx responses to the Supabase origin
   per path, warns at most once a minute, and exposes

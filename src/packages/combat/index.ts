@@ -16,3 +16,4 @@ export * from './lib/swoop';
 export * from './lib/weaponChoice';
 export * from './lib/protectedHero';
 export * from './lib/warMachine';
+export * from './lib/damageStages';

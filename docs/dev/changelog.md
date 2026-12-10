@@ -1,5 +1,28 @@
 # QuiTTER Changelog
 
+## Attached hero damage credited in Scenario Statistics (2026-12-09)
+**Files:** src/packages/combat/{lib/damageStages.ts,tests/damageStages.test.ts,index.ts}, src/components/ScenarioMap/useCombatActions.ts, src/packages/battle/tests/battleStats.test.ts, docs/dev/{08,changelog}.md, AGENTS.md
+
+- **Symptom:** a hero attached in front of a mounted unit joined its melee
+  attack, but Scenario Statistics credited the host's row with the **combined**
+  damage (the hero's row showed 0), and when an attacker hit an attached hero the
+  attacker got **no** kill credit at all.
+- **Cause:** the attack wrote one `DAMAGE` sub-step for the target unit with
+  `killerUnitId` = the host, even though `firstStrikeDamage`/`retaliationDamage`
+  already included the attached hero's share; and the sub-step for damage dealt
+  to an attached hero had no `payload` at all.
+- **Fix:** `combat/lib/damageStages.ts` (`stageDamage`) chains the host's and the
+  hero's shares (`A->B`, `B->C`) with the same `ceil(HP / troopHp)` troop ladder,
+  and `useCombatActions` writes one `DAMAGE` sub-step per killer on both strike
+  directions (defender unit and attached hero, first strike and retaliation), each
+  with its own `{ killerUnitId, victimLevel }`. Attached-hero damage now carries
+  the attacker's payload. The staged final HP/troops are identical to the previous
+  single hit; only attribution changed. A hero attacking on its own (rider) is
+  untouched and was already correct.
+- Tests: `stageDamage` cases (single/chained shares, boundary crossing, explicit
+  start troops, clamping) and a `battleStats` case proving two chained sub-steps
+  credit each killer its troops and HP.
+
 ## Client request-failure counter + replay creator fallback (2026-12-09)
 **Files:** src/packages/infra/{lib/requestFailures.ts,lib/supabaseClient.ts,index.ts,tests/requestFailures.test.ts}, supabase/migrations/205_replay_state_creator_write.sql, docs/dev/{02,05,12,changelog}.md, AGENTS.md
 

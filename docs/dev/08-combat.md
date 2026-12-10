@@ -341,6 +341,17 @@ cone. A front hero **with no action left sits out** (no prompt, no negative). A
 *reaction shot*. (A hero **can** itself be the reacting archer — lone, front- or
 back-attached — see **Reactions** below.)
 
+**Damage attribution.** The joining hero's share of the blow is written as its
+own `DAMAGE` sub-step (`combat/lib/damageStages.ts` stages the host then the
+hero), each with its own `{ killerUnitId, victimLevel }` payload. Scenario
+Statistics therefore credits the **hero's row** with the troops/levels/HP it
+killed and the host's row with the rest; the staged sub-steps chain
+(`A->B`, `B->C`) and sum to exactly the same total and final troop count as one
+combined hit. Damage dealt **to** an attached hero also carries the attacker's
+killer payload (it used to carry none, so the attacker got no kill credit for
+it). A hero attacking on its own (rider / back-attached) is a normal attacker
+and was already credited correctly.
+
 ## Retaliation
 
 After the first strike (unless ordered-suppressed): the defender retaliates if
@@ -576,7 +587,9 @@ notation (`1d4+2d6+3`) works; a string with no die rolls 0.
 list, so undo stays correct (no counters stored). Kill attribution comes from
 the damage sub-steps' `{ killerUnitId, victimLevel }` payload: each dead troop is
 1 kill plus `victimLevel` kill-levels to the killer (DoT ticks and GM edits award
-nothing).
+nothing). A front-attached hero's share of its host's blow is its **own** damage
+sub-step, so its row is credited separately; damage dealt to an attached hero
+carries the attacker's payload as well (see "Attached hero joins the attack").
 
 The modal groups by **alliance** (Friendly → Enemy → Neutral, Neutral hidden when
 empty) then by **team** (color chip; teams with no units hidden). The numbers are

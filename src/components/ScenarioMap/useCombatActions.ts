@@ -20,6 +20,7 @@ import { isHostile, sameAlliance, allianceOf, facingToward } from '@/packages/pr
 import { FISTS_WEAPON, isMeleeWeapon, findFirstMeleeWeaponIndex, isMeleeReachable, computeWeaponSwitchAc, attackKind, canWeaponAttack, defaultAttackWeaponIndex } from '@/packages/combat';
 import { meleeElevationFor, flyingFormationCap, flyMax, moveBudgetUnit, parseClimbTo, isAirborne, computeMoveBudget, computeHeroMoveBudget, structureClimbPerStep10, passengerDrain } from '@/packages/movement';
 import { isSwooping } from '@/packages/combat';
+import { stageDamage } from '@/packages/combat';
 import { computeChargeReachable, applyMoveCost, applyHeroMoveCost, isMoveAffordable, isHeroMoveAffordable, isLooseUnit } from '@/packages/movement';
 import { parseWeapons, Weapon, validateTargetAlliance, weaponIndicesReaching, formatWeaponDisplay, damageDiceCount, withDamageDiceCount } from '@/packages/units';
 import { getFormationModifier, getFormationMultiplier, getRowCapacity, getVisualDotsPerRow, effectiveAc, acVsWarMachine, heroAuraBonus } from '@/packages/units';
@@ -591,6 +592,13 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // Final damage both ways
     const damageToDefender = effectiveOutcome.strikerFirst === 'attacker' ? effectiveOutcome.firstStrikeDamage : effectiveOutcome.retaliationDamage;
     const damageToAttacker = effectiveOutcome.strikerFirst === 'defender' ? effectiveOutcome.firstStrikeDamage : effectiveOutcome.retaliationDamage;
+    // The front-attached hero fights with its host: its share of the blow the
+    // attacker side delivered (first strike or retaliation) is a separate DAMAGE
+    // sub-step, so Scenario Statistics credits the hero's own row. Only the
+    // attacker side ever has a hero source (the defender's hero only absorbs).
+    const attackerHeroUnitDamage = effectiveOutcome.strikerFirst === 'attacker'
+      ? effectiveOutcome.firstStrikeAttackerHeroUnitDamage
+      : effectiveOutcome.retaliationAttackerHeroUnitDamage;
 
     // Apply damage to defender (target)
     const newDefenderHp = Math.max(0, target.currentUnitHp - damageToDefender);
@@ -599,15 +607,24 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const defenderKilled = newDefenderHp <= 0;
 
     if (damageToDefender > 0) {
-      subSteps.push({
-        type: 'DAMAGE',
-        description: `${target.unitName} took ${damageToDefender} damage`,
-        unitId: target.id,
-        changes: [
-          { field: 'currentUnitHp', from: target.currentUnitHp, to: newDefenderHp },
-          { field: 'currentTroopCount', from: target.currentTroopCount, to: newDefenderTroops },
-        ],
-        payload: { killerUnitId: attacker.id, victimLevel: target.level },
+      const shares = attackerHeroUnit && attackerHeroUnitDamage > 0
+        ? [
+            { unitId: attacker.id, hp: damageToDefender - attackerHeroUnitDamage },
+            { unitId: attackerHeroUnit.id, hp: attackerHeroUnitDamage },
+          ].filter(share => share.hp > 0)
+        : [{ unitId: attacker.id, hp: damageToDefender }];
+      const stages = stageDamage(target.currentUnitHp, target.troopHp, shares.map(share => share.hp), target.currentTroopCount);
+      stages.forEach((stage, index) => {
+        subSteps.push({
+          type: 'DAMAGE',
+          description: `${target.unitName} took ${shares[index].hp} damage`,
+          unitId: target.id,
+          changes: [
+            { field: 'currentUnitHp', from: stage.from, to: stage.to },
+            { field: 'currentTroopCount', from: stage.troopsFrom, to: stage.troopsTo },
+          ],
+          payload: { killerUnitId: shares[index].unitId, victimLevel: target.level },
+        });
       });
     }
 
@@ -733,18 +750,37 @@ export function useCombatActions(deps: CombatActionsDeps) {
       );
       let strikeKilledSuffix = '';
       if (heroDamage > 0) {
-        const newHeroHp = Math.max(0, firstStrikeHeroUnit.currentUnitHp - heroDamage);
-        const newHeroTroops = Math.ceil(newHeroHp / firstStrikeHeroUnit.troopHp);
-        const heroTroopsKilled = firstStrikeHeroUnit.currentTroopCount - newHeroTroops;
+        // Damage to an attached hero carries the killer payload too (it used to
+        // be missing, so the attacker got no kill credit for it). When the
+        // attacker's own hero struck this hero, split the share.
+        const heroShare = outcome.strikerFirst === 'attacker'
+          ? outcome.firstStrikeAttackerHeroHeroDamage
+          : 0;
+        const shares = attackerHeroUnit && heroShare > 0
+          ? [
+              { unitId: firstStriker.id, hp: heroDamage - heroShare },
+              { unitId: attackerHeroUnit.id, hp: heroShare },
+            ].filter(share => share.hp > 0)
+          : [{ unitId: firstStriker.id, hp: heroDamage }];
+        const stages = stageDamage(
+          firstStrikeHeroUnit.currentUnitHp,
+          firstStrikeHeroUnit.troopHp,
+          shares.map(share => share.hp),
+          firstStrikeHeroUnit.currentTroopCount,
+        );
+        const heroTroopsKilled = firstStrikeHeroUnit.currentTroopCount - stages[stages.length - 1].troopsTo;
         strikeKilledSuffix = ` (${heroTroopsKilled} troops)`;
-        subSteps.push({
-          type: 'DAMAGE',
-          description: `${firstStrikeHeroUnit.unitName} took ${heroDamage} damage (attached hero)`,
-          unitId: firstStrikeHeroUnit.id,
-          changes: [
-            { field: 'currentUnitHp', from: firstStrikeHeroUnit.currentUnitHp, to: newHeroHp },
-            { field: 'currentTroopCount', from: firstStrikeHeroUnit.currentTroopCount, to: newHeroTroops },
-          ],
+        stages.forEach((stage, index) => {
+          subSteps.push({
+            type: 'DAMAGE',
+            description: `${firstStrikeHeroUnit.unitName} took ${shares[index].hp} damage (attached hero)`,
+            unitId: firstStrikeHeroUnit.id,
+            changes: [
+              { field: 'currentUnitHp', from: stage.from, to: stage.to },
+              { field: 'currentTroopCount', from: stage.troopsFrom, to: stage.troopsTo },
+            ],
+            payload: { killerUnitId: shares[index].unitId, victimLevel: firstStrikeHeroUnit.level },
+          });
         });
       }
       desc += `\n${firstStrikeHeroUnit.unitName} took ${firstStrikeHeroAttacks.length} attacks, ${firstStrikeHeroHits} hits${firstStrikeHeroCrits > 0 ? `, ${firstStrikeHeroCrits} critical` : ''}, ${heroDamage} damage${strikeKilledSuffix}`;
@@ -809,18 +845,37 @@ export function useCombatActions(deps: CombatActionsDeps) {
         const heroDamage = effectiveOutcome.retaliationHeroDamage;
         let retKilledSuffix = '';
         if (heroDamage > 0) {
-          const newHeroHp = Math.max(0, retaliationHeroUnit.currentUnitHp - heroDamage);
-          const newHeroTroops = Math.ceil(newHeroHp / retaliationHeroUnit.troopHp);
-          const heroTroopsKilled = retaliationHeroUnit.currentTroopCount - newHeroTroops;
+          // Same split as the first strike. Only the attacker side has a hero
+          // source, so the split applies when the ATTACKER's blow was the
+          // retaliation (defender struck first).
+          const heroShare = effectiveOutcome.strikerFirst === 'defender'
+            ? effectiveOutcome.retaliationAttackerHeroHeroDamage
+            : 0;
+          const shares = attackerHeroUnit && heroShare > 0
+            ? [
+                { unitId: retaliator.id, hp: heroDamage - heroShare },
+                { unitId: attackerHeroUnit.id, hp: heroShare },
+              ].filter(share => share.hp > 0)
+            : [{ unitId: retaliator.id, hp: heroDamage }];
+          const stages = stageDamage(
+            retaliationHeroUnit.currentUnitHp,
+            retaliationHeroUnit.troopHp,
+            shares.map(share => share.hp),
+            retaliationHeroUnit.currentTroopCount,
+          );
+          const heroTroopsKilled = retaliationHeroUnit.currentTroopCount - stages[stages.length - 1].troopsTo;
           retKilledSuffix = ` (${heroTroopsKilled} troops)`;
-          subSteps.push({
-            type: 'DAMAGE',
-            description: `${retaliationHeroUnit.unitName} took ${heroDamage} retaliation damage (attached hero)`,
-            unitId: retaliationHeroUnit.id,
-            changes: [
-              { field: 'currentUnitHp', from: retaliationHeroUnit.currentUnitHp, to: newHeroHp },
-              { field: 'currentTroopCount', from: retaliationHeroUnit.currentTroopCount, to: newHeroTroops },
-            ],
+          stages.forEach((stage, index) => {
+            subSteps.push({
+              type: 'DAMAGE',
+              description: `${retaliationHeroUnit.unitName} took ${shares[index].hp} retaliation damage (attached hero)`,
+              unitId: retaliationHeroUnit.id,
+              changes: [
+                { field: 'currentUnitHp', from: stage.from, to: stage.to },
+                { field: 'currentTroopCount', from: stage.troopsFrom, to: stage.troopsTo },
+              ],
+              payload: { killerUnitId: shares[index].unitId, victimLevel: retaliationHeroUnit.level },
+            });
           });
         }
         heroTookLine = `${retaliationHeroUnit.unitName} took ${retaliationHeroAttacks.length} attacks, ${retaliationHeroHits} hits${retaliationHeroCrits > 0 ? `, ${retaliationHeroCrits} critical` : ''}, ${heroDamage} damage${retKilledSuffix}`;

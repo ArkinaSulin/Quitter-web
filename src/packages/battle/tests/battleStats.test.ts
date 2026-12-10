@@ -212,6 +212,41 @@ describe('battleStats', () => {
     expect(stats.totals.kills).toBe(7);
   });
 
+  it('credits a split damage command to separate killers (front-attached hero joins)', () => {
+    const rows = [
+      place(1, 'host', 'blue', 20),
+      place(2, 'hero', 'blue', 1),
+      place(3, 'b', 'black', 20),
+      row({
+        action_type: 'ATTACK', seq: 4,
+        sub_steps: [
+          { type: 'DAMAGE', description: '', unitId: 'b', changes: [
+            { field: 'currentUnitHp', from: 100, to: 60 },
+            { field: 'currentTroopCount', from: 20, to: 12 },
+          ], payload: { killerUnitId: 'host', victimLevel: 5 } },
+          { type: 'DAMAGE', description: '', unitId: 'b', changes: [
+            { field: 'currentUnitHp', from: 60, to: 40 },
+            { field: 'currentTroopCount', from: 12, to: 8 },
+          ], payload: { killerUnitId: 'hero', victimLevel: 5 } },
+        ] as never,
+      }),
+    ];
+    const host = unit({ id: 'host', team: 'blue', level: 4, maxTroopCount: 20, currentTroopCount: 20, currentUnitHp: 200 });
+    const hero = unit({ id: 'hero', team: 'blue', isHero: true, level: 6, maxTroopCount: 1, currentTroopCount: 1, currentUnitHp: 40 });
+    const b = unit({ id: 'b', team: 'black', level: 5, maxTroopCount: 20, currentTroopCount: 8, currentUnitHp: 40 });
+    const stats = buildStats(rows, [host, hero, b], ALLIANCES);
+    const rh = allRows(stats).find(r => r.unitId === 'host')!;
+    const rHero = allRows(stats).find(r => r.unitId === 'hero')!;
+    const rb = allRows(stats).find(r => r.unitId === 'b')!;
+    // Each killer gets its own sub-step's troop and HP credit.
+    expect(rh.kills).toBe(8);
+    expect(rh.killHp).toBe(40);
+    expect(rHero.kills).toBe(4);
+    expect(rHero.killHp).toBe(20);
+    expect(rb.hpLost).toBe(60);
+    expect(rb.troopLost).toBe(12);
+  });
+
   it('marks killed status and includes hidden units', () => {
     const rows = [place(1, 'h', 'blue', 10)];
     const dead = unit({ id: 'h', team: 'blue', hidden: true, currentTroopCount: 0, currentUnitHp: 0 });
