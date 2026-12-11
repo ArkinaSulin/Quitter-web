@@ -84,18 +84,20 @@ and over-capacity messages appear as a persistent centered stack in the title
 bar; derived warnings disappear as soon as they no longer apply.
 
 **Number-input width rule.** A number field is never narrower than
-**5.25rem** (84 px), which fits the 1.15rem
+**4.5rem** (72 px), which fits the 1.15rem
 native spinner plus one to three digits after padding. The rule lives on
-`.ship-num-input` in `app/globals.css`; wrappers may cap the field at **6rem**
-(`max-w-24`) but never below the minimum. This covers the Ship Editor and the
+`.ship-num-input` in `app/globals.css`; wrappers may cap the field at **5rem**
+(`max-w-20`) but never below the minimum. This covers the Ship Editor and the
 dry dock (same builder), so no per-field width tweak is needed. The composition
-table's Input cells use the 6rem cap.
+table's Input cells use the 5rem cap.
 
 Weapons are edited in a child list under the **Weapon capacity** row. Each row
 is one line: weapon select, amount, weapon cost, up/down arrows, remove. The
 placement/direction is shown by the deck layout, so no direction column is
 duplicated here, and the name select takes all the remaining width with the
-numeric controls flush right (amount 5.5rem, cost 3.75rem). The select options
+numeric controls flush right (amount 4.5rem, cost 3.75rem). The amount keeps its
+right edge fixed and shrinks from the left, so the freed width always goes to the
+name select. The select options
 are sorted alphabetically by weapon name; the rows themselves are manually
 ordered with the arrows and persisted through `ship_template_weapons.sort_order`.
 The list spans the configuration panel at full width and reflows with the

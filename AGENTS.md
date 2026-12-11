@@ -50,9 +50,9 @@ reusable maps. Here's the state:
 ### Completed
 
 - **Ship Editor: readable number fields and wider weapon names (2026-12-11)**:
-  `.ship-num-input` has a documented **5.25rem** minimum (spinner + 1-3 digits),
-  composition Input cells cap at 6rem, and the weapon row gives the name select
-  the freed width (amount 5.5rem, cost 3.75rem, controls flush right). Applies to
+  `.ship-num-input` has a documented **4.5rem** minimum (spinner + 1-3 digits),
+  composition Input cells cap at 5rem, and the weapon row gives the name the
+  freed width (amount 4.5rem with a fixed right edge, cost 3.75rem). Applies to
   the dry dock too. **Files:** `app/globals.css`, `ShipEditor.tsx`, `docs/dev/16`.
 - **Ship Editor: wider weapon names, no duplicate direction, no roster dots
   (2026-12-11)**: weapon child rows dropped the layout-derived direction column
