@@ -83,14 +83,24 @@ row and formula button stay at the bottom. Errors, success, over-mass, low-crew,
 and over-capacity messages appear as a persistent centered stack in the title
 bar; derived warnings disappear as soon as they no longer apply.
 
+**Number-input width rule.** A number field is never narrower than
+**5.25rem** (84 px), which fits the 1.15rem
+native spinner plus one to three digits after padding. The rule lives on
+`.ship-num-input` in `app/globals.css`; wrappers may cap the field at **6rem**
+(`max-w-24`) but never below the minimum. This covers the Ship Editor and the
+dry dock (same builder), so no per-field width tweak is needed. The composition
+table's Input cells use the 6rem cap.
+
 Weapons are edited in a child list under the **Weapon capacity** row. Each row
 is one line: weapon select, amount, weapon cost, up/down arrows, remove. The
 placement/direction is shown by the deck layout, so no direction column is
-duplicated here. The select options are sorted alphabetically by weapon name;
-the rows themselves are manually ordered with the arrows and persisted through
-`ship_template_weapons.sort_order`. The list spans the configuration panel at full
-width and reflows with the browser. Weapon mass is blocked from exceeding
-capacity, and capacity cannot be lowered below the placed weapon mass. Every
+duplicated here, and the name select takes all the remaining width with the
+numeric controls flush right (amount 5.5rem, cost 3.75rem). The select options
+are sorted alphabetically by weapon name; the rows themselves are manually
+ordered with the arrows and persisted through `ship_template_weapons.sort_order`.
+The list spans the configuration panel at full width and reflows with the
+browser. Weapon mass is blocked from exceeding capacity, and capacity cannot be
+lowered below the placed weapon mass. Every
 purchased component/weapon automatically becomes a layout card; optional
 components are not allocated separately. The right panel keeps the image, card
 layout, and crew roster (no second weapon list).

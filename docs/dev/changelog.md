@@ -1,5 +1,16 @@
 # QuiTTER Changelog
 
+## Ship Editor: readable number fields and wider weapon names (2026-12-11)
+**Files:** app/globals.css, src/components/ShipEditor/ShipEditor.tsx, docs/dev/{16,changelog}.md, AGENTS.md
+
+- **Number-field rule:** `.ship-num-input` now has `min-width: 5.25rem`, enough
+  for the 1.15rem native spinner plus 1-3 digits. The composition table's Input
+  cells cap at 6rem (`max-w-24`) instead of 4rem, so Helm/Bridge/Sail/Rudder/
+  Armor no longer clip their value. Applies to the dry dock too (same builder).
+- **Weapon rows:** the amount column grew to 5.5rem (the old 3.5rem clipped the
+  spinner), the redundant cost slack shrank to 3.75rem, and the name select takes
+  the freed width; arrows/remove tightened. Numeric controls sit flush right.
+
 ## Ship Editor: wider weapon names, no duplicate direction, no roster dots (2026-12-11)
 **Files:** src/components/ShipEditor/ShipEditor.tsx, docs/dev/{16,changelog}.md, AGENTS.md
 

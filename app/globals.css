@@ -42,6 +42,10 @@ body {
 .ship-num-input {
   /* Keep the big up/down spinner flush with the input's right edge. */
   padding-right: 0;
+  /* RULE: a number field must fit the 1.15rem spinner plus its digits.
+     5.25rem leaves ~2.5rem of text after the spinner and padding, so 1-3
+     digit values are never clipped. Do not cap a wrapper below this. */
+  min-width: 5.25rem;
 }
 .ship-num-input::-webkit-inner-spin-button,
 .ship-num-input::-webkit-outer-spin-button {
