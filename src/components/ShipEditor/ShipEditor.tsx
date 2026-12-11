@@ -33,7 +33,6 @@ import {
   computeHullCost,
   computeShipBuild,
   createDefaultDeckLayout,
-  deckDirection,
   effectiveWeaponArcs,
   regionSlotAt,
   removeEmptySlotAt,
@@ -1443,14 +1442,10 @@ export default function ShipEditor({
                                 <div className="space-y-1 min-w-0">
                                   {formData.weapons.map((w, idx) => {
                                     const wpn = weaponById(weaponsCatalog, w.weaponId);
-                                    const directions = Array.from({ length: w.count }, (_, i) =>
-                                      build ? deckDirection(build.deckLayout!, `weapon:${w.id}:${i}`) : '-',
-                                    ).filter(d => d !== '-');
-                                    const direction = Array.from(new Set(directions)).join(' / ') || '-';
                                     return (
                                       <div
                                         key={w.id}
-                                        className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem_5rem_5rem_1.75rem_2rem] items-center gap-1"
+                                        className="grid min-w-0 grid-cols-[minmax(0,1fr)_3.5rem_5rem_1.75rem_2rem] items-center gap-1"
                                       >
                                         <select
                                           value={w.weaponId}
@@ -1471,12 +1466,6 @@ export default function ShipEditor({
                                             onChange={(v) => setWeaponRow(idx, 'count', Math.max(1, Math.floor(v)))}
                                           />
                                         </div>
-                                        <span
-                                          className="min-w-0 truncate text-center text-[9px] text-gray-300 bg-gray-900/70 border border-gray-600 rounded px-1 py-0.5"
-                                          title={direction}
-                                        >
-                                          {direction}
-                                        </span>
                                         <span className="min-w-0 text-right text-[9px] text-yellow-400 whitespace-nowrap">
                                           {((wpn?.cost || 0) * w.count).toLocaleString()}gp
                                         </span>
@@ -1758,15 +1747,6 @@ export default function ShipEditor({
                   <label className="block text-[10px] text-gray-400">
                     Ship roster ({formData.crews.length}) - Min {stats.minCrew} / Full {stats.fullCrew} - Food &amp; water {foodWaterDays == null ? '-' : `${foodWaterDays} days`}
                   </label>
-                </div>
-
-                <div className="flex flex-wrap gap-1 mb-2" title="Crew roster">
-                  {Array.from({ length: Math.min(formData.crews.length, 80) }).map((_, i) => (
-                    <span key={i} className="w-2.5 h-2.5 rounded-full border border-gray-400" />
-                  ))}
-                  {formData.crews.length > 80 && (
-                    <span className="text-[9px] text-gray-500">+{formData.crews.length - 80}</span>
-                  )}
                 </div>
 
                 <CrewRoster

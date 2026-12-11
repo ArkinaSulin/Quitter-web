@@ -49,6 +49,12 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Ship Editor: wider weapon names, no duplicate direction, no roster dots
+  (2026-12-11)**: weapon child rows dropped the layout-derived direction column
+  (the deck layout already shows placement), giving the name select the freed
+  width; the crew circles above the roster are removed (the roster table and its
+  Min/Full header stay). No data change; `deckDirection` remains for runtime
+  cards. **Files:** `ShipEditor.tsx`, `docs/dev/16`.
 - **Dry-dock editing requests, persistent draft, DM approval (2026-12-10)**: the
   editor is requested (click your name; Pass/Not now modal, raised hand, one
   request at a time, DM takes directly; Force release removed) and the buttons

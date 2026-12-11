@@ -84,8 +84,9 @@ and over-capacity messages appear as a persistent centered stack in the title
 bar; derived warnings disappear as soon as they no longer apply.
 
 Weapons are edited in a child list under the **Weapon capacity** row. Each row
-is one line: weapon select, amount, derived direction, weapon cost, up/down
-arrows, remove. The select options are sorted alphabetically by weapon name;
+is one line: weapon select, amount, weapon cost, up/down arrows, remove. The
+placement/direction is shown by the deck layout, so no direction column is
+duplicated here. The select options are sorted alphabetically by weapon name;
 the rows themselves are manually ordered with the arrows and persisted through
 `ship_template_weapons.sort_order`. The list spans the configuration panel at full
 width and reflows with the browser. Weapon mass is blocked from exceeding
@@ -478,10 +479,10 @@ not slugified identifiers; the workshop preserves spaces/capitalization on save.
 
 Fire cycle is in steps: **1 = every step (1/5 round)**, **2 = every other step**.
 The Ship Editor’s Weapon capacity selector is alphabetical, while the child rows
-are manually ordered with ▲/▼ and show the fire-cycle step and the direction(s)
-derived from the weapon cards' deck regions. Formula weapons display their
-resolved damage in the selector using the current ship total mass; literal
-damage remains the fallback.
+are manually ordered with ▲/▼ and show the fire-cycle step. Placement (and thus
+direction) is read from the deck layout cards, not duplicated in the row.
+Formula weapons display their resolved damage in the selector using the current
+ship total mass; literal damage remains the fallback.
 
 Access: `component_editor` / `view_component_editor` (admin/dm edit, everyone
 view). The catalog RLS helpers allow either the Ship Component Workshop or the

@@ -1,5 +1,15 @@
 # QuiTTER Changelog
 
+## Ship Editor: wider weapon names, no duplicate direction, no roster dots (2026-12-11)
+**Files:** src/components/ShipEditor/ShipEditor.tsx, docs/dev/{16,changelog}.md, AGENTS.md
+
+- The weapon child rows no longer repeat the deck **direction** computed from the
+  layout. The layout already shows where each weapon sits, so the column was
+  redundant; removing it lets the weapon-name select take the freed width. No
+  stored data changes (`deckDirection` is still used by the runtime cards).
+- The row of crew **circles** above the ship roster is gone; the roster table
+  itself (with counts and Min/Full in the header) remains.
+
 ## Dry-dock editing requests, persistent draft, DM approval (2026-12-10)
 **Files:** supabase/migrations/206_dry_dock_requests_draft.sql, src/components/ScenarioMap/{DryDockWindow.tsx,ScenarioMap.tsx,PlayerPanel.tsx}, src/components/ShipEditor/ShipEditor.tsx, src/hooks/{useCampaignShips.ts,useParticipantNames.ts,useReplay.ts}, src/packages/ships/{lib/campaignShips.ts,tests/campaignShips.test.ts}, src/packages/infra/{lib/replayState.ts,tests/replayState.test.ts,index.ts}, docs/dev/{02,03,12,21,changelog}.md, docs/players/campaign-ships.md, AGENTS.md
 
