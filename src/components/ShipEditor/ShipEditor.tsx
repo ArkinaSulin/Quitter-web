@@ -102,8 +102,8 @@ function Cell({ label, children, widthClass = 'w-16' }: { label: string; childre
   );
 }
 
-function NumInput({ value, onChange, min, max, step, disabled }: {
-  value: any; onChange: (v: number) => void; min?: number; max?: number; step?: number; disabled?: boolean;
+function NumInput({ value, onChange, min, max, step, disabled, wide }: {
+  value: any; onChange: (v: number) => void; min?: number; max?: number; step?: number; disabled?: boolean; wide?: boolean;
 }) {
   return (
     <input
@@ -114,7 +114,7 @@ function NumInput({ value, onChange, min, max, step, disabled }: {
       step={step}
       disabled={disabled}
       onChange={e => onChange(parseFloat(e.target.value) || 0)}
-      className={`ship-num-input w-full bg-gray-700 text-white text-xs rounded px-2 py-1 border border-gray-600 focus:border-yellow-400 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+      className={`ship-num-input${wide ? ' ship-num-input-wide' : ''} w-full bg-gray-700 text-white text-xs rounded px-2 py-1 border border-gray-600 focus:border-yellow-400 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
     />
   );
 }
@@ -1187,6 +1187,7 @@ export default function ShipEditor({
                         value={formData.totalMass}
                         min={1}
                         max={500}
+                        wide
                         disabled={lockedFields.includes('totalMass')}
                         onChange={(v) => updateFormData('totalMass', Math.max(1, Math.floor(v)))}
                       />
@@ -1208,6 +1209,7 @@ export default function ShipEditor({
                         value={formData.damageThreshold}
                         min={0}
                         max={999}
+                        wide
                         onChange={(v) => updateFormData('damageThreshold', Math.max(0, Math.floor(v)))}
                       />
                     </Cell>
@@ -1342,7 +1344,7 @@ export default function ShipEditor({
                         <tr className="border-b border-gray-700/50">
                           <td className="py-1 pr-2">Helm</td>
                           <td className="text-center px-2">
-                            <div className="mx-auto w-full max-w-20">
+                            <div className="mx-auto w-full max-w-12">
                               <NumInput value={formData.helm} min={0} max={9} onChange={(v) => updateFormData('helm', Math.max(0, Math.floor(v)))} />
                             </div>
                           </td>
@@ -1355,7 +1357,7 @@ export default function ShipEditor({
                         <tr className="border-b border-gray-700/50">
                           <td className="py-1 pr-2">Command bridge</td>
                           <td className="text-center px-2">
-                            <div className="mx-auto w-full max-w-20">
+                            <div className="mx-auto w-full max-w-12">
                               <NumInput value={formData.commandBridge} min={0} max={2} onChange={(v) => updateFormData('commandBridge', Math.max(0, Math.min(2, Math.floor(v))))} />
                             </div>
                           </td>
@@ -1368,7 +1370,7 @@ export default function ShipEditor({
                         <tr className="border-b border-gray-700/50">
                           <td className="py-1 pr-2">Sail</td>
                           <td className="text-center px-2">
-                            <div className="mx-auto w-full max-w-20">
+                            <div className="mx-auto w-full max-w-12">
                               <NumInput value={formData.sails} min={0} max={99} onChange={(v) => updateFormData('sails', Math.max(0, Math.floor(v)))} />
                             </div>
                           </td>
@@ -1381,7 +1383,7 @@ export default function ShipEditor({
                         <tr className="border-b border-gray-700/50">
                           <td className="py-1 pr-2">Rudder vane</td>
                           <td className="text-center px-2">
-                            <div className="mx-auto w-full max-w-20">
+                            <div className="mx-auto w-full max-w-12">
                               <NumInput value={formData.rudders} min={0} max={99} onChange={(v) => updateFormData('rudders', Math.max(0, Math.floor(v)))} />
                             </div>
                           </td>
@@ -1394,7 +1396,7 @@ export default function ShipEditor({
                         <tr className="border-b border-gray-700/50">
                           <td className="py-1 pr-2">Weapon capacity</td>
                           <td className="text-center px-2">
-                            <div className="mx-auto w-full max-w-20">
+                            <div className="mx-auto w-full max-w-12">
                               <NumInput
                                 value={formData.weaponCapacity}
                                 min={Math.ceil(weaponPlaced)}
@@ -1445,7 +1447,7 @@ export default function ShipEditor({
                                     return (
                                       <div
                                         key={w.id}
-                                        className="grid min-w-0 grid-cols-[minmax(0,1fr)_4.5rem_3.75rem_1.5rem_1.75rem] items-center gap-1"
+                                        className="grid min-w-0 grid-cols-[minmax(0,1fr)_3rem_3.75rem_1.5rem_1.75rem] items-center gap-1"
                                       >
                                         <select
                                           value={w.weaponId}
@@ -1516,7 +1518,7 @@ export default function ShipEditor({
                         <tr className="border-b border-gray-700/50">
                           <td className="py-1 pr-2">Armor</td>
                           <td className="text-center px-2">
-                            <div className="mx-auto w-full max-w-20">
+                            <div className="mx-auto w-full max-w-12">
                               <select
                                 value={formData.armorId || ''}
                                 onChange={(e) => updateFormData('armorId', e.target.value)}
@@ -1541,7 +1543,7 @@ export default function ShipEditor({
                         <tr className="border-b border-gray-700/50">
                           <td className="py-1 pr-2">Reinforcement</td>
                           <td className="text-center px-2">
-                            <div className="mx-auto w-full max-w-20">
+                            <div className="mx-auto w-full max-w-12">
                               <NumInput
                                 value={formData.reinforcement}
                                 min={0}
@@ -1563,7 +1565,7 @@ export default function ShipEditor({
                         <tr className="border-b border-gray-700/50">
                           <td className="py-1 pr-2">Cargo</td>
                           <td className="text-center px-2">
-                            <div className="mx-auto w-full max-w-20">
+                            <div className="mx-auto w-full max-w-12">
                               <NumInput
                                 value={formData.cargoArea}
                                 min={0}

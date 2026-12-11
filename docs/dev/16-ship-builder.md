@@ -83,19 +83,20 @@ row and formula button stay at the bottom. Errors, success, over-mass, low-crew,
 and over-capacity messages appear as a persistent centered stack in the title
 bar; derived warnings disappear as soon as they no longer apply.
 
-**Number-input width rule.** A number field is never narrower than
-**4.5rem** (72 px), which fits the 1.15rem
-native spinner plus one to three digits after padding. The rule lives on
-`.ship-num-input` in `app/globals.css`; wrappers may cap the field at **5rem**
-(`max-w-20`) but never below the minimum. This covers the Ship Editor and the
-dry dock (same builder), so no per-field width tweak is needed. The composition
-table's Input cells use the 5rem cap.
+**Number-input width rule.** The standard number field is **3rem** (48 px),
+which fits the 1.15rem native spinner plus 1-2 digits with the 0.25rem left
+padding. Authored fields whose range reaches three digits (total mass, damage
+threshold) use the `wide` variant (**4.5rem**) rather than a one-off width.
+The rule lives on `.ship-num-input` / `.ship-num-input-wide` in
+`app/globals.css`; wrappers cap at the same width (`max-w-12` for the standard
+field). This covers the Ship Editor and the dry dock (same builder), so no
+per-field width tweak is needed.
 
 Weapons are edited in a child list under the **Weapon capacity** row. Each row
 is one line: weapon select, amount, weapon cost, up/down arrows, remove. The
 placement/direction is shown by the deck layout, so no direction column is
 duplicated here, and the name select takes all the remaining width with the
-numeric controls flush right (amount 4.5rem, cost 3.75rem). The amount keeps its
+numeric controls flush right (amount 3rem, cost 3.75rem). The amount keeps its
 right edge fixed and shrinks from the left, so the freed width always goes to the
 name select. The select options
 are sorted alphabetically by weapon name; the rows themselves are manually

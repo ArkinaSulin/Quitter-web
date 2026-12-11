@@ -3,13 +3,14 @@
 ## Ship Editor: readable number fields and wider weapon names (2026-12-11)
 **Files:** app/globals.css, src/components/ShipEditor/ShipEditor.tsx, docs/dev/{16,changelog}.md, AGENTS.md
 
-- **Number-field rule:** `.ship-num-input` now has `min-width: 4.5rem`, enough
-  for the 1.15rem native spinner plus 1-3 digits. The composition table's Input
-  cells cap at 5rem (`max-w-20`) instead of 4rem, so Helm/Bridge/Sail/Rudder/
-  Armor no longer clip their value. Applies to the dry dock too (same builder).
-- **Weapon rows:** the amount column is 4.5rem (right edge fixed, shrinks from
-  the left so the freed width goes to the name), the cost slack shrank to
-  3.75rem, and arrows/remove tightened.
+- **Number-field rule:** `.ship-num-input` is **3rem** including the enlarged
+  spinner and 1-2 digits; a documented `wide` variant (4.5rem) is used only for
+  the two authored fields that can reach three digits (total mass, damage
+  threshold). Composition Input cells cap at 3rem, and the dry dock uses the
+  same builder.
+- **Weapon rows:** the amount column is 3rem (right edge fixed, shrinks from the
+  left so the freed width goes to the name), the cost slack shrank to 3.75rem,
+  and arrows/remove tightened.
 
 ## Ship Editor: wider weapon names, no duplicate direction, no roster dots (2026-12-11)
 **Files:** src/components/ShipEditor/ShipEditor.tsx, docs/dev/{16,changelog}.md, AGENTS.md
