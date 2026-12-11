@@ -211,6 +211,8 @@ export interface ShipEditorProps {
   /** Dry dock: close the window locally instead of the unsaved-changes prompt. */
   onCancelOverride?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  /** Dry dock: fired with the current template after each user edit (draft autosave). */
+  onTemplateChange?: (template: ShipTemplate) => void;
   /** Read-only preview of a historical version; hides the save bar. */
   previewMode?: boolean;
   /** Runtime box damage used to show the effective cargo hold in dry dock. */
@@ -227,6 +229,7 @@ export default function ShipEditor({
   onSaveAsNewVersionOverride,
   onCancelOverride,
   onDirtyChange,
+  onTemplateChange,
   previewMode = false,
   damageBoxState = null,
 }: ShipEditorProps) {
@@ -303,6 +306,17 @@ export default function ShipEditor({
   useEffect(() => {
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
+
+  // Dry dock: report each real edit for the autosaved draft. The first emission
+  // is skipped so merely opening the window never creates a draft.
+  const lastEmittedRef = useRef<string>(initialTemplate ? JSON.stringify(initialTemplate) : '');
+  useEffect(() => {
+    if (!dryDockMode || readOnly || !formData || !onTemplateChange) return;
+    const key = JSON.stringify(formData);
+    if (key === lastEmittedRef.current) return;
+    lastEmittedRef.current = key;
+    onTemplateChange(formData);
+  }, [formData, dryDockMode, readOnly, onTemplateChange]);
 
   const requestAction = (action: () => void) => {
     if (isDirty) {
@@ -1611,8 +1625,8 @@ export default function ShipEditor({
                 </fieldset>
               </div>
 
-              {/* Sticky Save bar */}
-              {!capabilityReadOnly && !previewMode && (
+              {/* Sticky Save bar (library mode; the dry dock commits from the DM panel) */}
+              {!capabilityReadOnly && !previewMode && !dryDockMode && (
                 <div className="flex-none px-6 py-3 border-t border-gray-700 bg-[#0d0d1a] flex gap-3">
                   <button
                     onClick={handleSave}

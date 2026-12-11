@@ -10,9 +10,9 @@ map holds a ship token; the family holds the versions.
 - A ship must first exist on a map. The DM right-clicks it and chooses
   **Make Campaign Ship**, then gives it a name.
 - The name is the **family name** (“Jenny”); the family is not tied to one
-  scenario. Every later version is “Jenny II”, “Jenny III”, … A refit asks for
-  the name and uses that numbered name by default; renaming starts a fresh name
-  with no numeral.
+  scenario. Every later version is “Jenny II”, “Jenny III”, … A new version keeps
+  the family name; renaming is a Campaign Ship Manager action and starts a fresh
+  name with no numeral.
 - The DM who declares it owns it. Other DMs cannot see or edit it.
 - A campaign ship is un-teamed like an ordinary ship: anyone may board or pilot
   it under the normal helm and captain rules.
@@ -39,24 +39,34 @@ that one first.
 
 The DM opens **Dry Dock** from the ship’s right-click menu (only for a ship that
 is a campaign ship, not a plain copy). The whole table sees the window and one
-person edits at a time. Every player can browse the family's versions read-only;
-only the owner/DM changes the design. The window can be moved and resized from either bottom
-corner to fit your screen; each player's size is their own. The game's left panel
-(including Messages) stays available while the dry dock is open, but placing new
-units or ships is paused.
+person holds the editor at a time. Pressed for time, the DM takes the editor
+straight away. A player who wants to refit clicks their own name to **ask** for
+the editor; the current editor gets a prompt to **Pass editing right** or
+**Not now** (the request stays visible as a raised hand until it is passed or the
+requester clicks their own name to cancel). Only one request can be pending. The
+DM can always take the editor by clicking their own name. When the dry dock
+closes, the editor and any request are released; the refit draft is kept.
+
+Every change is **autosaved as a draft** while you edit, so a disconnect or a
+change of editor never loses work. Only the DM decides what happens to the draft:
+
+- **Approve as new version** — commit a new numbered version (the default).
+- **Approve over current** — replace the current version’s design with the draft.
+- **Deny** — throw the draft away; the current version stays as it was.
+
+Nobody but the DM commits. The window can be moved and resized from either bottom
+corner; each player's window size is their own. The game's left panel (including
+Messages) stays available while the dry dock is open, but placing new units or
+ships is paused.
 
 The left side shows what the refit changes and what it costs. Labour, equipment
 and the **500 gp per restored component box** (Hull included) are charged, and a
 restocked **Ship repair kit costs 1,000 gp**; **other crew and cargo changes are
 free**. Total ship mass is locked.
 
-Three buttons (only the DM sees **Cancel**):
-
-- **Save refit** — keep the same version, with the new design.
-- **Save as new version** — commit a new numbered version. The old one freezes.
-  This **cannot be undone**.
-- **Cancel** — the same as **End dry dock**: close the shared session and unlock
-  the table. Only the DM can do this; players see “The DM ends the dry dock”.
+**End dry dock** closes the shared session and unlocks the table. Only the DM can
+do this; players see “The DM ends the dry dock”. The draft stays until approved or
+denied.
 
 ## Versions and the manager
 

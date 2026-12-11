@@ -276,6 +276,7 @@ as applied in the notes — check the live DB before relying on it).
 | 203 | Re-publish `scenario_team_alliance` to `supabase_realtime` (031 published `team_alliances`; 098 renamed it; membership was missing on the live project, so its `postgres_changes` subscription never fired) | pending |
 | 204 | Replace the dashboard-era `Public select/insert/update/delete` policies on `units` (roles `{public}`, `using true`): participants may SELECT, `role = 'GM'` may INSERT/DELETE, no UPDATE (all writes go through `execute_command`); enables RLS explicitly | pending |
 | 205 | Replay state: SELECT/INSERT/UPDATE on `scenario_replay_state` also accept the scenario creator (`scenarios.creator_id`), so a creator without a GM participant row can still drive replay | pending |
+| 206 | Dry-dock editing requests + persistent refit draft: `ship_campaign.edit_request_user_id`/`edit_request_at`/`draft_version`/`draft_updated_by`/`draft_updated_at`, unpublished `ship_campaign_draft` table (template jsonb), request/cancel/pass/draft RPCs, `acquire` clears the request, `release` keeps the draft | pending |
 
 ### Verify what's actually applied
 

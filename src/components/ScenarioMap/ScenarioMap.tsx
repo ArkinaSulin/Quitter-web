@@ -27,6 +27,7 @@ import Toast from '@/components/Toast';
 import { useProfile } from '@/hooks/useProfile';
 import { useReplay } from '@/hooks/useReplay';
 import { useParticipants } from '@/hooks/useParticipants';
+import { useParticipantNames } from '@/hooks/useParticipantNames';
 import { useScenarioCapabilities } from '@/hooks/useScenarioCapabilities';
 import { usePing } from '@/hooks/usePing';
 import { canActOnUnit, canAdjustUnit, allTrueCapabilities } from '@/packages/world';
@@ -1223,6 +1224,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   // Player management + role capabilities (feature: teams, roles, room, kick).
   const participantsSync = useParticipants(scenarioId, currentUser?.id);
+  const participantLabel = useParticipantNames(participantsSync.participants, currentUser?.id);
   const { getRoleCapabilities } = useScenarioCapabilities();
   const myRole = participantsSync.myParticipant?.role ?? null;
   const myTeam = participantsSync.myParticipant?.team ?? null;
@@ -9808,7 +9810,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           versions={campaignFamilyOf(dryDockCampaign, campaignStore.ships)}
           participants={participantsSync.participants.map(p => ({
             userId: p.userId,
-            name: p.userId === currentUser?.id ? 'You' : p.userId.slice(0, 6),
+            name: participantLabel(p.userId),
           }))}
           currentUserId={currentUser?.id ?? null}
           isGM={effectiveIsGM}
@@ -9817,7 +9819,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           initialSize={dryDockInitialSize}
           onAcquire={async () => { await campaignStore.acquireEditor(dryDockCampaign.id); }}
           onHeartbeat={async () => { await campaignStore.heartbeatEditor(dryDockCampaign.id); }}
-          onReleaseEditor={async force => { await campaignStore.releaseEditor(dryDockCampaign.id, force); }}
+          onRequestEditor={() => campaignStore.requestEditor(dryDockCampaign.id)}
+          onCancelRequest={() => campaignStore.cancelEditorRequest(dryDockCampaign.id)}
+          onPassEditor={toUserId => campaignStore.passEditor(dryDockCampaign.id, toUserId)}
+          onSaveDraft={template => campaignStore.saveDraft(dryDockCampaign.id, template)}
+          onFetchDraft={() => campaignStore.fetchDraft(dryDockCampaign.id)}
+          onClearDraft={() => campaignStore.clearDraft(dryDockCampaign.id)}
           onSave={async args => {
             const afterStats = args.snapshot.stats;
             const shipHpMax = Math.max(1, Math.round(afterStats.shipHp));

@@ -9,6 +9,7 @@ import {
   CommandLogRow,
   ReplayStep,
 } from '@/packages/infra';
+import { isReplayStateFresh } from '@/packages/infra';
 import { Unit, AllianceGroup } from '@/types/gameProtocol';
 import { fetchCommandRowsWithSubSteps } from '@/hooks/useCommandLogRows';
 
@@ -206,13 +207,14 @@ export function useReplay(scenarioId: string, { initialMode = 'play', playerId =
     persistDeniedRef.current = false;
     supabase
       .from('scenario_replay_state')
-      .select('mode, cursor, playing')
+      .select('mode, cursor, playing, updated_at')
       .eq('scenario_id', scenarioId)
       .maybeSingle()
       .then(({ data, error }) => {
         hydratedRef.current = true;
         if (cancelled || error || !data) return;
-        if (data.mode === 'replay') {
+        // Ignore a row left behind by an earlier session (see replayState.ts).
+        if (data.mode === 'replay' && isReplayStateFresh(data.updated_at)) {
           applyingRemoteRef.current = true;
           setModeState('replay');
           setPlaying(!!data.playing);

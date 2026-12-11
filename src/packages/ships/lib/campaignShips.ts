@@ -38,6 +38,13 @@ export interface CampaignShip {
   occupiesSlot: boolean;
   editorUserId: string | null;
   editorHeartbeatAt: string | null;
+  /** Pending editing-rights request (one slot; cleared by pass/take/end). */
+  editRequestUserId: string | null;
+  editRequestAt: string | null;
+  /** Draft metadata. The template itself lives in `ship_campaign_draft`. */
+  draftVersion: number;
+  draftUpdatedBy: string | null;
+  draftUpdatedAt: string | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;
@@ -100,6 +107,11 @@ export function mapCampaignShipRow(row: any): CampaignShip {
     occupiesSlot: row.occupies_slot !== false,
     editorUserId: row.editor_user_id || null,
     editorHeartbeatAt: row.editor_heartbeat_at || null,
+    editRequestUserId: row.edit_request_user_id || null,
+    editRequestAt: row.edit_request_at || null,
+    draftVersion: Number(row.draft_version) || 0,
+    draftUpdatedBy: row.draft_updated_by || null,
+    draftUpdatedAt: row.draft_updated_at || null,
     createdBy: row.created_by || null,
     createdAt: row.created_at || '',
     updatedAt: row.updated_at || '',

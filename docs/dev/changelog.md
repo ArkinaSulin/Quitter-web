@@ -1,5 +1,34 @@
 # QuiTTER Changelog
 
+## Dry-dock editing requests, persistent draft, DM approval (2026-12-10)
+**Files:** supabase/migrations/206_dry_dock_requests_draft.sql, src/components/ScenarioMap/{DryDockWindow.tsx,ScenarioMap.tsx,PlayerPanel.tsx}, src/components/ShipEditor/ShipEditor.tsx, src/hooks/{useCampaignShips.ts,useParticipantNames.ts,useReplay.ts}, src/packages/ships/{lib/campaignShips.ts,tests/campaignShips.test.ts}, src/packages/infra/{lib/replayState.ts,tests/replayState.test.ts,index.ts}, docs/dev/{02,03,12,21,changelog}.md, docs/players/campaign-ships.md, AGENTS.md
+
+- **Editor requests instead of take-overs.** The participant buttons showed a
+  sliced user id instead of a name; they now use the global display name (shared
+  `useParticipantNames`, also used by the player roster). Only the lease holder
+  edits. A player clicks their own name to **request** the editor; the editor gets
+  a Pass / Not now prompt immediately, "Not now" leaves a raised hand, the
+  requester can cancel, one request at a time. The DM takes the lease directly
+  (clicking their own name force-takes and clears the request). The Force release
+  button is gone; the lease and request clear when the dry dock ends.
+- **Refits are autosaved drafts.** Edits (debounced 2 s) go to an unpublished
+  `ship_campaign_draft` table; `ship_campaign.draft_version` is the small Realtime
+  signal, so the template never rides the published runtime row. The draft
+  survives reloads, disconnects, hand-offs and closing the dry dock. Only the DM
+  resolves it from the left panel: **Approve as new version** (default),
+  **Approve over current** (confirm), **Deny** (takes the lease, discards). The
+  footer Save controls are removed; approval always reads the server draft.
+- **Migration 206** adds `edit_request_user_id`/`edit_request_at`/`draft_version`
+  /`draft_updated_by`/`draft_updated_at` plus the `ship_campaign_draft` table and
+  the request/cancel/pass/save-draft/clear-draft RPCs. `acquire` clears the
+  request; `release` keeps the draft. **Apply 206 in Supabase.**
+- **Replay persistence no longer surprises.** `useReplay` only auto-enters a
+  persisted replay when `scenario_replay_state.updated_at` is fresh (2-hour TTL,
+  `isReplayStateFresh`), so a row left by an earlier session no longer re-opens a
+  scenario read-only. No clear-on-exit (a disconnect is not an exit).
+- **Trusted-table principle documented** in `docs/dev/03`: most interaction rules
+  are soft-gated by design; servers gate data integrity, not intent.
+
 ## Attached hero damage credited in Scenario Statistics (2026-12-09)
 **Files:** src/packages/combat/{lib/damageStages.ts,tests/damageStages.test.ts,index.ts}, src/components/ScenarioMap/useCombatActions.ts, src/packages/battle/tests/battleStats.test.ts, docs/dev/{08,changelog}.md, AGENTS.md
 

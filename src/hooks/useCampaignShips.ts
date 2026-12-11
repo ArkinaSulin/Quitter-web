@@ -12,7 +12,7 @@ import {
   mapCampaignShipRow,
   type ShipSnapshot,
 } from '@/packages/ships';
-import type { CargoManifestItem } from '@/types/ship';
+import type { CargoManifestItem, ShipTemplate } from '@/types/ship';
 
 export interface CampaignForkArgs {
   shipId: string;
@@ -272,6 +272,56 @@ export function useCampaignShips(scenarioId: string, ownerId: string | null, foc
     await supabase.rpc('heartbeat_campaign_ship_editor', { p_campaign_id: campaignId });
   }, []);
 
+  /** Ask the current editor for the lease (one pending request at a time). */
+  const requestEditor = useCallback(async (campaignId: string): Promise<boolean> => {
+    const { data, error: rpcError } = await supabase.rpc('request_campaign_ship_editor', { p_campaign_id: campaignId });
+    if (rpcError) { setError(rpcError.message); return false; }
+    return !!data;
+  }, []);
+
+  const cancelEditorRequest = useCallback(async (campaignId: string): Promise<boolean> => {
+    const { data, error: rpcError } = await supabase.rpc('cancel_campaign_ship_editor_request', { p_campaign_id: campaignId });
+    if (rpcError) { setError(rpcError.message); return false; }
+    return !!data;
+  }, []);
+
+  /** Editor-only: hand the lease to the pending requester. */
+  const passEditor = useCallback(async (campaignId: string, toUserId: string): Promise<boolean> => {
+    const { data, error: rpcError } = await supabase.rpc('pass_campaign_ship_editor', {
+      p_campaign_id: campaignId,
+      p_to_user_id: toUserId,
+    });
+    if (rpcError) { setError(rpcError.message); return false; }
+    return !!data;
+  }, []);
+
+  /** Autosaved refit draft (editable template only; never published to Realtime). */
+  const saveDraft = useCallback(async (campaignId: string, template: ShipTemplate): Promise<boolean> => {
+    const { data, error: rpcError } = await supabase.rpc('save_campaign_ship_draft', {
+      p_campaign_id: campaignId,
+      p_template: template,
+    });
+    if (rpcError) return false;
+    return !!data;
+  }, []);
+
+  const fetchDraft = useCallback(async (campaignId: string): Promise<ShipTemplate | null> => {
+    const { data, error: fetchError } = await supabase
+      .from('ship_campaign_draft')
+      .select('template')
+      .eq('campaign_id', campaignId)
+      .maybeSingle();
+    if (fetchError || !data?.template) return null;
+    return data.template as ShipTemplate;
+  }, []);
+
+  /** DM-only: discard the draft (deny, or after an approval commit). */
+  const clearDraft = useCallback(async (campaignId: string): Promise<boolean> => {
+    const { data, error: rpcError } = await supabase.rpc('clear_campaign_ship_draft', { p_campaign_id: campaignId });
+    if (rpcError) { setError(rpcError.message); return false; }
+    return !!data;
+  }, []);
+
   useEffect(() => {
     if (!focusCampaignId) {
       focusRequestRef.current += 1;
@@ -350,5 +400,11 @@ export function useCampaignShips(scenarioId: string, ownerId: string | null, foc
     acquireEditor,
     heartbeatEditor,
     releaseEditor,
+    requestEditor,
+    cancelEditorRequest,
+    passEditor,
+    saveDraft,
+    fetchDraft,
+    clearDraft,
   };
 }

@@ -14,7 +14,7 @@
 // Crew and most cargo changes are shown but never charged; restocked Ship repair
 // kits are the exception (1,000 gp each).
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CargoManifestItem,
   ShipCargoItem,
@@ -29,7 +29,6 @@ import {
   buildShipFromTemplate,
   campaignBaseName,
   campaignDisplayName,
-  campaignNextNumeral,
   campaignPreviousVersion,
   computeShipBuild,
   computeShipRefitInvoice,
@@ -37,7 +36,6 @@ import {
   isBillableRefitLine,
   mapShipCargoRow,
   normalizeCargoManifest,
-  romanNumeral,
 } from '@/packages/ships';
 import { alphaLabel } from '@/packages/units';
 import { supabase } from '@/packages/infra/supabase';
@@ -79,7 +77,12 @@ export function DryDockWindow({
   initialSize,
   onAcquire,
   onHeartbeat,
-  onReleaseEditor,
+  onRequestEditor,
+  onCancelRequest,
+  onPassEditor,
+  onSaveDraft,
+  onFetchDraft,
+  onClearDraft,
   onSave,
   onSaveAsNewVersion,
 }: {
@@ -97,7 +100,12 @@ export function DryDockWindow({
   initialSize?: { w: number; h: number };
   onAcquire: () => Promise<void>;
   onHeartbeat: () => Promise<void>;
-  onReleaseEditor: (force: boolean) => Promise<void>;
+  onRequestEditor: () => Promise<boolean>;
+  onCancelRequest: () => Promise<boolean>;
+  onPassEditor: (toUserId: string) => Promise<boolean>;
+  onSaveDraft: (template: ShipTemplate) => Promise<boolean>;
+  onFetchDraft: () => Promise<ShipTemplate | null>;
+  onClearDraft: () => Promise<boolean>;
   onSave: (args: DryDockSaveArgs) => Promise<boolean>;
   onSaveAsNewVersion: (args: DryDockForkArgs) => Promise<boolean>;
 }) {
@@ -105,19 +113,31 @@ export function DryDockWindow({
   const [cargoCatalog, setCargoCatalog] = useState<ShipCargoItem[]>([]);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [forkDraft, setForkDraft] = useState<{ args: DryDockSaveArgs; defaultName: string } | null>(null);
-  const [forkName, setForkName] = useState('');
-  const [forkError, setForkError] = useState<string | null>(null);
   const [viewVersionId, setViewVersionId] = useState<string>(campaign.id);
-  const [editorDirty, setEditorDirty] = useState(false);
+  const [draftTemplate, setDraftTemplate] = useState<ShipTemplate | null>(null);
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [hasDraft, setHasDraft] = useState(false);
+  const [editorLoadKey, setEditorLoadKey] = useState(0);
+  const [dismissedRequestId, setDismissedRequestId] = useState<string | null>(null);
+  const draftRequestRef = useRef(0);
   const savingRef = useRef(false);
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDraftRef = useRef<ShipTemplate | null>(null);
 
   const editorId = campaign.editorUserId;
   const isEditor = !!currentUserId && editorId === currentUserId;
+  const requestId = campaign.editRequestUserId;
+  const isRequester = !!currentUserId && requestId === currentUserId;
   const editorName = useMemo(
     () => participants.find(p => p.userId === editorId)?.name || (editorId ? 'Unknown player' : ''),
     [participants, editorId],
   );
+  const requesterName = requestId
+    ? (participants.find(p => p.userId === requestId)?.name || 'A player')
+    : '';
+  const draftByName = campaign.draftUpdatedBy
+    ? (participants.find(p => p.userId === campaign.draftUpdatedBy)?.name || 'Unknown player')
+    : '';
 
   const before = ship.snapshot;
   const beforeTemplate = before?.template ?? null;
@@ -145,18 +165,95 @@ export function DryDockWindow({
   // A new current version (e.g. after a fork) becomes the viewed version.
   useEffect(() => {
     setViewVersionId(campaign.id);
-    setEditorDirty(false);
   }, [campaign.id]);
 
-  /** Switch the preview; leaving a dirty current version asks first. */
+  /** Switch the preview. The draft is server-side, so switching never loses work. */
   const selectVersion = (id: string) => {
     if (id === viewVersionId) return;
-    if (editorDirty && viewVersion.id === campaign.id) {
-      if (!window.confirm('Discard unsaved refit changes?')) return;
-    }
-    setEditorDirty(false);
     setViewVersionId(id);
   };
+
+  // Draft template + metadata. The template is NOT on the campaign row (it lives
+  // in the unpublished ship_campaign_draft table); fetch it with the campaign
+  // row as the signal.
+  const fetchDraftRef = useRef(onFetchDraft);
+  fetchDraftRef.current = onFetchDraft;
+  const saveDraftRef = useRef(onSaveDraft);
+  saveDraftRef.current = onSaveDraft;
+  const reloadDraft = useCallback(async () => {
+    const request = ++draftRequestRef.current;
+    const template = await fetchDraftRef.current();
+    if (request !== draftRequestRef.current) return;
+    setDraftTemplate(template);
+    setHasDraft(!!template);
+    setDraftLoaded(true);
+    setEditorLoadKey(k => k + 1);
+  }, []);
+
+  useEffect(() => {
+    setDraftLoaded(false);
+    void reloadDraft();
+  }, [campaign.id, viewVersion.id, reloadDraft]);
+
+  // Taking the lease after someone else edited loads their autosaved draft.
+  const wasEditorRef = useRef(isEditor);
+  useEffect(() => {
+    if (isEditor && !wasEditorRef.current) void reloadDraft();
+    wasEditorRef.current = isEditor;
+  }, [isEditor, reloadDraft]);
+
+  // Another client's draft reaching us (draft_version rides the runtime mirror).
+  useEffect(() => {
+    if (campaign.draftVersion > 0) setHasDraft(true);
+  }, [campaign.draftVersion]);
+
+  // A cleared request (cancelled or passed) re-arms the modal for next time.
+  useEffect(() => {
+    if (!requestId) setDismissedRequestId(null);
+  }, [requestId]);
+
+  const handleTemplateChange = useCallback((template: ShipTemplate) => {
+    if (!isEditor) return;
+    pendingDraftRef.current = template;
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = setTimeout(() => {
+      autosaveTimerRef.current = null;
+      const pending = pendingDraftRef.current;
+      pendingDraftRef.current = null;
+      if (!pending) return;
+      void saveDraftRef.current(pending).then(ok => { if (ok) setHasDraft(true); });
+    }, 2000);
+  }, [isEditor]);
+
+  /** Flush the debounced draft, then hand the lease to the requester. */
+  const passTo = async (toUserId: string) => {
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    const pending = pendingDraftRef.current;
+    pendingDraftRef.current = null;
+    if (pending) await saveDraftRef.current(pending);
+    await onPassEditor(toUserId);
+  };
+
+  // Losing the lease cancels a pending autosave (the RPC would reject it).
+  useEffect(() => {
+    if (isEditor) return;
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    pendingDraftRef.current = null;
+  }, [isEditor]);
+
+  // Flush a pending autosave when the window closes or the lease changes away.
+  useEffect(() => () => {
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    const pending = pendingDraftRef.current;
+    pendingDraftRef.current = null;
+    if (pending) void saveDraftRef.current(pending);
+  }, []);
 
   useEffect(() => {
     if (!isEditor) return;
@@ -277,42 +374,77 @@ export function DryDockWindow({
     }
   };
 
-  const saveRefit = async (template: ShipTemplate): Promise<boolean> => {
+  const [resolveError, setResolveError] = useState<string | null>(null);
+
+  /** DM only: commit the latest draft as a new version (default) or over current. */
+  const approveDraft = async (mode: 'new' | 'over') => {
+    if (!isGM) return;
+    setResolveError(null);
     try {
-      return await runSave(buildRefit(template), onSave);
+      // Always approve the server draft: the DM's local builder may be stale
+      // while another player is the lease holder.
+      const latest = (await fetchDraftRef.current())
+        ?? draftTemplate
+        ?? (viewVersion.snapshot?.template ?? null);
+      if (!latest) {
+        setResolveError('There is no refit draft to approve.');
+        return;
+      }
+      const args = buildRefit(latest);
+      const ok = mode === 'new'
+        ? await runSave(args, a => onSaveAsNewVersion({ ...a, name: campaign.name, resetNumeral: false }))
+        : await runSave(args, onSave);
+      if (ok) {
+        await onClearDraft();
+        draftRequestRef.current += 1;
+        setDraftTemplate(null);
+        setHasDraft(false);
+        setEditorLoadKey(k => k + 1);
+      }
     } catch (err) {
-      throw err;
+      setResolveError(errorText(err));
     }
   };
 
-  const forkRefit = async (template: ShipTemplate): Promise<boolean> => {
-    try {
-      const args = buildRefit(template);
-      const defaultName = campaign.name;
-      setForkDraft({ args, defaultName });
-      setForkName(defaultName);
-      setForkError(null);
-      return true;
-    } catch (err) {
-      throw err;
+  /** DM only: discard the draft, keeping the current version. */
+  const denyDraft = async () => {
+    if (!isGM) return;
+    if (!window.confirm('Deny the refit draft? The current version stays unchanged.')) return;
+    // Take the lease first so the current editor cannot recreate the draft while
+    // it is being cleared (their save RPC is lease-gated server-side).
+    await onAcquire();
+    const ok = await onClearDraft();
+    if (ok) {
+      setResolveError(null);
+      draftRequestRef.current += 1;
+      setDraftTemplate(null);
+      setHasDraft(false);
+      setEditorLoadKey(k => k + 1);
     }
   };
 
-  const confirmFork = async () => {
-    if (!forkDraft) return;
-    const name = forkName.trim() || forkDraft.defaultName;
-    // A renamed version starts a fresh base name, so the server stores numeral 1.
-    const resetNumeral = name !== campaign.name;
-    setForkError(null);
-    try {
-      const ok = await runSave(
-        { ...forkDraft.args, name },
-        args => onSaveAsNewVersion({ ...args, resetNumeral }),
-      );
-      if (ok) setForkDraft(null);
-    } catch (err) {
-      setForkError(errorText(err));
+  const clickParticipant = (participant: DryDockParticipant) => {
+    const isMe = participant.userId === currentUserId;
+    // Editor handing the lease to the pending requester.
+    if (isEditor && requestId && participant.userId === requestId) {
+      void passTo(requestId);
+      return;
     }
+    if (!isMe || isEditor) return;
+    if (isRequester) { void onCancelRequest(); return; }
+    if (requestId && !isGM) return; // someone else is requesting
+    if (!editorId) { void onAcquire(); return; }
+    if (isGM) { void onAcquire(); return; }
+    void onRequestEditor();
+  };
+
+  const canClickParticipant = (participant: DryDockParticipant): boolean => {
+    const isMe = participant.userId === currentUserId;
+    if (isEditor && requestId && participant.userId === requestId) return true;
+    if (!isMe || isEditor) return false;
+    if (isRequester) return true;
+    if (requestId) return isGM;
+    return true;
   };
 
   const renderVersionNavigator = () => (
@@ -472,39 +604,97 @@ export function DryDockWindow({
           <div className="mt-1.5 flex flex-wrap gap-1">
             {participants.map(participant => {
               const active = participant.userId === editorId;
-              const disabled = !!editorId && !active;
+              const requester = !!requestId && participant.userId === requestId;
+              const clickable = canClickParticipant(participant);
               return (
                 <button
                   key={participant.userId}
                   type="button"
-                  disabled={disabled || participant.userId !== currentUserId}
-                  onClick={() => { void onAcquire(); }}
-                  className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                  disabled={!clickable}
+                  onClick={() => clickParticipant(participant)}
+                  title={
+                    requester && isEditor
+                      ? `Pass editing rights to ${participant.name}`
+                      : requester
+                        ? `${participant.name} requests editing rights`
+                        : undefined
+                  }
+                  className={`flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] ${
                     active
                       ? 'border-amber-400 bg-amber-700/40 text-amber-100'
-                      : disabled
-                        ? 'border-gray-700 text-gray-600'
-                        : 'border-gray-600 text-gray-300 hover:bg-gray-700'
+                      : requester
+                        ? 'border-amber-500 text-amber-200'
+                        : clickable
+                          ? 'border-gray-600 text-gray-300 hover:bg-gray-700'
+                          : 'border-gray-700 text-gray-600'
                   }`}
                 >
+                  {requester && <HandIcon />}
                   {participant.name}
                 </button>
               );
             })}
-            {isGM && editorId && (
-              <button
-                type="button"
-                onClick={() => { void onReleaseEditor(true); }}
-                className="rounded border border-red-700 px-1.5 py-0.5 text-[10px] text-red-300 hover:bg-red-900/40"
-              >
-                Force release
-              </button>
-            )}
           </div>
           <div className="mt-1 text-[10px] text-gray-500">
-            {editorId ? `${editorName} is editing.` : 'Take the editor to refit this ship.'}
+            {editorId ? `${editorName} is editing.` : 'Click your name to take the editor.'}
+            {requestId && !isEditor && (
+              isRequester ? ' Click your name again to cancel the request.' : ` ${requesterName} requests editing rights.`
+            )}
           </div>
         </div>
+
+        {isGM && (
+          <div className="shrink-0 rounded border border-emerald-700/60 bg-emerald-950/20 p-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] uppercase tracking-wide text-emerald-300">Refit draft</span>
+              <span className="text-[10px] text-emerald-200/70">
+                {hasDraft
+                  ? `${draftByName || 'Draft'} - ${campaign.draftUpdatedAt ? new Date(campaign.draftUpdatedAt).toLocaleTimeString() : 'unsaved'}`
+                  : 'none'}
+              </span>
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              <button
+                type="button"
+                disabled={!hasDraft || saving}
+                onClick={() => { void approveDraft('new'); }}
+                className="rounded border border-emerald-500 bg-emerald-800/60 px-2 py-0.5 text-[10px] text-emerald-100 hover:bg-emerald-700/60 disabled:opacity-50"
+              >
+                Approve as new version
+              </button>
+              <button
+                type="button"
+                disabled={!hasDraft || saving}
+                onClick={() => {
+                  if (window.confirm('Overwrite the current version with this draft? Earlier versions are untouched.')) {
+                    void approveDraft('over');
+                  }
+                }}
+                className="rounded border border-amber-500 px-2 py-0.5 text-[10px] text-amber-200 hover:bg-amber-900/40 disabled:opacity-50"
+              >
+                Approve over current
+              </button>
+              <button
+                type="button"
+                disabled={!hasDraft || saving}
+                onClick={() => { void denyDraft(); }}
+                className="rounded border border-red-700 px-2 py-0.5 text-[10px] text-red-300 hover:bg-red-900/40 disabled:opacity-50"
+              >
+                Deny
+              </button>
+            </div>
+            {!isEditor && (
+              <div className="mt-1 text-[10px] text-emerald-200/60">
+                Approval uses the lease holder's latest autosaved draft.
+              </div>
+            )}
+            {resolveError && (
+              <div className="mt-1 rounded border border-red-700 bg-red-950/40 p-1 text-[10px] text-red-200">
+                {resolveError}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           <DryDockInvoice
@@ -551,20 +741,21 @@ export function DryDockWindow({
         minHeight={640}
       >
         <div className="flex h-full min-h-0 flex-col bg-[#0d0d1a]">
-          {catalogs && (viewVersion.snapshot?.template ?? beforeTemplate) ? (
+          {catalogs && draftLoaded && (previewMode
+            ? (viewVersion.snapshot?.template ?? beforeTemplate)
+            : (draftTemplate ?? viewVersion.snapshot?.template ?? beforeTemplate)) ? (
             <ShipEditor
-              key={`${ship.id}:${viewVersion.id}`}
+              key={`${ship.id}:${viewVersion.id}:${editorLoadKey}`}
               mode="dryDock"
               previewMode={previewMode}
               readOnly={!isEditor || saving}
-              onDirtyChange={setEditorDirty}
-              initialTemplate={viewVersion.snapshot?.template ?? beforeTemplate}
+              onTemplateChange={handleTemplateChange}
+              initialTemplate={previewMode
+                ? (viewVersion.snapshot?.template ?? beforeTemplate)
+                : (draftTemplate ?? viewVersion.snapshot?.template ?? beforeTemplate)}
               damageBoxState={viewVersion.damage}
               lockedFields={['totalMass']}
               renderLeftPanel={renderLeftPanel}
-              onSaveOverride={saveRefit}
-              onSaveAsNewVersionOverride={forkRefit}
-              onCancelOverride={isGM ? onEndSession : undefined}
             />
           ) : catalogError ? (
             <div className="flex h-full items-center justify-center p-6 text-center text-sm text-red-300">
@@ -582,54 +773,45 @@ export function DryDockWindow({
         </div>
       </DraggablePanel>
 
-      {forkDraft && (
+      {isEditor && requestId && requestId !== currentUserId && dismissedRequestId !== requestId && (
         <div className="fixed inset-0 z-[420] grid place-items-center bg-black/70 p-4">
           <div className="w-full max-w-sm rounded-lg border border-amber-600 bg-gray-900 p-4 text-sm text-white shadow-xl">
-            <div className="mb-1 font-semibold text-amber-200">Save as new version</div>
-            <p className="mb-2 text-[11px] text-gray-300">
-              This commits a new campaign version. The current version freezes and the map
-              ship switches to the new one. A refit cannot be undone.
+            <div className="mb-1 flex items-center gap-2 font-semibold text-amber-200">
+              <HandIcon />
+              Editing request
+            </div>
+            <p className="mb-3 text-[11px] text-gray-300">
+              <span className="font-semibold text-white">{requesterName}</span> requests editing rights for this dry dock.
+              Passing the editor makes your builder read-only.
             </p>
-            <label className="mb-3 block text-[11px] text-gray-400">
-              Ship name
-              <input
-                value={forkName}
-                onChange={e => setForkName(e.target.value)}
-                autoFocus
-                onKeyDown={e => { if (e.key === 'Enter') void confirmFork(); }}
-                className="mt-0.5 w-full rounded border border-gray-600 bg-gray-800 px-2 py-1 text-xs text-white"
-              />
-              <span className="mt-0.5 block text-[10px] text-gray-500">
-                {forkName.trim() === campaign.name
-                  ? `This version will be "${campaign.name} ${romanNumeral(campaignNextNumeral(campaign, versions))}".`
-                  : 'A new name starts a fresh family label with no numeral.'}
-              </span>
-            </label>
-            {forkError && (
-              <div className="mb-3 rounded border border-red-600 bg-red-950/50 px-2 py-1.5 text-[11px] text-red-200">
-                {forkError}
-              </div>
-            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setForkDraft(null)}
+                onClick={() => setDismissedRequestId(requestId)}
                 className="rounded border border-gray-600 px-3 py-1 text-xs text-gray-300 hover:bg-gray-700"
               >
-                Cancel
+                Not now
               </button>
               <button
                 type="button"
-                disabled={saving}
-                onClick={() => { void confirmFork(); }}
-                className="rounded border border-amber-500 bg-amber-800/60 px-3 py-1 text-xs text-amber-100 hover:bg-amber-700/60 disabled:opacity-50"
+                onClick={() => { void passTo(requestId); }}
+                className="rounded border border-amber-500 bg-amber-800/60 px-3 py-1 text-xs text-amber-100 hover:bg-amber-700/60"
               >
-                Create version
+                Pass editing right
               </button>
             </div>
           </div>
         </div>
       )}
     </>
+  );
+}
+
+/** Raised hand shown on a pending editing request (inline SVG keeps source ASCII). */
+function HandIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-3 w-3" fill="currentColor" aria-hidden="true">
+      <path d="M7 11.5V5a1 1 0 1 1 2 0v5h1V4a1 1 0 1 1 2 0v6h1V5a1 1 0 1 1 2 0v6h1V7a1 1 0 1 1 2 0v7a6 6 0 0 1-6 6h-1.2a5 5 0 0 1-4-2L4 14.3a1 1 0 0 1 1.6-1.2L7 14.6z" />
+    </svg>
   );
 }

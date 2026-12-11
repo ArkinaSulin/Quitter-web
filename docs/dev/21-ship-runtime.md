@@ -312,10 +312,11 @@ the DM ends it.
 
 Every client **focus-loads the active campaign family by campaign id** for the
 open session, independently of the normal owner-scoped selector query. Campaign
-rows are readable by every authenticated player (see the access rule below), so
-a non-owner sees the same window and can browse the family's versions read-only;
-only the owner/DM can edit. A `ship_campaign_runtime` subscription for the active
-row keeps the editor lease and saved snapshots current on every screen.
+rows are readable by every authenticated player (see the access rule below), so a
+non-owner sees the same window. Editing is lease-based: the lease holder (the DM
+by default, a player after a pass) edits, and the DM commits the draft. A
+`ship_campaign_runtime` subscription for the active row keeps the lease, the
+pending request and the draft signal current on every screen.
 
 The dry dock is the **same Ship Editor builder** in `dryDock` mode, presented as a
 movable, resizable window (`DraggablePanel`, z 150) rather than a full-screen
@@ -326,31 +327,45 @@ the game left panel (right of a left-docked panel, left of a right-docked one) s
 Messages stays visible. The library list is replaced by a live refit summary.
 **Total ship mass is locked**; every other field (armor, fittings, weapons, crew,
 cargo, image, name) is editable. The window has one editor lease on the campaign
-row (`editor_user_id` + `editor_heartbeat_at`, 30 s stale). Participants click
-their own name to take it; the DM can force-release. When the DM opens the dock
-(or reloads with it open) and the lease is free, the DM takes it automatically,
-so the builder starts editable instead of disabled; if someone else holds the
-lease, it stays with them.
+row (`editor_user_id` + `editor_heartbeat_at`, 30 s stale) and one pending
+request slot (`edit_request_user_id`). The DM takes the lease immediately when
+the dock opens (and by clicking their own name at any time — a force take that
+clears the request). Players never take a live lease directly: clicking their
+own name sends a **request**, the editor sees a modal (**Pass editing right** /
+**Not now**) immediately, "Not now" keeps a raised hand on the requester, and the
+editor can pass later by clicking that button. A requester cancels by clicking
+their own name again; only one request exists at a time. The lease and request
+clear when the dry dock ends. There is no manual release and no force-release
+button.
+
+**Refits are drafts, not direct saves.** The lease holder's edits autosave
+(debounced 2 s) into `ship_campaign_draft` (template jsonb, not published to
+Realtime). The draft survives reloads, disconnects, hand-offs and closing the dry
+dock (the dry-dock open flag is a persisted scenario command). Only the DM
+resolves it from the left panel:
+
+| Action | Result |
+|---|---|
+| **Approve as new version** (default) | commits a new version from the latest draft; the old row freezes and the instance switches to it; draft cleared |
+| **Approve over current** (confirm) | updates the active version in place (design + runtime), command-logged; draft cleared |
+| **Deny** (confirm) | takes the lease, discards the draft, keeps the current version |
+
+The footer Save controls are gone; approval always reads the **server draft**
+(never the DM's possibly stale builder). `ship_campaign.draft_version` is the
+small fetch signal on the published runtime row; the template itself is fetched
+from the unpublished table (same pattern as `scenario_runtime_map_data`).
 
 The game left panel stays mounted during the session (it is hidden only for
 replay / DM-gone); Messages, participants, teams and the room remain usable.
 Token placement is paused: unit, ship and campaign-ship drags from the panel are
-refused with “The table is paused while the dry dock is open.” Save/fork/campaign
-success lines are posted to the **Messages** panel, not as centered toasts.
+refused with “The table is paused while the dry dock is open.” Approval and
+fork success lines are posted to the **Messages** panel, not as centered toasts.
 
 There is **no local hide state**: the window is visible for the whole session and
-only the DM can close it. The title-bar **End dry dock** and the footer **Cancel**
-both end the session and release the lease; players see “The DM ends the dry
-dock” instead of a close button. This removes the old local-dismiss/Reshare
+only the DM can close it. The title-bar **End dry dock** ends the session and
+releases the lease (the draft stays until resolved); players see “The DM ends the
+dry dock” instead of a close button. This removes the old local-dismiss/Reshare
 mechanism (the `dry_dock_revision` column stays unused for compatibility).
-
-Three actions:
-
-| Action | Result |
-|---|---|
-| Save refit | update the active version in place (design + runtime), command-logged |
-| Save as new version | commit a new version with a name prompt; the old row freezes and the instance switches to the new row. This is a committed transaction outside the undo log, so a refit cannot be undone |
-| Cancel | end the dry dock (same as the title-bar close) |
 
 **Browsing versions.** The left panel's ‹ ›/dropdown selects any family version.
 The current version keeps the live, editable builder and the live refit summary.
@@ -359,9 +374,9 @@ Any other version loads its stored `snapshot` into the middle/right builder in
 panel shows the version details plus a **diff/cost against the previous version**
 (its `parent_id`) — labour and equipment only, crew/cargo excluded, and “First
 version — no earlier version to compare.” for the root. Switch back to the
-current version with the same dropdown/arrows. Leaving a dirty current version
-asks “Discard unsaved refit changes?” before switching. After Save as new version
-the view jumps to the new current version.
+current version with the same dropdown/arrows. Switching never loses work: the
+draft is server-side. After an approval the view jumps to the new current
+version.
 
 There is **no stored invoice**. The left panel is a live summary of the design
 difference plus the calculated cost: removal and addition labour, repair and

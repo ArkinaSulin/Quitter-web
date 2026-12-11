@@ -27,7 +27,11 @@ baseline. Each beat stores a `ReplayState` snapshot.
   draws a small amber ▲ under the slider there.
 - Late joiners auto-enter replay: `useReplay` reads the persisted
   `scenario_replay_state` row (mode + cursor + playing) on mount and applies the cursor
-  once the timeline loads.
+  once the timeline loads. The row is only honoured when it is **fresh**
+  (`isReplayStateFresh`, 2-hour TTL in `packages/infra/lib/replayState.ts`);
+  a row left behind by an earlier session is ignored, so a scenario does not
+  re-open read-only days later. No clear-on-exit is used: a disconnect would
+  count as an exit and end replay for everyone.
 
 ## Co-watch (shared-registry broadcast)
 

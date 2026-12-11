@@ -124,6 +124,17 @@ delete any scenario's units. Those are dropped.
 `scenario_participants.scenario_id` is uuid. The policies compare through
 `::text`; a plain `=` raises `operator does not exist: uuid = text`.
 
+### Trusted-table by design
+
+Most interaction rules are **soft-gated in the client**, and some RPCs accept any
+scenario participant, because the table is trusted: the DM can kick an
+uncooperative player, and the usual consequence of a client lying is coordination
+churn, not lost data. Server-side gates therefore protect **data integrity**
+(`execute_command` only applies validated sub-steps; fork/rename/delete and
+catalog writes stay gated) rather than policing intent. The dry-dock lease and
+request flow (migration 207) is the clearest example: the lease is advisory, while
+drafts and commits remain server-validated.
+
 ### Access capability (page-level) quick table
 
 | Page/cap | admin | dm | player | pending |

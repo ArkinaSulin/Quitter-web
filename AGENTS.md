@@ -49,6 +49,17 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Dry-dock editing requests, persistent draft, DM approval (2026-12-10)**: the
+  editor is requested (click your name; Pass/Not now modal, raised hand, one
+  request at a time, DM takes directly; Force release removed) and the buttons
+  show real display names. Refits autosave to an unpublished
+  `ship_campaign_draft` table (the published runtime row carries only
+  `draft_version`), survive disconnects/hand-offs/closing the dock, and only the
+  DM resolves them (**Approve as new version** default / **Approve over current**
+  / **Deny**). Replay state is only honoured when fresh (2 h TTL). **Apply 206 in
+  Supabase.** **Files:** migration 206, `DryDockWindow.tsx`, `ShipEditor.tsx`,
+  `useCampaignShips.ts`, `useParticipantNames.ts`, `useReplay.ts`,
+  `campaignShips.ts`, `replayState.ts` (+tests), docs.
 - **Attached hero damage credited in Scenario Statistics (2026-12-09)**: a
   front-attached hero's share of its host's blow is now its own `DAMAGE` sub-step
   (`stageDamage` chains host `A->B`, hero `B->C` with the same troop ladder), so

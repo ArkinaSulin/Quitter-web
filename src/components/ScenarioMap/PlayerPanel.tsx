@@ -1,11 +1,10 @@
 // src/components/ScenarioMap/PlayerPanel.tsx
 'use client';
 
-import { useEffect, useState } from 'react';
-import { supabase } from '@/packages/infra/supabase';
 import { Participant, ScenarioRole } from '@/types/gameProtocol';
 import { TEAMS, Team } from '@/packages/units';
 import { TeamChip } from '@/components/TokenRenderer/TeamChip';
+import { useParticipantNames } from '@/hooks/useParticipantNames';
 
 const ROLE_OPTIONS: ScenarioRole[] = ['Player', 'SuperPlayer', 'AssistGM'];
 
@@ -27,24 +26,7 @@ export function PlayerPanel({
   onSetParticipantRole,
   onKickParticipant,
 }: PlayerPanelProps) {
-  const [names, setNames] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    const ids = Array.from(new Set(participants.map(p => p.userId)));
-    if (ids.length === 0) return;
-    let cancelled = false;
-    supabase
-      .from('user_profile')
-      .select('id, display_name')
-      .in('id', ids)
-      .then(({ data }) => {
-        if (cancelled || !data) return;
-        const map: Record<string, string> = {};
-        for (const row of data) if (row.display_name) map[row.id] = row.display_name;
-        setNames(prev => ({ ...prev, ...map }));
-      });
-    return () => { cancelled = true; };
-  }, [participants]);
+  const label = useParticipantNames(participants);
 
   const gm = participants.filter(p => p.role === 'GM');
   const players = participants.filter(p => p.role !== 'GM');
@@ -76,7 +58,7 @@ export function PlayerPanel({
         <div key={p.id} className="px-3 py-2 bg-amber-900/20 border border-amber-700/40 rounded-lg space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-amber-300 font-semibold">Game Master</span>
-            <span className="text-white text-sm truncate">{names[p.userId] || 'Unknown'}</span>
+            <span className="text-white text-sm truncate">{label(p.userId)}</span>
           </div>
           <div className="flex items-center justify-between gap-2">
             <label className="text-[11px] text-gray-400 shrink-0">Team (player mode)</label>
@@ -106,10 +88,10 @@ export function PlayerPanel({
       {players.map(p => (
         <div key={p.id} className="px-3 py-2 bg-gray-800/60 rounded-lg border border-gray-700 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-white text-sm truncate">{names[p.userId] || 'Unknown Player'}</span>
+            <span className="text-white text-sm truncate">{label(p.userId)}</span>
             <button
               onClick={() => {
-                if (window.confirm(`Kick ${names[p.userId] || 'this player'} from the scenario?`)) {
+                if (window.confirm(`Kick ${label(p.userId)} from the scenario?`)) {
                   onKickParticipant(p.id);
                 }
               }}
