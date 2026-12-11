@@ -47,8 +47,9 @@ requester clicks their own name to cancel). Only one request can be pending. The
 DM can always take the editor by clicking their own name. When the dry dock
 closes, the editor and any request are released; the refit draft is kept.
 
-Every change is **autosaved as a draft** while you edit, so a disconnect or a
-change of editor never loses work. Only the DM decides what happens to the draft:
+Every change is **autosaved as a draft** while you edit, and everyone with the dry
+dock open sees it live, so a disconnect or a change of editor never loses work.
+Only the DM decides what happens to the draft:
 
 - **Approve as new version** — commit a new numbered version (the default).
 - **Approve over current** — replace the current version’s design with the draft.

@@ -339,10 +339,11 @@ clear when the dry dock ends. There is no manual release and no force-release
 button.
 
 **Refits are drafts, not direct saves.** The lease holder's edits autosave
-(debounced 2 s) into `ship_campaign_draft` (template jsonb, not published to
-Realtime). The draft survives reloads, disconnects, hand-offs and closing the dry
-dock (the dry-dock open flag is a persisted scenario command). Only the DM
-resolves it from the left panel:
+(trailing 2 s, hard cap 4 s while continuously editing) into
+`ship_campaign_draft` (template jsonb, not published to Realtime). The draft
+survives reloads, disconnects, hand-offs and closing the dry dock (the dry-dock
+open flag is a persisted scenario command). Only the DM resolves it from the left
+panel:
 
 | Action | Result |
 |---|---|
@@ -354,6 +355,24 @@ The footer Save controls are gone; approval always reads the **server draft**
 (never the DM's possibly stale builder). `ship_campaign.draft_version` is the
 small fetch signal on the published runtime row; the template itself is fetched
 from the unpublished table (same pattern as `scenario_runtime_map_data`).
+
+**Live feed to every open window.** Observers (the DM and other players) see the
+lease holder's edits without reopening the dock. The rule is **signal + pull, not
+push**: `draft_version` is the dirty signal (a few hundred bytes on the published
+runtime row), and a client that is not the editor refetches the template when it
+moves, **coalesced to one request per second**, only while the dry dock tab is
+visible and not in a version preview. On tab focus/visibility it catches up once
+if the version changed while hidden. The refreshed template is applied to the
+read-only builder in place (`ShipEditor.syncTemplate`; no remount, scroll and open
+sections survive). The editor never receives `syncTemplate`, so their local form
+is never clobbered.
+
+*Justification (egress):* the draft template is never broadcast. Example: five
+people watch a continuously-edited refit for 10 minutes. With a 4 s autosave cap
+that is at most one ~2-10 KB pull per observer every 4 s (a handful of MB total),
+versus publishing the whole template to Realtime on every change. A boolean dirty
+flag would not help - `draft_version` already is that flag, and observers still
+need the content.
 
 The game left panel stays mounted during the session (it is hidden only for
 replay / DM-gone); Messages, participants, teams and the room remain usable.

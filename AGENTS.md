@@ -56,7 +56,9 @@ reusable maps. Here's the state:
   `ship_campaign_draft` table (the published runtime row carries only
   `draft_version`), survive disconnects/hand-offs/closing the dock, and only the
   DM resolves them (**Approve as new version** default / **Approve over current**
-  / **Deny**). Replay state is only honoured when fresh (2 h TTL). **Apply 206 in
+  / **Deny**). Every open window gets a live draft feed via signal + pull
+  (coalesced, visible tabs only; `ShipEditor.syncTemplate`). Replay state is only
+  honoured when fresh (2 h TTL). **Apply 206 in
   Supabase.** **Files:** migration 206, `DryDockWindow.tsx`, `ShipEditor.tsx`,
   `useCampaignShips.ts`, `useParticipantNames.ts`, `useReplay.ts`,
   `campaignShips.ts`, `replayState.ts` (+tests), docs.

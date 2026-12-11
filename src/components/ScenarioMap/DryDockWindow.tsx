@@ -122,6 +122,7 @@ export function DryDockWindow({
   const draftRequestRef = useRef(0);
   const savingRef = useRef(false);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autosaveMaxRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingDraftRef = useRef<ShipTemplate | null>(null);
 
   const editorId = campaign.editorUserId;
@@ -180,14 +181,46 @@ export function DryDockWindow({
   fetchDraftRef.current = onFetchDraft;
   const saveDraftRef = useRef(onSaveDraft);
   saveDraftRef.current = onSaveDraft;
+  // The published runtime row carries only draft_version; observers pull the
+  // unpublished template when it moves (coalesced, visible tabs only).
+  const latestVersionRef = useRef(campaign.draftVersion);
+  latestVersionRef.current = campaign.draftVersion;
+  const appliedVersionRef = useRef(campaign.draftVersion);
+  const pullTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isEditorRef = useRef(isEditor);
+  isEditorRef.current = isEditor;
+  const previewModeRef = useRef(previewMode);
+  previewModeRef.current = previewMode;
+
   const reloadDraft = useCallback(async () => {
     const request = ++draftRequestRef.current;
+    const versionAtRequest = latestVersionRef.current;
     const template = await fetchDraftRef.current();
     if (request !== draftRequestRef.current) return;
     setDraftTemplate(template);
     setHasDraft(!!template);
     setDraftLoaded(true);
+    appliedVersionRef.current = versionAtRequest;
     setEditorLoadKey(k => k + 1);
+  }, []);
+
+  const scheduleDraftPull = useCallback(() => {
+    if (pullTimerRef.current) return;
+    pullTimerRef.current = setTimeout(() => {
+      pullTimerRef.current = null;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (isEditorRef.current || previewModeRef.current) return;
+      void (async () => {
+        const request = ++draftRequestRef.current;
+        const versionAtRequest = latestVersionRef.current;
+        const template = await fetchDraftRef.current();
+        if (request !== draftRequestRef.current) return;
+        if (!template) return;
+        setDraftTemplate(template);
+        setHasDraft(true);
+        appliedVersionRef.current = versionAtRequest;
+      })();
+    }, 1000);
   }, []);
 
   useEffect(() => {
@@ -205,35 +238,60 @@ export function DryDockWindow({
   // Another client's draft reaching us (draft_version rides the runtime mirror).
   useEffect(() => {
     if (campaign.draftVersion > 0) setHasDraft(true);
-  }, [campaign.draftVersion]);
+    if (campaign.draftVersion === appliedVersionRef.current) return;
+    if (isEditor || previewMode) return;
+    scheduleDraftPull();
+  }, [campaign.draftVersion, isEditor, previewMode, scheduleDraftPull]);
+
+  // Returning to the tab catches up on a version that moved while hidden.
+  useEffect(() => {
+    const onWake = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (isEditorRef.current || previewModeRef.current) return;
+      if (latestVersionRef.current === appliedVersionRef.current) return;
+      scheduleDraftPull();
+    };
+    window.addEventListener('focus', onWake);
+    document.addEventListener('visibilitychange', onWake);
+    return () => {
+      window.removeEventListener('focus', onWake);
+      document.removeEventListener('visibilitychange', onWake);
+    };
+  }, [scheduleDraftPull]);
 
   // A cleared request (cancelled or passed) re-arms the modal for next time.
   useEffect(() => {
     if (!requestId) setDismissedRequestId(null);
   }, [requestId]);
 
-  const handleTemplateChange = useCallback((template: ShipTemplate) => {
-    if (!isEditor) return;
-    pendingDraftRef.current = template;
-    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
-    autosaveTimerRef.current = setTimeout(() => {
-      autosaveTimerRef.current = null;
-      const pending = pendingDraftRef.current;
-      pendingDraftRef.current = null;
-      if (!pending) return;
-      void saveDraftRef.current(pending).then(ok => { if (ok) setHasDraft(true); });
-    }, 2000);
-  }, [isEditor]);
-
-  /** Flush the debounced draft, then hand the lease to the requester. */
-  const passTo = async (toUserId: string) => {
+  /** Save whatever is pending now (trailing debounce or the hard 4 s cap). */
+  const flushDraft = useCallback(() => {
     if (autosaveTimerRef.current) {
       clearTimeout(autosaveTimerRef.current);
       autosaveTimerRef.current = null;
     }
+    if (autosaveMaxRef.current) {
+      clearTimeout(autosaveMaxRef.current);
+      autosaveMaxRef.current = null;
+    }
     const pending = pendingDraftRef.current;
     pendingDraftRef.current = null;
-    if (pending) await saveDraftRef.current(pending);
+    if (!pending) return;
+    void saveDraftRef.current(pending).then(ok => { if (ok) setHasDraft(true); });
+  }, []);
+
+  const handleTemplateChange = useCallback((template: ShipTemplate) => {
+    if (!isEditor) return;
+    pendingDraftRef.current = template;
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = setTimeout(flushDraft, 2000);
+    // Keep the live feed moving during continuous edits: save at least every 4 s.
+    if (!autosaveMaxRef.current) autosaveMaxRef.current = setTimeout(flushDraft, 4000);
+  }, [isEditor, flushDraft]);
+
+  /** Flush the debounced draft, then hand the lease to the requester. */
+  const passTo = async (toUserId: string) => {
+    flushDraft();
     await onPassEditor(toUserId);
   };
 
@@ -244,12 +302,17 @@ export function DryDockWindow({
       clearTimeout(autosaveTimerRef.current);
       autosaveTimerRef.current = null;
     }
+    if (autosaveMaxRef.current) {
+      clearTimeout(autosaveMaxRef.current);
+      autosaveMaxRef.current = null;
+    }
     pendingDraftRef.current = null;
   }, [isEditor]);
 
   // Flush a pending autosave when the window closes or the lease changes away.
   useEffect(() => () => {
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    if (autosaveMaxRef.current) clearTimeout(autosaveMaxRef.current);
     const pending = pendingDraftRef.current;
     pendingDraftRef.current = null;
     if (pending) void saveDraftRef.current(pending);
@@ -641,6 +704,12 @@ export function DryDockWindow({
               isRequester ? ' Click your name again to cancel the request.' : ` ${requesterName} requests editing rights.`
             )}
           </div>
+          {hasDraft && !isEditor && (
+            <div className="mt-0.5 text-[10px] text-sky-300/80">
+              Live draft{draftByName ? ` by ${draftByName}` : ''}
+              {campaign.draftUpdatedAt ? ` - ${new Date(campaign.draftUpdatedAt).toLocaleTimeString()}` : ''}
+            </div>
+          )}
         </div>
 
         {isGM && (
@@ -750,6 +819,7 @@ export function DryDockWindow({
               previewMode={previewMode}
               readOnly={!isEditor || saving}
               onTemplateChange={handleTemplateChange}
+              syncTemplate={!isEditor && !previewMode ? draftTemplate : null}
               initialTemplate={previewMode
                 ? (viewVersion.snapshot?.template ?? beforeTemplate)
                 : (draftTemplate ?? viewVersion.snapshot?.template ?? beforeTemplate)}

@@ -213,6 +213,8 @@ export interface ShipEditorProps {
   onDirtyChange?: (dirty: boolean) => void;
   /** Dry dock: fired with the current template after each user edit (draft autosave). */
   onTemplateChange?: (template: ShipTemplate) => void;
+  /** Dry dock observers: live draft from the lease holder (read-only only). */
+  syncTemplate?: ShipTemplate | null;
   /** Read-only preview of a historical version; hides the save bar. */
   previewMode?: boolean;
   /** Runtime box damage used to show the effective cargo hold in dry dock. */
@@ -230,6 +232,7 @@ export default function ShipEditor({
   onCancelOverride,
   onDirtyChange,
   onTemplateChange,
+  syncTemplate,
   previewMode = false,
   damageBoxState = null,
 }: ShipEditorProps) {
@@ -317,6 +320,13 @@ export default function ShipEditor({
     lastEmittedRef.current = key;
     onTemplateChange(formData);
   }, [formData, dryDockMode, readOnly, onTemplateChange]);
+
+  // Dry dock observers: apply the lease holder's live draft in place (no remount,
+  // so scroll/open sections survive). The editor never receives this prop.
+  useEffect(() => {
+    if (!dryDockMode || !readOnly || !syncTemplate) return;
+    setFormData(prev => (prev && JSON.stringify(prev) === JSON.stringify(syncTemplate)) ? prev : { ...syncTemplate });
+  }, [syncTemplate, dryDockMode, readOnly]);
 
   const requestAction = (action: () => void) => {
     if (isDirty) {

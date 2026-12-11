@@ -11,11 +11,15 @@
   requester can cancel, one request at a time. The DM takes the lease directly
   (clicking their own name force-takes and clears the request). The Force release
   button is gone; the lease and request clear when the dry dock ends.
-- **Refits are autosaved drafts.** Edits (debounced 2 s) go to an unpublished
-  `ship_campaign_draft` table; `ship_campaign.draft_version` is the small Realtime
-  signal, so the template never rides the published runtime row. The draft
-  survives reloads, disconnects, hand-offs and closing the dry dock. Only the DM
-  resolves it from the left panel: **Approve as new version** (default),
+- **Refits are autosaved drafts.** Edits (trailing 2 s, hard 4 s cap) go to an
+  unpublished `ship_campaign_draft` table; `ship_campaign.draft_version` is the
+  small Realtime signal, so the template never rides the published runtime row.
+  The draft survives reloads, disconnects, hand-offs and closing the dry dock.
+  Every open window gets a **live feed** by signal + pull: non-editors refetch the
+  template when `draft_version` moves (coalesced 1 s, visible tabs only, applied in
+  place through `ShipEditor.syncTemplate`). A boolean dirty flag was rejected: the
+  version already is the dirty signal and pulls are the only transfer. Only the DM
+  resolves the draft from the left panel: **Approve as new version** (default),
   **Approve over current** (confirm), **Deny** (takes the lease, discards). The
   footer Save controls are removed; approval always reads the server draft.
 - **Migration 206** adds `edit_request_user_id`/`edit_request_at`/`draft_version`
