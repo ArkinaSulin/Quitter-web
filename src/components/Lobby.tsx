@@ -433,7 +433,7 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
         type="button"
         onClick={() => window.location.reload()}
         title={`Build ${buildSha}${buildTime ? ` - built ${buildTime}` : ''}. Click to reload.`}
-        className="absolute bottom-0.5 left-2 text-[10px] font-mono text-gray-600 hover:text-gray-300"
+        className="absolute bottom-0.5 left-3 font-mono text-[12px] text-gray-400 hover:text-gray-200"
       >
         build {buildId}
       </button>
