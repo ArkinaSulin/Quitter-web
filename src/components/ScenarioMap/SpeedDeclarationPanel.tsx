@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { ShipRuntime, declareSpeed, effectiveMCForSpeed, effectiveTurnDistance, spellSlotCostForHexes, type ShipDerivedStats } from '@/packages/ships';
 import { DraggablePanel } from '@/components/shared/DraggablePanel';
+import { shipDisplayName } from './shipLabels';
 
 export interface SpeedDeclarationPanelProps {
   ship: ShipRuntime;
@@ -14,6 +15,12 @@ export interface SpeedDeclarationPanelProps {
   /** Movement already spent this round (re-declare cannot go below it). */
   spentThisTurn?: number;
   minDeclaredSpeed?: number;
+  /** First-ever declaration: no previous speed, any legal speed 0-12. */
+  firstDeclaration?: boolean;
+  /** Stack above the DM declaration list (default 120). */
+  z?: number;
+  /** This ship already has a declaration for the current round. */
+  assignedThisRound?: boolean;
   onClose: () => void;
   onDeclare: (args: { declaredSpeed: number; accelDelta: number; extraHexes: number }) => void;
 }
@@ -76,6 +83,9 @@ export function SpeedDeclarationPanel({
   stats: runtimeStats,
   spentThisTurn = 0,
   minDeclaredSpeed = 0,
+  firstDeclaration = false,
+  z = 120,
+  assignedThisRound = false,
   onClose,
   onDeclare,
 }: SpeedDeclarationPanelProps) {
@@ -84,46 +94,64 @@ export function SpeedDeclarationPanel({
   const maxAccel = Math.floor(stats?.accel ?? 0);
   const [accelDelta, setAccelDelta] = useState(0);
   const [extraHexes, setExtraHexes] = useState(0);
+  const [directSpeed, setDirectSpeed] = useState(
+    Math.max(0, Math.min(12, previousSpeed >= 0 ? previousSpeed : 5)),
+  );
 
-  const declaredSpeed = declareSpeed({
-    previousSpeed,
-    accelDelta,
-    extraHexes,
-    acceleration: maxAccel,
-  });
-  const spellSlots = spellSlotCostForHexes(extraHexes, stats?.totalMass ?? 0);
+  const declaredSpeed = firstDeclaration
+    ? Math.max(0, Math.min(12, Math.floor(directSpeed)))
+    : declareSpeed({
+      previousSpeed,
+      accelDelta,
+      extraHexes,
+      acceleration: maxAccel,
+    });
+  const spellSlots = firstDeclaration ? 0 : spellSlotCostForHexes(extraHexes, stats?.totalMass ?? 0);
   const baseMc = effectiveMCForSpeed(stats, declaredSpeed);
   const effectiveMc = effectiveTurnDistance(stats, declaredSpeed, ship.mcReduction ?? 0);
 
   return (
     <DraggablePanel
-      title={`${ship.name} - speed declaration`}
-      subtitle={`Round speed - previous ${previousSpeed} - accel +/-${maxAccel}`}
+      title={`${shipDisplayName(ship)} - speed declaration`}
+      subtitle={firstDeclaration
+        ? 'First declaration - no previous speed - choose 0-12'
+        : `Round speed - previous ${previousSpeed} - accel +/-${maxAccel}`}
       onClose={onClose}
       resizable
+      z={z}
       initialSize={{ w: 380, h: 420 }}
       minWidth={320}
       minHeight={240}
       className="max-w-[94vw]"
     >
       <div className="space-y-3 p-3 text-xs">
+        {assignedThisRound && (
+          <p className="rounded border border-emerald-700/60 bg-emerald-950/30 px-2 py-1 text-[10px] text-emerald-200">
+            A speed is declared for this round. It stays hidden from other alliances until the DM ends the declaration.
+          </p>
+        )}
         <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-gray-400">Acceleration (+/-{maxAccel})</span>
-            <SignedIntField value={accelDelta} onChange={setAccelDelta} min={-maxAccel} max={maxAccel} />
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-gray-400">Spell-bought hexes (+/-)</span>
-            <SignedIntField value={extraHexes} onChange={setExtraHexes} min={-12} max={12} />
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-gray-400">Declared speed</span>
-            <span className={`font-mono text-lg font-bold ${declaredSpeed < minDeclaredSpeed ? 'text-red-300' : 'text-amber-300'}`}>{declaredSpeed}</span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-gray-400">Spell slots</span>
-            <span className="font-mono text-amber-300">{spellSlots}</span>
-          </div>
+          {firstDeclaration ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-gray-400">Declared speed (0-12)</span>
+              <SignedIntField value={directSpeed} onChange={setDirectSpeed} min={0} max={12} />
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-gray-400">Acceleration (+/-{maxAccel})</span>
+                <SignedIntField value={accelDelta} onChange={setAccelDelta} min={-maxAccel} max={maxAccel} />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-gray-400">Spell-bought hexes (+/-)</span>
+                <SignedIntField value={extraHexes} onChange={setExtraHexes} min={-12} max={12} />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-gray-400">Spell slots</span>
+                <span className="font-mono text-amber-300">{spellSlots}</span>
+              </div>
+            </>
+          )}
           {spentThisTurn > 0 && (
             <div className="flex items-center justify-between gap-2 text-[10px] text-amber-200">
               <span>Minimum</span>
@@ -132,7 +160,7 @@ export function SpeedDeclarationPanel({
           )}
           <div className="flex items-center justify-between gap-2 border-t border-gray-700 pt-2">
             <span className="text-gray-400">Declared speed</span>
-            <span className="font-mono text-lg font-bold text-amber-300">{declaredSpeed}</span>
+            <span className={`font-mono text-lg font-bold ${declaredSpeed < minDeclaredSpeed ? 'text-red-300' : 'text-amber-300'}`}>{declaredSpeed}</span>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-gray-400">Base MC</span>
@@ -143,13 +171,19 @@ export function SpeedDeclarationPanel({
         </div>
         <button
           disabled={declaredSpeed < minDeclaredSpeed}
-          onClick={() => onDeclare({ declaredSpeed, accelDelta, extraHexes })}
+          onClick={() => onDeclare({
+            declaredSpeed,
+            accelDelta: firstDeclaration ? 0 : accelDelta,
+            extraHexes: firstDeclaration ? 0 : extraHexes,
+          })}
           className="w-full rounded border border-amber-600 bg-amber-700/30 px-3 py-1.5 text-sm text-amber-200 hover:bg-amber-700/50 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {declaredSpeed < minDeclaredSpeed ? `Minimum ${minDeclaredSpeed} hex` : `Declare ${declaredSpeed} hex`}
         </button>
         <p className="text-[10px] text-gray-500">
-          Free acceleration is capped by the derived acceleration. Declared speed is an integer (0-12).
+          {firstDeclaration
+            ? 'First declaration: no previous speed, any speed 0-12 is legal.'
+            : 'Free acceleration is capped by the derived acceleration. Declared speed is an integer (0-12).'}
         </p>
       </div>
     </DraggablePanel>

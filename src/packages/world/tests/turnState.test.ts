@@ -63,8 +63,8 @@ describe('advanceTurn', () => {
 });
 
 describe('advanceShipStep (wildspace)', () => {
-  it('starts at step 1 when leaving free play', () => {
-    expect(advanceShipStep(3, false, true)).toEqual({ step: 1, wrapped: false });
+  it('starts at the declaration step 0 when leaving free play', () => {
+    expect(advanceShipStep(3, false, true)).toEqual({ step: 0, wrapped: false });
   });
 
   it('stays on the same step inside an alliance cycle', () => {
@@ -75,12 +75,15 @@ describe('advanceShipStep (wildspace)', () => {
     expect(advanceShipStep(2, true, false)).toEqual({ step: 3, wrapped: false });
   });
 
-  it('wraps step 5 -> 1 and completes the round', () => {
-    expect(advanceShipStep(5, true, false)).toEqual({ step: 1, wrapped: true });
+  it('wraps step 5 -> 0 and completes the round', () => {
+    expect(advanceShipStep(5, true, false)).toEqual({ step: 0, wrapped: true });
+  });
+
+  it('ends the declaration phase at step 1', () => {
+    expect(advanceShipStep(0, false, false)).toEqual({ step: 1, wrapped: false });
   });
 
   it('clamps an out-of-range step', () => {
     expect(advanceShipStep(9, false, false)).toEqual({ step: 5, wrapped: false });
-    expect(advanceShipStep(0, false, false)).toEqual({ step: 1, wrapped: false });
   });
 });

@@ -32,17 +32,20 @@ export function advanceTurn(
 }
 
 /**
- * Wildspace step advance. Every full alliance cycle advances the step; wrapping
- * step 5 -> 1 completes a round (`wrapped` = increment turn_number).
- * Leaving free play always starts at step 1.
+ * Wildspace step advance. Step 0 is the common declaration phase; it advances
+ * to step 1 when the DM ends the declaration. Every full alliance cycle advances
+ * steps 1..5; wrapping step 5 -> 0 completes a round (`wrapped` = increment
+ * turn_number). Leaving free play starts at the declaration step 0.
  */
 export function advanceShipStep(
   currentStep: number,
   allianceWrapped: boolean,
   leavingFreePlay: boolean,
 ): { step: number; wrapped: boolean } {
-  if (leavingFreePlay) return { step: 1, wrapped: false };
-  const step = Math.min(5, Math.max(1, Math.floor(currentStep) || 1));
+  if (leavingFreePlay) return { step: 0, wrapped: false };
+  const raw = Number(currentStep);
+  const step = Math.min(5, Math.max(0, Number.isFinite(raw) ? Math.floor(raw) : 1));
+  if (step === 0) return { step: 1, wrapped: false };
   if (!allianceWrapped) return { step, wrapped: false };
-  return step >= 5 ? { step: 1, wrapped: true } : { step: step + 1, wrapped: false };
+  return step >= 5 ? { step: 0, wrapped: true } : { step: step + 1, wrapped: false };
 }

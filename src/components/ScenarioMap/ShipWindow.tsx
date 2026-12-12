@@ -47,6 +47,8 @@ import {
   type ShipDerivedStats,
   type ShipSailRudderManning,
   shipAtmospherePools,
+  displayedShipSpeed,
+  shipIsFirstDeclaration,
 } from '@/packages/ships';
 import type { ShipCardFunction, ShipCardWeaponInfo } from '@/components/ShipRenderer/ShipComponentCard';
 import { ShipLayout } from '@/components/ShipRenderer/ShipLayout';
@@ -55,7 +57,8 @@ import { CargoManifest } from '@/components/ShipRenderer/CargoManifest';
 import type { CrewDraft } from '@/components/ShipRenderer/CrewAdjustDialog';
 import { DraggablePanel } from '@/components/shared/DraggablePanel';
 import { Floating } from './Floating';
-import { alphaLabel, TEAMS, TEAM_COLORS, type Team } from '@/packages/units';
+import { TEAMS, TEAM_COLORS, type Team } from '@/packages/units';
+import { shipDisplayName } from './shipLabels';
 
 export interface BoardedHero {
   id: string;
@@ -223,7 +226,7 @@ export function ShipWindow({
   if (build?.deckLayout) {
     // Every card that can spend a step (Helm included now that turning costs one).
     for (const key of deckOrderedCardKeys(build.deckLayout)) {
-      cardStepsByCard[key] = shipCardStepsRemaining(ship, key, turnNumber);
+      cardStepsByCard[key] = shipCardStepsRemaining(ship, key, turnNumber, shipStep, shipMode);
     }
   }
   const [autoArmed, setAutoArmed] = useState(false);
@@ -454,7 +457,7 @@ export function ShipWindow({
     const crewCount = shipCardCrewCount(ship, boardedUnits, card.key);
     const fullCrew = crewCount >= Math.ceil(card.weapon.crew);
     const stepsAvailable = shipCanSpendCardStep(ship, card.key, turnNumber, shipStep, shipMode);
-    const weaponSteps = shipCardStepsRemaining(ship, card.key, turnNumber);
+    const weaponSteps = shipCardStepsRemaining(ship, card.key, turnNumber, shipStep, shipMode);
     const authorized = canManageCrew || manageableCardKeys.includes(card.key);
     const sameTeamCardHeroForCommand = !!bridgeCaptain
       && heroes.some(hero => hero.team === bridgeCaptain.team);
@@ -974,7 +977,7 @@ export function ShipWindow({
   return (
     <>
     <DraggablePanel
-      title={`${ship.name}${ship.serialNumber > 0 ? ` ${alphaLabel(ship.serialNumber)}` : ''}`}
+      title={shipDisplayName(ship)}
       subtitle={`${template?.role || 'No role'}${readOnly ? ' - read only' : ''} - Helm: ${helmLabel}`}
       onClose={onClose}
       z={100}
@@ -1009,7 +1012,7 @@ export function ShipWindow({
                     const speedBonus = Math.trunc(ship.speedBonus ?? 0);
                     const baseSpeed = shipMode === 'atmosphere'
                       ? stats.atmosphericSpeed
-                      : (ship.declaredRound === turnNumber ? ship.declaredSpeed : ship.lastSpeed);
+                      : (displayedShipSpeed(ship, shipStep, turnNumber) ?? 0);
                     const effectiveSpeed = Math.max(0, baseSpeed + speedBonus);
                     const mc = shipTurnDistance(stats, effectiveSpeed, shipMode, ship.mcReduction ?? 0);
                     const trim = Math.max(0, Math.floor(ship.mcReduction ?? 0));
@@ -1043,15 +1046,24 @@ export function ShipWindow({
                     </>
                   );
                 })() : (() => {
-                  const declared = ship.declaredRound === turnNumber;
-                  const label = declared ? ship.declaredSpeed : 'Not declared';
+                  const declarationStep = shipStep === 0;
+                  const declared = !declarationStep && ship.declaredRound === turnNumber;
+                  const first = shipIsFirstDeclaration(ship);
+                  const label = declarationStep
+                    ? (first ? 'No previous speed' : `Last speed ${ship.lastSpeed}`)
+                    : declared ? ship.declaredSpeed : 'Not declared';
                   const speedBonus = Math.trunc(ship.speedBonus ?? 0);
-                  const title = declared
-                    ? `Declared speed ${ship.declaredSpeed} (previous ${ship.lastSpeed})`
-                    : `Not declared this round (previous ${ship.lastSpeed}). Click to declare.`;
+                  const title = declarationStep
+                    ? 'Declaration phase - click to declare this round\'s speed (hidden until the DM ends the declaration).'
+                    : declared
+                      ? (first
+                        ? `Declared speed ${ship.declaredSpeed} (first declaration)`
+                        : `Declared speed ${ship.declaredSpeed} (previous ${ship.lastSpeed})`)
+                      : `Not declared this round (previous ${first ? 'none' : ship.lastSpeed}). Click to declare.`;
+                  const showBonus = declarationStep ? false : declared && speedBonus !== 0;
                   return (
                     <div className="flex justify-between">
-                      <span className="text-gray-400">Speed (step {shipStep})</span>
+                      <span className="text-gray-400">Speed ({declarationStep ? 'declaration' : `step ${shipStep}`})</span>
                       {canEditSpeed ? (
                         <button
                           type="button"
@@ -1060,12 +1072,12 @@ export function ShipWindow({
                           className="underline decoration-dotted underline-offset-2 text-amber-300 hover:text-amber-200"
                         >
                           {label}
-                          {declared && speedBonus !== 0 && (
+                          {showBonus && (
                             <span className="ml-1 text-emerald-300">{signedBonus(speedBonus)}</span>
                           )}
                         </button>
                       ) : (
-                        <span title={title}>{label}{declared && speedBonus !== 0 && (
+                        <span title={title}>{label}{showBonus && (
                           <span className="ml-1 text-emerald-300">{signedBonus(speedBonus)}</span>
                         )}</span>
                       )}

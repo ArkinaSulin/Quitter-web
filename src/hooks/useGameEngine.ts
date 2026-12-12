@@ -15,7 +15,7 @@ import { isUnitRouted } from '@/packages/morale';
 import { useMessageSync } from '@/hooks/useMessageSync';
 import { subscribeCommandLog } from '@/hooks/useCommandLogRows';
 import { ActionType, SubStep, CommandLogRow, UndoState, parseSubSteps } from '@/packages/infra';
-import { getActiveGroups, advanceTurn, advanceShipStep } from '@/packages/world';
+import { ALLIANCE_ORDER, getActiveGroups, advanceTurn, advanceShipStep } from '@/packages/world';
 import {
   clearCommandBonuses,
   shipHelmOwner,
@@ -1186,24 +1186,38 @@ export function useGameEngine({
       const turnRes = advanceTurn(args.currentAlliance, activeGroups);
       const leavingFreePlay = args.currentAlliance === null;
       const wildspace = args.shipMode === 'wildspace';
-      const currentStep = wildspace ? Math.min(5, Math.max(1, args.shipStep ?? 1)) : 1;
+      const currentStep = wildspace ? Math.min(5, Math.max(0, args.shipStep ?? 1)) : 1;
       let next = turnRes.next;
       let wrapped = turnRes.wrapped;
       let newTurnNumber: number;
       let newStep = currentStep;
       if (wildspace) {
-        // Each alliance takes one step; a full alliance cycle advances the step,
-        // and wrapping step 5 -> 1 advances the round (turn_number).
-        const stepRes = advanceShipStep(currentStep, turnRes.wrapped, leavingFreePlay);
-        newStep = stepRes.step;
-        wrapped = stepRes.wrapped;
-        newTurnNumber = (leavingFreePlay || wrapped) ? args.turnNumber + 1 : args.turnNumber;
+        if (currentStep === 0) {
+          // End Declaration: the DM starts the first alliance's step 1. The
+          // round number was already advanced when step 5 -> 0.
+          newStep = 1;
+          wrapped = false;
+          newTurnNumber = args.turnNumber;
+          next = (activeGroups.length > 0 ? activeGroups : ALLIANCE_ORDER)[0] ?? 'friendly';
+        } else {
+          // Each alliance takes one step; a full alliance cycle advances the step,
+          // and wrapping step 5 -> 0 opens the next round's declaration phase.
+          const stepRes = advanceShipStep(currentStep, turnRes.wrapped, leavingFreePlay);
+          newStep = stepRes.step;
+          wrapped = stepRes.wrapped;
+          newTurnNumber = (leavingFreePlay || wrapped) ? args.turnNumber + 1 : args.turnNumber;
+          // Step 0 is alliance-less; keep a stable group for clients that still
+          // read current_turn_alliance during the phase.
+          if (newStep === 0) next = (activeGroups.length > 0 ? activeGroups : ALLIANCE_ORDER)[0] ?? 'friendly';
+        }
       } else {
         // Turn 0 = free play (null alliance). The first End Turn leaves free play and
         // begins Turn 1, which also counts as a turn boundary (turn_number + 1).
         newTurnNumber = (leavingFreePlay || wrapped) ? args.turnNumber + 1 : args.turnNumber;
       }
 
+      // Step 0 is the common declaration phase: no alliance turn refresh.
+      const declarationPhase = wildspace && newStep === 0;
       const changes: { field: string; from: any; to: any }[] = [
         { field: 'current_turn_alliance', from: args.currentAlliance ?? null, to: next },
         { field: 'turn_number', from: args.turnNumber, to: newTurnNumber },
@@ -1220,7 +1234,11 @@ export function useGameEngine({
       const subSteps: SubStep[] = [
         {
           type: 'SCENARIO',
-          description: `Turn advances - ${next} turn begins`,
+          description: currentStep === 0
+            ? `Declaration ends - ${next} step 1 begins`
+            : newStep === 0
+              ? 'Declaration phase begins'
+              : `Turn advances - ${next} turn begins`,
           unitId: scenarioId,
           changes,
         },
@@ -1229,12 +1247,16 @@ export function useGameEngine({
       // Temporary effects: fold the start-of-{next}-turn expiry / DoT ticks / zone
       // membership reconcile into the SAME END_TURN command (undo/redo/realtime all
       // ride it). Zones after expiry return for the caller to persist to map_data.
-      const effectsRes = computeEndTurnEffects({
-        units: args.units,
-        zones: args.zones ?? [],
-        nextGroup: next,
-        alliances: args.alliances,
-      });
+      // The declaration phase is not an alliance activation: effects tick when
+      // the first alliance begins step 1, not when step 5 -> 0 opens declarations.
+      const effectsRes = declarationPhase
+        ? { subSteps: [], zonesAfter: args.zones ?? [], damageEvents: [] }
+        : computeEndTurnEffects({
+          units: args.units,
+          zones: args.zones ?? [],
+          nextGroup: next,
+          alliances: args.alliances,
+        });
       for (const s of effectsRes.subSteps) subSteps.push(s);
       let zonesAfter = effectsRes.zonesAfter;
 
@@ -1272,8 +1294,8 @@ export function useGameEngine({
         const shipSideActive = !!shipAlliance && activeGroups.includes(shipAlliance);
         const shipTurnBegins = shipSideActive ? shipAlliance === next : turnAdvanced;
         if (ship.speedSpent) changes.push({ field: 'speedSpent', from: ship.speedSpent, to: 0 });
-        if (shipTurnBegins && ship.mpSpent) changes.push({ field: 'mpSpent', from: ship.mpSpent, to: 0 });
-        if (shipTurnBegins && ship.fpSpent) changes.push({ field: 'fpSpent', from: ship.fpSpent, to: 0 });
+        if (!declarationPhase && shipTurnBegins && ship.mpSpent) changes.push({ field: 'mpSpent', from: ship.mpSpent, to: 0 });
+        if (!declarationPhase && shipTurnBegins && ship.fpSpent) changes.push({ field: 'fpSpent', from: ship.fpSpent, to: 0 });
         if (turnAdvanced && ship.mcReduction) changes.push({ field: 'mcReduction', from: ship.mcReduction, to: 0 });
         if (turnAdvanced && ship.speedBonus) changes.push({ field: 'speedBonus', from: ship.speedBonus, to: 0 });
         if (turnAdvanced && ship.spelljamTurn) changes.push({ field: 'spelljamTurn', from: ship.spelljamTurn, to: 0 });
@@ -1283,6 +1305,7 @@ export function useGameEngine({
         // round, repeated declarations keep using the same base (no compounding).
         if (
           newTurnNumber !== args.turnNumber
+          && ship.declaredRound > 0
           && ship.declaredRound === args.turnNumber
           && ship.declaredSpeed !== ship.lastSpeed
         ) {
@@ -1326,6 +1349,24 @@ export function useGameEngine({
         if (group === args.currentAlliance) endingTeams.add(team);
       }
 
+      // Space use-it-or-lose-it: at the end of an alliance step, cap that
+      // alliance's heroes at 5 - step (so step 5 leaves 0 for the new round).
+      // Step 0 is the declaration phase and has no alliance to cap.
+      if (wildspace && currentStep >= 1 && currentStep <= 5) {
+        const actionCap = Math.max(0, 5 - currentStep);
+        for (const unit of args.units) {
+          if (unit.isDeleted || !unit.isHero || !endingTeams.has(unit.team)) continue;
+          const actions = unit.actionsAvailable ?? 0;
+          if (actions <= actionCap) continue;
+          subSteps.push({
+            type: 'END_TURN',
+            description: `${unit.unitName} actions capped at ${actionCap} (end of step ${currentStep})`,
+            unitId: unit.id,
+            changes: [{ field: 'actionsAvailable', from: actions, to: actionCap }],
+          });
+        }
+      }
+
       for (const unit of args.units) {
         if (unit.isDeleted || !unit.isCharging || !endingTeams.has(unit.team)) continue;
         const lower = nextLowerFormation(unit.currentFormation);
@@ -1353,19 +1394,23 @@ export function useGameEngine({
       const actionsPerTurn = getSetting('actions_per_turn', 2);
       const heroActionsPerTurn = getSetting('hero_actions_per_turn', 5);
       // Wildspace: each alliance gets one step per round. Units may act in any 2
-      // steps (1 action per step), heroes in every step (1 action per step).
+      // steps (1 action per step). Off-ship heroes get 1 action per own step;
+      // on-ship heroes get their full pool once at their own step 1 and then the
+      // end-of-step cap (above) bleeds it down across steps 2-5.
       const roundStart = !wildspace || newStep === 1;
       const secondStep = wildspace && newStep === 2;
-      for (const unit of args.units) {
+      if (!declarationPhase) for (const unit of args.units) {
         if (unit.isDeleted || !activeTeams.has(unit.team)) continue;
         const hero = unit.isHero;
         if (wildspace) {
-          // Heroes: exactly one action this step (movement is that action's worth).
-          // Units: +1 action on the first two steps, capped at 2 per round.
+          const onShip = hero && !!unit.attachedToShipId;
+          // On-ship heroes are only refreshed at their own step 1; later steps
+          // keep the (capped) remainder.
+          if (onShip && !roundStart) continue;
           const mpTo = 0;
           const flyTo = 0;
           let actionsTo: number;
-          if (hero) actionsTo = 1;
+          if (hero) actionsTo = onShip ? heroActionsPerTurn : 1;
           else if (roundStart) actionsTo = 1;
           else if (secondStep) actionsTo = Math.min(actionsPerTurn, (unit.actionsAvailable ?? 0) + 1);
           else actionsTo = unit.actionsAvailable ?? 0;
@@ -1413,7 +1458,11 @@ export function useGameEngine({
         });
       }
 
-      const turnLine = `End Turn - ${next} turn begins`;
+      const turnLine = currentStep === 0
+        ? 'Declaration ends - step 1 begins'
+        : newStep === 0
+          ? 'Declaration phase begins'
+          : `End Turn - ${next} turn begins`;
       const endMessage = [turnLine, ...effectMessages].join('  -  ');
       const endVerbose = [turnLine, ...effectVerbose].join('  -  ');
       const row = await execute('END_TURN', subSteps, turnLine, { message: endMessage, verboseMessage: endVerbose });

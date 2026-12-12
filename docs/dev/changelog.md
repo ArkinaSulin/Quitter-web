@@ -1,5 +1,44 @@
 # QuiTTER Changelog
 
+## Wildspace declaration step, hero action caps, card-step loss, serial names (2026-12-12)
+**Files:** supabase/migrations/209_ship_declaration_step.sql, src/packages/ships/lib/{shipDeclaration.ts,cardSteps.ts,shipRuntime.ts,shipAccess.ts}, src/packages/world/lib/turnState.ts, src/hooks/{useGameEngine.ts,useScenarios.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx,SpeedDeclarationPanel.tsx,ShipDeclarationWindow.tsx,ShipTooltip.tsx,TopBar.tsx,shipLabels.ts}, docs/dev/{21,changelog}.md, docs/players/player-manual.md, AGENTS.md
+
+- **Step 0/5 declaration phase (space only).** `ship_step` now allows 0
+  (migration 209). A round runs Declaration 0 -> steps 1..5; free play enters 0
+  and step 5 -> 0 opens the next round. `turn_number` increments at 5 -> 0; only
+  the DM's **End Declaration** moves 0 -> 1 (no second increment). Step 0 is
+  alliance-less and declaration-only: players may only declare; movement,
+  attacks, card functions and crew changes are blocked; the DM may still add or
+  delete units/ships. Temporary effects tick at 0 -> 1, not 5 -> 0.
+- **Hidden, multi-ship declaration.** The DM gets a declaration window listing
+  every ship (auto-opens at step 0 for hero-less ships; the top-bar
+  **Declarations** button reopens it). Public surfaces show last round's speed
+  (or "No previous speed") until 1/5. The DM sees a declared value only for
+  hero-less ships or ships in the DM's own alliance; otherwise "Assigned
+  (hidden)". The DM can set any ship from the Ship Window speed link (the panel
+  starts from last speed, so it does not leak the hidden value). **End
+  Declaration** refuses until every non-hidden/non-deleted/non-destroyed ship is
+  assigned and names the missing ones. The broadcast message never carries the
+  hidden speed.
+- **First declaration.** A ship with `declared_round = 0` has no previous speed:
+  any integer 0..12 is legal (no acceleration limit). Later rounds use
+  `last ± free acceleration ± spell hexes`.
+- **Hero actions (space only).** Ship-board heroes refresh to the full
+  `hero_actions_per_turn` (5) once at their own step 1 and keep the remainder
+  through steps 2..5. Off-ship heroes keep 1 action per step. At the end of each
+  alliance step that alliance's heroes are capped at `5 - step` (unused lost;
+  step 5 leaves 0). This is a 5-action round budget for ship heroes, paced by the
+  cap.
+- **Ship card steps are use-it-or-lose-it (space only).** At step N a card may
+  have at most `5 - (N - 1)` steps left; no card actions at step 0. Atmosphere
+  is unchanged (all five in the turn).
+- **Ship names in the declaration UI.** The single panel now uses the
+  serial-bearing display name (`Gunboat E`, shared `shipDisplayName` helper),
+  not the bare type.
+- **The old step-1 auto-popup is gone** (the DM declaration window replaces it);
+  hero ships are declared manually by their players through the speed link.
+- **Apply 209 in Supabase.**
+
 ## Ship weapon payer buttons + honest per-step card state (2026-12-12)
 **Files:** src/types/gameProtocol.ts, src/hooks/useMagicCast.ts, src/components/ScenarioMap/{ScenarioMap,ShipWindow}.tsx, docs/dev/{21,changelog}.md, AGENTS.md
 

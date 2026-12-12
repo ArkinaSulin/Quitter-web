@@ -127,21 +127,32 @@ ship window) to assign a team.
 
 ## 3. Wildspace round structure
 
-A round has 5 steps. Alliances cycle every step:
+A round has a common **step 0 declaration** followed by 5 alliance steps:
 
 ```
-friendly step 1 -> enemy step 1 -> friendly step 2 -> enemy step 2 -> ... -> step 5
+Declaration 0 -> friendly 1 -> enemy 1 -> friendly 2 -> enemy 2 -> ... -> step 5 -> next Declaration 0
 ```
 
 `advanceShipStep(currentStep, allianceWrapped, leavingFreePlay)` in
-`src/packages/world/lib/turnState.ts` is the canonical helper. A full alliance
-cycle advances the step; step 5 -> 1 increments `turn_number`.
+`src/packages/world/lib/turnState.ts` is the canonical helper. Free play enters
+step 0; a full alliance cycle advances steps 1..5; step 5 -> 0 increments
+`turn_number` and opens the next round's declaration. Step 0 is alliance-less;
+the DM's **End Declaration** moves 0 -> 1 without another turn-number change.
 
 Per-step action economy (`useGameEngine.endTurn`):
 
-- Heroes not on a ship: **1 action per step** (unused is lost).
+- Heroes **on a ship**: full `hero_actions_per_turn` (5) once at their own
+  **step 1**; no refresh at steps 2..5. A 5-action round budget.
+- Heroes **not on a ship**: **1 action per step**.
+- At the end of every alliance step, that alliance's heroes are **capped at
+  `5 - step`** (unused actions are lost; step 5 leaves 0 for the new round).
 - Non-hero units: **1 action per step on the first two steps**, any 2 steps,
-  capped at 2 per round.
+  capped at 2 per round (unchanged).
+- Ship card steps are use-it-or-lose-it: at step N a card may have at most
+  `5 - (N - 1)` steps left, so an unused step is forfeited. Step 0 allows no
+  card actions.
+- The declaration phase is not an alliance activation: temporary effects tick
+  when step 1 begins, not at 5 -> 0.
 - Atmosphere keeps the existing per-turn refresh (heroes full MP + 5 actions,
   units 0 MP + 2 actions).
 
@@ -482,17 +493,38 @@ session focus-loads the active family for every participant; the normal Ship
 Selector remains owner-scoped (`mine`), so a player does not see other DMs'
 campaign lists.
 
-### Speed declaration
+### Speed declaration (step 0/5)
 
-The declaration panel auto-opens at wildspace **step 1**; it can be reopened by
-the controller/DM at any step:
+Wildspace opens every round with a common, **alliance-less step 0 Declaration**
+(migration 209 allows `ship_step = 0`). Free play enters 0 first; step 5 -> 0
+also opens it. Only the DM can click **End Declaration** (0 -> 1); the round
+number was already advanced at 5 -> 0, so the declaration tags the new round.
 
-- **single-click** a controllable ship whose speed is not declared this round, or
-- click the **Speed** row in the ship window’s ship summary (works even after
-  a declaration, so a wrong/misdirected declaration can be replaced).
+- **Step 0 is declaration-only.** Players may only declare speeds. Movement,
+  attacks, card functions and crew changes are disabled; the DM may still add or
+  delete units/ships. Temporary effects do not tick until step 1 begins.
+- **Public speed is hidden.** During step 0 the token, tooltip and Ship Window
+  show the **previous round's speed** (or “No previous speed” on the first ever
+  declaration). The new speed is revealed at step 1. UI-level secrecy: the value
+  still lives on the shared ship row.
+- **DM declaration window.** It auto-opens at step 0 when a hero-less ship still
+  needs a declaration; the top-bar **Declarations** button reopens it. It lists
+  multiple ships at once and opens the single speed panel per row. Hero ships are
+  declared by their players through the **Speed** link in the Ship Window; the
+  DM may also open any ship's link to set one for a player (it starts from last
+  speed, so the hidden value is not disclosed).
+- **DM visibility.** A declared value is visible to the DM only when the ship is
+  **hero-less** or belongs to the **DM's own alliance**; otherwise the row shows
+  “Assigned (hidden)”.
+- **End Declaration** validates every non-hidden, non-deleted, non-destroyed
+  ship; if any lacks a declaration it names them (`Gunboat E, Shrike C`) and
+  stays at step 0.
+
+Declaration math:
 
 ```
-declared = previousSpeed ± freeAccel ± spellHexes
+declared = previousSpeed ± freeAccel ± spellHexes      (later rounds)
+declared = any integer 0..12                           (first ever declaration)
 ```
 
 - `freeAccel` is capped by the **effective** acceleration
@@ -506,21 +538,28 @@ declared = previousSpeed ± freeAccel ± spellHexes
 - A re-declaration may not go below movement already spent this round:
   `spent = declaredSpeed − wholeTurnRemaining`. The minimum is `spent` (>=, so a
   ship that moved 11 may declare 11, which leaves zero movement). Declaring
-  below the minimum is rejected and the old declaration stays.
+  below the minimum is rejected and the old declaration stays. Step 0 has no
+  movement, so its minimum is 0.
 - `lastSpeed` is the **previous round’s final declared speed** and is not changed
-  by a declaration. It advances at the full round boundary (END_TURN) from the
-  outgoing `declaredSpeed`. Re-declaring in the same round therefore always uses
-  the same base and cannot compound toward 12.
+  by a normal declaration. It advances at 5 -> 0 from the outgoing
+  `declaredSpeed` (never from a ship that has not declared yet). Re-declaring in
+  the same round therefore always uses the same base and cannot compound toward
+  12. A **first** declaration stores the internal sentinel `lastSpeed = -1` until
+  the next round boundary, so a same-round re-declaration still counts as first
+  and may pick any 0-12.
 - `spellHexes` is signed; cost = `|hexes| × max(1, round(mass/10))` spell slots.
   The cost is informational for now (helmsman slot tracking is a future task).
-- Speed is an integer in `0..12`; round 1 starts from `previousSpeed = 5`.
-- **Declaration is mandatory before moving.** Every piloted wildspace ship must
-  declare each turn; `0` is valid. Closing the popup accepts the previous speed
-  (`accelDelta = 0`, `extraHexes = 0`) so it still counts as a declaration. The
-  move/turn error names the ship: “Declare {ship name}’s speed before moving.”
-- The popup goes to the **Helm hero → captain with same-alliance helm crew → DM**.
-  `declared_round` prevents repeat popups; an undeclared ship keeps `lastSpeed`
-  and is checked again next turn.
+- Speed is an integer in `0..12`; a ship that has never declared may pick any
+  legal speed, ignoring acceleration.
+- **Declaration is mandatory before moving.** Every eligible wildspace ship must
+  declare each round; `0` is valid. For ships with a previous speed, closing the
+  panel without a choice accepts the previous speed; a first-ever declaration
+  must be explicit. The move/turn error names the ship: “Declare {ship name}’s
+  speed before moving.”
+- Declaration rights: at step 0, the ship's control team (or the DM); outside
+  step 0, the Helm hero → captain with same-alliance helm crew → DM, plus the DM
+  for any hero-less ship. `declared_round` records the assignment; `0` is a valid
+  speed, so assignment is tested by `declared_round`, not by a nonzero value.
 - The panel previews the resulting **base MC** and applies any rudder trim.
 
 ### Step budget / atmosphere
@@ -655,7 +694,7 @@ New `SHIP` sub-step (migration 157):
 | Step helper | `src/packages/world/lib/turnState.ts` (`advanceShipStep`) |
 | Turn refresh | `src/hooks/useGameEngine.ts` (`endTurn`) |
 | Placement + mode settings | `src/components/ScenarioMap/ScenarioMap.tsx`, `TopBar.tsx` |
-| Migrations | `151` (stats/saves), `152` (mode/step), `153` (reload + AoE), `154` (ram/hull crew), `155` (instance columns), `156` (RLS), `157` (`SHIP` log), `158` (place insert fix), `159` (realtime/default/declared round), `160` (boarding fields), `161` (crew team), `162` (replica identity), `163` (Deck + hull split), `169` (card_state / universal card-step ledger) |
+| Migrations | `151` (stats/saves), `152` (mode/step), `153` (reload + AoE), `154` (ram/hull crew), `155` (instance columns), `156` (RLS), `157` (`SHIP` log), `158` (place insert fix), `159` (realtime/default/declared round), `160` (boarding fields), `161` (crew team), `162` (replica identity), `163` (Deck + hull split), `169` (card_state / universal card-step ledger), `209` (step-0 declaration: `ship_step` 0..5) |
 
 ---
 
@@ -874,13 +913,13 @@ component is repairable that turn, the button falls back to HP only.
 
 **Card steps.** Every card function except Fill/Empty station spends one of the
 card's **5 card steps per turn** (the Helm too - turning spends one). Wildspace:
-at most one card step per global step; atmosphere: all five are available during
-the turn. The bottom-center badge always shows the **turn total** remaining; the
-per-step limit is a separate gate, so in wildspace a card can show `4 left this
-turn` and still be unavailable because it already acted this ship step. The
-buttons then read `This card already acted this ship step; it can act again next
-step (N left this turn).` and re-enable next step; in atmosphere all five are
-available in the one turn. Once a card is at 5/5, an approved **negative action** may still use
+at step N a card may have at most `5 - (N - 1)` steps left (use it or lose it -
+an unused step is forfeited), and no card action is allowed during the step-0
+declaration. Atmosphere: all five are available during the turn. The
+bottom-center badge shows that capped remaining; a card that already acted this
+ship step is additionally gated and its buttons read `This card already acted
+this ship step; it can act again next step (N left this turn).`, re-enabling next
+step. Once a card is at 5/5, an approved **negative action** may still use
 it: the function happens, but no card step is spent and the hero action is logged
 as a separate `OTHER_ACTION` command. Fill/Empty station is free for the captain,
 the DM, and a hero on their own card; a helmsman pays 1 action + 1 Helm step per
@@ -1356,15 +1395,17 @@ clockwise) and carries the two-tone glow described in §7: outer = helmsman
 alliance, inner = crew alliance. `imageOffsetY` is a local bow/stern offset and
 rotates with the image; the click/drag hit box uses the same local rotation.
 Crew share one team colour (picker in the roster; defaults to `blue`); the bridge
-hero (or DM) can **Fill Helm**. Speed declaration routes Helm hero → same-alliance
-Bridge hero → DM.
+hero (or DM) can **Fill Helm**. Speed declaration opens at the common step 0
+(alliance-less): a player declares for their own ships and the DM for hero-less
+ships (and can set any ship). Outside step 0 the old Helm hero -> same-alliance
+Bridge hero -> DM route still applies.
 
 ---
 
 ## 8. Remaining work
 
 Shipped since the foundation: scenario-map ship drag + movement overlay, the
-non-modal compact `ShipWindow`, step-1 speed declaration panel, hero
+non-modal compact `ShipWindow`, step-0 speed declaration window, hero
 boarding/station assignment (+ disembark), `End Step` per-step `speedSpent`
 reset, and the `shipCombat.ts` pure core (range bands, arcs, ram/collision,
 weighted component pick, reload, AoE descriptor) with tests.

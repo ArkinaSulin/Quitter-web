@@ -40,6 +40,8 @@ interface TopBarProps {
   /** Show the Scenario Stats button (GM in live play; anyone in replay). */
   showStats: boolean;
   onOpenStats: () => void;
+  /** Wildspace declaration phase: reopen the DM declaration list. */
+  onOpenDeclarations?: () => void;
   halloweenSiegeStatus?: SiegePhase | null;
   canToggleNextWave?: boolean;
   nextWaveArmed?: boolean;
@@ -80,6 +82,7 @@ export function TopBar(props: TopBarProps) {
     goToLobby,
     showStats,
     onOpenStats,
+    onOpenDeclarations,
     halloweenSiegeStatus,
     canToggleNextWave,
     nextWaveArmed,
@@ -156,10 +159,20 @@ export function TopBar(props: TopBarProps) {
           </button>
         )}
         <span className="text-white text-sm font-mono">Turn {displayTurnNumber}</span>
-        {shipMode === 'wildspace' && currentTurnAlliance !== null && (
+        {shipMode === 'wildspace' && (shipStep === 0 || currentTurnAlliance !== null) && (
           <span className="text-amber-300 text-xs font-mono border border-amber-700/60 rounded px-1.5 py-0.5">
-            Step {shipStep}/5
+            {shipStep === 0 ? 'Declaration 0/5' : `Step ${shipStep}/5`}
           </span>
+        )}
+        {shipMode === 'wildspace' && shipStep === 0 && isGM && !gmAsPlayer && onOpenDeclarations && (
+          <button
+            type="button"
+            onClick={onOpenDeclarations}
+            title="Open the speed declaration list"
+            className="rounded border border-amber-700/70 bg-amber-900/40 px-2 py-0.5 text-xs text-amber-200 hover:bg-amber-800/60"
+          >
+            Declarations
+          </button>
         )}
         {halloweenSiegeStatus && (
           canToggleNextWave ? (
@@ -183,24 +196,43 @@ export function TopBar(props: TopBarProps) {
           // the turn may advance it; free play (null alliance) stays GM-only. A
           // player needs an assigned team - the server's END_TURN gate requires
           // sp.team IS NOT NULL, so don't show the button to teamless players.
-          const canEndTurn = isGM || (!!myTeam && currentTurnAlliance !== null && allianceOf(myTeam, alliances) === currentTurnAlliance);
+          // Step 0 (declaration) is DM-only.
+          const declaration = shipMode === 'wildspace' && shipStep === 0;
+          const canEndDeclaration = isGM && !gmAsPlayer;
+          const canEndTurn = declaration
+            ? canEndDeclaration
+            : isGM || (!!myTeam && currentTurnAlliance !== null && allianceOf(myTeam, alliances) === currentTurnAlliance);
           const endTurnBlocked = isEndingTurn || !!aiBusy;
+          const label = declaration
+            ? `End Declaration${isEndingTurn ? '...' : ''}`
+            : `${shipMode === 'wildspace' && currentTurnAlliance !== null ? 'End Step' : 'End Turn'}${isEndingTurn ? '...' : ''}${currentTurnAlliance === null ? ' (Free Play)' : ` (${currentTurnAlliance})`}`;
+          const title = aiBusy
+            ? 'Finish or cancel the AI execute first'
+            : declaration
+              ? (canEndDeclaration ? 'Reveal the declared speeds and begin step 1' : 'Only the DM can end the declaration')
+              : canEndTurn
+                ? 'Advance to the next group'
+                : currentTurnAlliance === null
+                  ? 'Only the DM can end free play'
+                  : 'Only the current alliance can end the turn';
           return (
             <button
               onClick={canEndTurn ? handleEndTurn : undefined}
               disabled={!canEndTurn || endTurnBlocked}
-              title={aiBusy ? 'Finish or cancel the AI execute first' : canEndTurn ? 'Advance to the next group' : currentTurnAlliance === null ? 'Only the DM can end free play' : 'Only the current alliance can end the turn'}
+              title={title}
               className={`px-3 py-1 rounded shadow-lg text-sm ${
-                currentTurnAlliance === null
-                  ? 'bg-gray-700 hover:bg-gray-600 text-white'
-                  : currentTurnAlliance === 'enemy'
-                    ? 'bg-[#D55E00] hover:bg-[#c74f00] text-white'
-                    : currentTurnAlliance === 'neutral'
-                      ? 'bg-[#E0E0E0] hover:bg-[#d0d0d0] text-black'
-                      : 'bg-[#0072B2] hover:bg-[#00619c] text-white'
+                declaration
+                  ? 'bg-amber-700 hover:bg-amber-600 text-white'
+                  : currentTurnAlliance === null
+                    ? 'bg-gray-700 hover:bg-gray-600 text-white'
+                    : currentTurnAlliance === 'enemy'
+                      ? 'bg-[#D55E00] hover:bg-[#c74f00] text-white'
+                      : currentTurnAlliance === 'neutral'
+                        ? 'bg-[#E0E0E0] hover:bg-[#d0d0d0] text-black'
+                        : 'bg-[#0072B2] hover:bg-[#00619c] text-white'
               } ${!canEndTurn || endTurnBlocked ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
-              {`${shipMode === 'wildspace' && currentTurnAlliance !== null ? 'End Step' : 'End Turn'}${isEndingTurn ? '...' : ''}${currentTurnAlliance === null ? ' (Free Play)' : ` (${currentTurnAlliance})`}`}
+              {label}
             </button>
           );
         })()}

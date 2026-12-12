@@ -49,6 +49,26 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Wildspace declaration step, hero action caps, card-step loss (2026-12-12)**:
+  migration 209 allows `ship_step = 0`: each round opens with an alliance-less
+  declaration phase (free play -> 0, step 5 -> 0, `turn_number` increments at
+  5 -> 0; only the DM's **End Declaration** moves 0 -> 1). Step 0 is
+  declaration-only (players only declare; DM may add/delete; movement/attacks/
+  card functions/crew blocked) and effects tick at 0 -> 1. Public speed displays
+  show last round's speed until 1/5; the DM's multi-ship declaration window
+  lists all ships (auto-opens for hero-less ones), and the DM sees a value only
+  for hero-less ships or the DM's own alliance (others show "Assigned
+  (hidden)"). **End Declaration** names every missing ship. A first-ever
+  declaration may pick any 0..12; later rounds use `last +/- accel +/- spell`.
+  Ship-board heroes refresh to 5 once at their own step 1 and lose one unused
+  action per step (`5 - step` cap; off-ship heroes keep 1/step). Ship card steps
+  are use-it-or-lose-it (`5 - (N-1)` at step N; none at step 0). The single
+  declaration panel uses the serial ship name. **Apply 209 in Supabase.**
+  **Files:** migration 209, `shipDeclaration.ts`, `cardSteps.ts`,
+  `shipRuntime.ts`, `shipAccess.ts`, `turnState.ts`, `useGameEngine.ts`,
+  `useScenarios.ts`, `ScenarioMap.tsx`, `ShipWindow.tsx`,
+  `SpeedDeclarationPanel.tsx`, `ShipDeclarationWindow.tsx`, `ShipTooltip.tsx`,
+  `TopBar.tsx`, `shipLabels.ts`, docs.
 - **Ship weapon payer buttons + honest per-step card state (2026-12-12)**: weapon
   cards now show one button per payer - `Load`/`Fire` (card heroes),
   `Command Load`/`Command Fire` (Bridge captain, Cha DC 15 waive), `Helm

@@ -2,14 +2,15 @@
 // Hover summary for a scenario ship image: name, HP, effective acceleration,
 // effective MC and the mode's speed (declared wildspace speed or atmosphere
 // speed). Kept intentionally compact - the Ship Window has the full detail.
-import { alphaLabel } from '@/packages/units';
 import {
+  displayedShipSpeed,
   shipAtmospherePools,
   shipTurnDistance,
   type ShipDerivedStats,
   type ShipRuntime,
 } from '@/packages/ships';
 import { Floating } from './Floating';
+import { shipDisplayName } from './shipLabels';
 
 interface Props {
   ship: ShipRuntime;
@@ -17,21 +18,25 @@ interface Props {
   stats: ShipDerivedStats | null;
   mode: 'atmosphere' | 'wildspace';
   turnNumber: number;
+  shipStep: number;
   x: number;
   y: number;
 }
 
-export function ShipTooltip({ ship, stats, mode, turnNumber, x, y }: Props) {
-  const name = `${ship.name}${ship.serialNumber > 0 ? ` ${alphaLabel(ship.serialNumber)}` : ''}`;
-  const speed = mode === 'wildspace'
-    ? (ship.declaredRound === turnNumber ? ship.declaredSpeed : (ship.lastSpeed ?? 5))
+export function ShipTooltip({ ship, stats, mode, turnNumber, shipStep, x, y }: Props) {
+  const name = shipDisplayName(ship);
+  const displayedSpeed = mode === 'wildspace'
+    ? displayedShipSpeed(ship, shipStep, turnNumber)
     : (stats?.atmosphericSpeed ?? 0);
-  const mc = stats
+  const speed = displayedSpeed ?? 0;
+  const mc = stats && displayedSpeed != null
     ? shipTurnDistance(stats, speed, mode, ship.mcReduction ?? 0)
     : null;
   const accel = stats ? Math.max(0, Math.floor(stats.accel)) : null;
   const pools = shipAtmospherePools(ship, stats);
-  const speedLabel = mode === 'wildspace' ? 'Declared speed' : 'Atmosphere speed';
+  const speedLabel = mode === 'wildspace'
+    ? (shipStep === 0 ? 'Last speed' : 'Declared speed')
+    : 'Atmosphere speed';
 
   return (
     <Floating
@@ -61,7 +66,7 @@ export function ShipTooltip({ ship, stats, mode, turnNumber, x, y }: Props) {
           </>
         )}
         <span className="text-gray-400">{speedLabel}</span>
-        <span>{stats ? speed : '-'}</span>
+        <span>{stats && displayedSpeed != null ? displayedSpeed : '-'}</span>
       </div>
     </Floating>
   );

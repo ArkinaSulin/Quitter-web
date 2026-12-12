@@ -153,6 +153,22 @@ export function shipCommandHero(ship: ShipRuntime, units: Unit[]): Unit | null {
   return shipCaptainHero(ship, units) ?? shipHelmsmanHero(ship, units);
 }
 
+/** Any living hero aboard the ship (any card). Hero-less ships are DM/NPC ships. */
+export function shipHasLivingHero(ship: ShipRuntime, units: Unit[]): boolean {
+  return units.some(u =>
+    !u.isDeleted && u.isHero && u.attachedToShipId === ship.id
+    && (u.currentUnitHp ?? 1) > 0,
+  );
+}
+
+/** A living hero of this team is anywhere aboard. */
+export function shipHasLivingHeroOfTeam(ship: ShipRuntime, units: Unit[], team: string): boolean {
+  return units.some(u =>
+    !u.isDeleted && u.isHero && u.attachedToShipId === ship.id
+    && u.team === team && (u.currentUnitHp ?? 1) > 0,
+  );
+}
+
 /** Living heroes stationed on a card (no captain/helmsman fallback). */
 export function shipHeroesOnCard(ship: ShipRuntime, units: Unit[], cardKey: string): Unit[] {
   return units.filter(u =>

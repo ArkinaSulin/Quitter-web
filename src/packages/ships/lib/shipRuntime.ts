@@ -327,9 +327,11 @@ export function shipCardStepsRemaining(
   ship: Pick<ShipRuntime, 'snapshot' | 'boxState' | 'shipHp' | 'cardState'>,
   cardKey: string,
   turn: number,
+  step?: number,
+  mode?: 'atmosphere' | 'wildspace',
 ): number {
   if (!shipCardKeepsStepsWhileDestroyed(ship, cardKey)) return 0;
-  return cardStepsRemaining(ship.cardState, cardKey, turn);
+  return cardStepsRemaining(ship.cardState, cardKey, turn, step, mode);
 }
 
 /** Card-step gate for a ship card action, with the destroyed-ship override. */

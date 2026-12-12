@@ -48,6 +48,22 @@ describe('cardSteps', () => {
     const state = spendCardSteps({}, 'weapon:w1:0', 1, 1, 'atmosphere', 3);
     expect(cardStepsUsed(state, 'weapon:w1:0', 1)).toBe(3);
   });
+
+  it('loses one unused step per wildspace step (use it or lose it)', () => {
+    // Never acted: at step 2 only 4 steps are left, step 5 only 1.
+    expect(cardStepsRemaining({}, 'sail', 2, 1, 'wildspace')).toBe(5);
+    expect(cardStepsRemaining({}, 'sail', 2, 2, 'wildspace')).toBe(4);
+    expect(cardStepsRemaining({}, 'sail', 2, 5, 'wildspace')).toBe(1);
+  });
+
+  it('allows no card actions during the declaration step 0', () => {
+    expect(canSpendCardStep({}, 'sail', 2, 0, 'wildspace')).toBe(false);
+    expect(cardStepsRemaining({}, 'sail', 2, 0, 'wildspace')).toBe(0);
+  });
+
+  it('does not cap atmosphere card steps', () => {
+    expect(cardStepsRemaining({}, 'sail', 2, 5, 'atmosphere')).toBe(5);
+  });
 });
 
 describe('card command bonus', () => {

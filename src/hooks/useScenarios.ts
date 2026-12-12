@@ -35,7 +35,7 @@ function mapScenario(row: any): Scenario {
     shipMode: row.ship_mode === 'wildspace' ? 'wildspace' : 'atmosphere',
     shipFiringArcs: row.ship_firing_arcs ?? true,
     shipAtmosphereOffset: row.ship_atmosphere_offset ?? true,
-    shipStep: Math.min(5, Math.max(1, Number(row.ship_step) || 1)),
+    shipStep: row.ship_step == null ? 1 : Math.min(5, Math.max(0, Number(row.ship_step) || 0)),
   };
 }
 

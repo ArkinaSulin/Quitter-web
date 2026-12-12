@@ -51,12 +51,28 @@ export function cardStepUsedInStep(
   return !!entry && entry.turn === turn && entry.step === step;
 }
 
+/**
+ * Wildspace use-it-or-lose-it cap: at step N a card may have at most
+ * `5 - (N - 1)` steps left (one per remaining step). At step 0 no card actions
+ * are allowed. Atmosphere has no cap.
+ */
+export function cardStepCap(step: number, mode: 'atmosphere' | 'wildspace'): number {
+  if (mode !== 'wildspace') return SHIP_CARD_STEPS_PER_TURN;
+  const s = Math.floor(step);
+  if (!Number.isFinite(s) || s <= 0) return 0;
+  return Math.max(0, SHIP_CARD_STEPS_PER_TURN - (Math.min(5, s) - 1));
+}
+
 export function cardStepsRemaining(
   cardState: ShipCardStepState | null | undefined,
   cardKey: string,
   turn: number,
+  step?: number,
+  mode?: 'atmosphere' | 'wildspace',
 ): number {
-  return Math.max(0, SHIP_CARD_STEPS_PER_TURN - cardStepsUsed(cardState, cardKey, turn));
+  const base = Math.max(0, SHIP_CARD_STEPS_PER_TURN - cardStepsUsed(cardState, cardKey, turn));
+  if (step == null || mode == null) return base;
+  return Math.min(base, cardStepCap(step, mode));
 }
 
 /** Whether a card can spend a normal (non-negative) card step right now. */
@@ -67,7 +83,7 @@ export function canSpendCardStep(
   step: number,
   mode: 'atmosphere' | 'wildspace',
 ): boolean {
-  return cardStepsRemaining(cardState, cardKey, turn) > 0
+  return cardStepsRemaining(cardState, cardKey, turn, step, mode) > 0
     && !cardStepUsedInStep(cardState, cardKey, turn, step, mode);
 }
 

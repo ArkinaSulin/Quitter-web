@@ -49,6 +49,12 @@ import {
   shipRoundRemaining,
   shipRoundSpent,
   shipHasPilot,
+  shipHasLivingHero,
+  shipHasLivingHeroOfTeam,
+  shipEligibleForDeclaration,
+  missingDeclarationShips,
+  shipIsFirstDeclaration,
+  displayedShipSpeed,
   rebuildStepBudgetPreservingMoved,
   resolveShipWeaponDamage,
   ramDamageDice,
@@ -141,6 +147,8 @@ import {
 } from '@/packages/ships';
 import { ShipWindow } from './ShipWindow';
 import { SpeedDeclarationPanel } from './SpeedDeclarationPanel';
+import { ShipDeclarationWindow, type DeclarationRow } from './ShipDeclarationWindow';
+import { shipDisplayName } from './shipLabels';
 import type { CrewDraft } from '@/components/ShipRenderer/CrewAdjustDialog';
 import type { CargoManifestItem } from '@/types/ship';
 import { shipImageHeightPx, shipImageOffsetPx } from '@/components/ShipRenderer/shipImageScale';
@@ -161,7 +169,7 @@ import { Floating } from './Floating';
 import { WindowFrame } from '@/components/shared/WindowFrame';
 import { UnitEditorModal } from './UnitEditorModal';
 import { PingLayer } from './PingLayer';
-import { TEAM_COLORS, TEAMS, Team, alphaLabel } from '@/packages/units';
+import { TEAM_COLORS, TEAMS, Team } from '@/packages/units';
 import { TeamChip } from '@/components/TokenRenderer/TeamChip';
 import { isUnitRouted, areHexesAdjacent, setHeroMoraleBoostEnabled as setHeroMoraleBoostAmbient, setZocPursuitEnabled as setZocPursuitAmbient } from '@/packages/morale';
 import { isHostile, allianceOf, sameAlliance, facingToward, inFacingSector, HEX_DIRS, rollDamageDetailed } from '@/packages/primitives';
@@ -711,10 +719,7 @@ function shipWeaponBestAttacker(ship: ShipRuntime, cardKey: string, units: Unit[
   return best ? best.bonus : null;
 }
 
-/** Runtime ship label: base name + serial letter, matching the ship window title. */
-function shipDisplayName(ship: Pick<ShipRuntime, 'name' | 'serialNumber'>): string {
-  return `${ship.name}${ship.serialNumber > 0 ? ` ${alphaLabel(ship.serialNumber)}` : ''}`;
-}
+
 
 const SHIP_REGION_LABELS: Record<string, string> = {
   bow: 'Bow',
@@ -1198,6 +1203,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const dryDockSessionActive = shipRuntime.some(s => s.dryDockOpen && !!s.campaignId && !s.isDeleted);
   const controlsLocked = inReplay || dmGone || dryDockSessionActive;
   const replayCurrentTurnAlliance = replay.replayCurrentTurnAlliance;
+  // Wildspace step 0 is the common, alliance-less speed declaration phase.
+  const declarationPhase = shipMode === 'wildspace' && shipStep === 0;
 
   const { alliances, setAlliance, setAllianceLocal } = useTeamAlliances(scenarioId, effectiveIsGM);
 
@@ -1220,7 +1227,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         : stats ? 0 : undefined;
       const speedThisTurn = stats
         ? shipMode === 'wildspace'
-          ? Math.max(0, (s.declaredRound === turnNumber ? s.declaredSpeed : (s.lastSpeed ?? 5)) + Math.trunc(s.speedBonus ?? 0))
+          ? Math.max(0, (displayedShipSpeed(s, shipStep, turnNumber) ?? 0) + Math.trunc(s.speedBonus ?? 0))
           : Math.max(0, Math.floor(grounded ? (atmosPools?.mpMax ?? 0) : (atmosPools?.fpMax ?? 0)))
         : undefined;
       const turnDistance = stats && speedThisTurn != null
@@ -1622,6 +1629,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const handleShipMove = useCallback(async (shipId: string, targetHex: Hex, chosenElevation?: number) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship || !ship.hex) return;
+    if (declarationPhase) {
+      addError('Ships cannot move during the declaration phase.');
+      return;
+    }
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
       addError('Only the helm hero\'s player, the captain of a same-alliance helm crew, or the DM can move this ship during its alliance turn.');
       return;
@@ -1899,7 +1910,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       ? `${shipDisplayName(ship)} moved - ${dodgeNotes.join('; ')}${cratesDestroyed > 0 ? ` (${cratesDestroyed} barrel${cratesDestroyed === 1 ? '' : 's'} destroyed)` : ''}`
       : `${shipDisplayName(ship)} moved`;
     await execute('MOVE', moveSubSteps, moveText, { message: moveText });
-  }, [shipRuntime, units, structures, shipMode, shipStep, turnNumber, freeMove, execute, addError, currentTurnAlliance, backgroundConfig, isGM, effectiveIsGM, myTeam, alliances, groundZones, scenarioId]);
+  }, [shipRuntime, units, structures, shipMode, shipStep, turnNumber, freeMove, execute, addError, currentTurnAlliance, backgroundConfig, isGM, effectiveIsGM, myTeam, alliances, groundZones, scenarioId, declarationPhase]);
 
   const handleDeclareShipSpeed = useCallback(async (shipId: string, args: {
     declaredSpeed: number;
@@ -1908,44 +1919,79 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship) return;
-    if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
+    const canDeclare = declarationPhase
+      ? (effectiveIsGM
+        || (!!myTeam && (shipControlTeam(ship, units, alliances) === myTeam
+          || shipHasLivingHeroOfTeam(ship, units, myTeam))))
+      : (canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)
+        || (effectiveIsGM && !shipHasLivingHero(ship, units)));
+    if (!canDeclare) {
       addError('Only the helm hero\'s player, the captain of a same-alliance helm crew, or the DM can declare this ship\'s speed.');
       return;
     }
-    const stats = effectiveShipStats(ship, units);
-    const declared = declareSpeed({
-      previousSpeed: ship.lastSpeed ?? 5,
-      accelDelta: args.accelDelta,
-      extraHexes: args.extraHexes,
-      acceleration: stats?.accel ?? 0,
-    });
-    if (declared !== Math.floor(args.declaredSpeed)) {
-      addError('Declared speed must be previous speed +/- acceleration +/- helmsman adjustment.');
-      return;
+    const first = shipIsFirstDeclaration(ship);
+    let declared: number;
+    if (first) {
+      // No previous speed: any legal speed is allowed (0..12).
+      declared = Math.max(0, Math.min(12, Math.floor(args.declaredSpeed)));
+      if (declared !== Math.floor(args.declaredSpeed)) {
+        addError('The first declaration may be any speed from 0 to 12.');
+        return;
+      }
+    } else {
+      const stats = effectiveShipStats(ship, units);
+      declared = declareSpeed({
+        previousSpeed: ship.lastSpeed ?? 5,
+        accelDelta: args.accelDelta,
+        extraHexes: args.extraHexes,
+        acceleration: stats?.accel ?? 0,
+      });
+      if (declared !== Math.floor(args.declaredSpeed)) {
+        addError('Declared speed must be previous speed +/- acceleration +/- helmsman adjustment.');
+        return;
+      }
     }
-    const spent = ship.declaredRound === turnNumber
+    const spent = !declarationPhase && ship.declaredRound === turnNumber
       ? shipRoundSpent(ship.declaredSpeed, ship, shipStep)
       : 0;
     if (declared < spent) {
       addError(`Cannot declare ${declared}: ${shipDisplayName(ship)} has already moved ${spent} hexes this turn (minimum ${spent}).`);
       return;
     }
-    const budget = rebuildStepBudgetPreservingMoved({ newSpeed: declared, ship, step: shipStep });
+    const budget = rebuildStepBudgetPreservingMoved({
+      newSpeed: declared,
+      ship,
+      step: declarationPhase ? 1 : shipStep,
+    });
+    // During the declaration phase the value is secret: the broadcast message
+    // must not carry it (the ship row still holds it; the UI hides it).
+    const text = declarationPhase
+      ? `${shipDisplayName(ship)} declares speed for the round`
+      : `${shipDisplayName(ship)} declares speed ${declared}`;
     await execute('OTHER_ACTION', [{
       type: 'SHIP',
       unitId: shipId,
-      description: `${shipDisplayName(ship)} declares speed ${declared}`,
+      description: text,
       changes: [
         { field: 'declaredSpeed', from: ship.declaredSpeed, to: declared },
         { field: 'declaredRound', from: ship.declaredRound ?? 0, to: turnNumber },
+        // Sentinel: keep "no previous speed" until the next round boundary so a
+        // same-round re-declaration can still pick any 0-12.
+        ...(first && ship.lastSpeed >= 0
+          ? [{ field: 'lastSpeed', from: ship.lastSpeed, to: -1 }]
+          : []),
         { field: 'stepBudget', from: ship.stepBudget, to: budget },
       ],
-    }], `${shipDisplayName(ship)} declares speed ${declared}`);
-  }, [shipRuntime, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance, execute, turnNumber, addError]);
+    }], text);
+  }, [shipRuntime, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance, execute, turnNumber, shipStep, declarationPhase, addError]);
 
   const handleRotateShip = useCallback(async (shipId: string, direction: 'left' | 'right') => {
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship || !ship.hex) return;
+    if (declarationPhase) {
+      addError('Ships cannot turn during the declaration phase.');
+      return;
+    }
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
       addError('Only the helm hero\'s player, the captain of a same-alliance helm crew, or the DM can turn this ship.');
       return;
@@ -2079,7 +2125,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       });
     }
     await execute('MOVE', turnSteps, `${shipDisplayName(ship)} turned ${direction}`);
-  }, [shipRuntime, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance, freeMove, shipMode, shipStep, turnNumber, execute, addError, structures, structureTemplates]);
+  }, [shipRuntime, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance, freeMove, shipMode, shipStep, turnNumber, execute, addError, structures, structureTemplates, declarationPhase]);
 
   const handleToggleShipHidden = useCallback(async (shipId: string) => {
     const ship = shipRuntime.find(s => s.id === shipId);
@@ -4020,7 +4066,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (!effectiveIsGM || !dryDockCampaignId || dryDockEditorId) return;
     void acquireCampaignEditor(dryDockCampaignId);
   }, [effectiveIsGM, dryDockCampaignId, dryDockEditorId, acquireCampaignEditor]);
-  const shipWindowReadOnly = inReplay || controlsLocked;
+  const shipWindowReadOnly = inReplay || controlsLocked || declarationPhase;
   const shipWindowAccess: ShipViewerAccess | null = shipWindow
     ? shipViewerAccess(shipWindow, units, myTeam, effectiveIsGM)
     : null;
@@ -4046,59 +4092,96 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         return team ? allianceOf(team, alliances) : null;
       })()
     : null;
-  const shipWeaponActionsAllowed = currentTurnAlliance === null
-    || (!!shipOperatingAlliance && shipOperatingAlliance === currentTurnAlliance);
-  const shipCanRam = !!shipWindow && !controlsLocked
+  const shipWeaponActionsAllowed = !declarationPhase
+    && (currentTurnAlliance === null
+      || (!!shipOperatingAlliance && shipOperatingAlliance === currentTurnAlliance));
+  const shipCanRam = !!shipWindow && !controlsLocked && !declarationPhase
     && canControlShip(shipWindow, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance);
   const shipRamTargetAvailable = !!shipWindow
     && hasHostileRamTarget(shipWindow, shipRuntime, units, alliances);
-  const shipCanEditSpeed = !!shipWindow && !shipWindowReadOnly && shipMode === 'wildspace'
-    && canControlShip(shipWindow, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance);
+  const shipCanEditSpeed = !!shipWindow && shipMode === 'wildspace' && (
+    declarationPhase
+      ? (effectiveIsGM
+        || (!!myTeam && (shipControlTeam(shipWindow, units, alliances) === myTeam
+          || shipHasLivingHeroOfTeam(shipWindow, units, myTeam))))
+      : !shipWindowReadOnly && (canControlShip(shipWindow, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)
+        || (effectiveIsGM && !shipHasLivingHero(shipWindow, units)))
+  );
 
-  // Step-1 speed declaration. Helm hero -> same-alliance Bridge hero -> DM.
-  // Ships have no intrinsic alliance; the helm occupant defines the owner.
+  // Speed declaration. We no longer auto-open a single panel: the DM gets the
+  // multi-ship declaration window at step 0; everyone else uses the manual link.
   const [speedPanelShipId, setSpeedPanelShipId] = useState<string | null>(null);
-  const [speedPanelPinned, setSpeedPanelPinned] = useState(false);
-  const [speedDismissedKey, setSpeedDismissedKey] = useState<string | null>(null);
+  const [declarationOpen, setDeclarationOpen] = useState(false);
+  const [declarationAutoKey, setDeclarationAutoKey] = useState<string | null>(null);
+  const [declarationDismissedKey, setDeclarationDismissedKey] = useState<string | null>(null);
   useEffect(() => {
-    if (speedPanelPinned) {
-      const pinned = speedPanelShipId
-        ? shipRuntime.find(s => s.id === speedPanelShipId && !s.isDeleted)
-        : null;
-      if (!pinned) {
-        setSpeedPanelPinned(false);
-        setSpeedPanelShipId(null);
-      }
+    if (speedPanelShipId) {
+      const pinned = shipRuntime.find(s => s.id === speedPanelShipId && !s.isDeleted);
+      if (!pinned) setSpeedPanelShipId(null);
+    }
+  }, [shipRuntime, speedPanelShipId]);
+
+  // DM auto-prompt for the hero-less ships (the DM's own ships) at step 0.
+  useEffect(() => {
+    if (!declarationPhase || !effectiveIsGM) {
+      setDeclarationOpen(false);
       return;
     }
-    if (shipMode !== 'wildspace' || currentTurnAlliance === null || shipStep !== 1 || turnNumber < 1) {
-      setSpeedPanelShipId(null);
-      return;
+    const key = `${turnNumber}:0`;
+    if (declarationDismissedKey === key || declarationAutoKey === key) return;
+    const heroLessMissing = shipRuntime.some(s =>
+      shipEligibleForDeclaration(s)
+      && s.declaredRound !== turnNumber
+      && !shipHasLivingHero(s, units),
+    );
+    if (heroLessMissing) {
+      setDeclarationAutoKey(key);
+      setDeclarationOpen(true);
     }
-    const candidate = shipRuntime.find(s => {
-      if (s.isDeleted || !s.hex || shipIsDestroyed(s.snapshot, s.boxState, s.shipHp)) return false;
-      if (s.hidden && !effectiveIsGM) return false;
-      if (!shipHasPilot(s, units)) return false;
-      if (s.declaredRound === turnNumber || speedDismissedKey === `${s.id}:${turnNumber}`) return false;
-      return canControlShip(s, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance);
-    });
-    setSpeedPanelShipId(candidate?.id ?? null);
-  }, [shipMode, currentTurnAlliance, shipStep, turnNumber, shipRuntime, alliances, effectiveIsGM, speedDismissedKey, units, myTeam, speedPanelPinned, speedPanelShipId]);
+  }, [declarationPhase, effectiveIsGM, turnNumber, shipRuntime, units, declarationDismissedKey, declarationAutoKey]);
 
   const speedPanelShip = speedPanelShipId ? shipRuntime.find(s => s.id === speedPanelShipId) ?? null : null;
-  const speedPanelSpent = speedPanelShip && speedPanelShip.declaredRound === turnNumber
+  const speedPanelSpent = !declarationPhase && speedPanelShip && speedPanelShip.declaredRound === turnNumber
     ? shipRoundSpent(speedPanelShip.declaredSpeed, speedPanelShip, shipStep)
     : 0;
   const openSpeedPanel = useCallback((shipId: string) => {
-    setSpeedDismissedKey(null);
-    setSpeedPanelPinned(true);
     setSpeedPanelShipId(shipId);
   }, []);
   const closeSpeedPanel = useCallback(() => {
-    if (speedPanelShipId) setSpeedDismissedKey(`${speedPanelShipId}:${turnNumber}`);
-    setSpeedPanelPinned(false);
     setSpeedPanelShipId(null);
-  }, [speedPanelShipId, turnNumber]);
+  }, []);
+  const openDeclarations = useCallback(() => {
+    setDeclarationDismissedKey(null);
+    setDeclarationOpen(true);
+  }, []);
+  const closeDeclarations = useCallback(() => {
+    setDeclarationDismissedKey(`${turnNumber}:0`);
+    setDeclarationOpen(false);
+  }, [turnNumber]);
+
+  // Rows for the DM declaration list. Public values stay hidden unless the ship
+  // is hero-less or belongs to the DM's own alliance.
+  const dmAlliance = myTeam ? allianceOf(myTeam, alliances) : null;
+  const declarationRows: DeclarationRow[] = declarationPhase
+    ? shipRuntime.filter(shipEligibleForDeclaration).map(ship => {
+        const heroLess = !shipHasLivingHero(ship, units);
+        const team = shipOperatingTeam(ship, units, alliances);
+        const shipAlliance = team ? allianceOf(team, alliances) : null;
+        const canSee = effectiveIsGM && (heroLess
+          || (!!dmAlliance && shipAlliance === dmAlliance)
+          || (!!myTeam && shipHasLivingHeroOfTeam(ship, units, myTeam)));
+        const assigned = ship.declaredRound === turnNumber;
+        return {
+          shipId: ship.id,
+          name: shipDisplayName(ship),
+          previousSpeed: shipIsFirstDeclaration(ship) ? null : ship.lastSpeed,
+          assigned,
+          declaredSpeed: assigned && canSee ? ship.declaredSpeed : null,
+          hidden: assigned && !canSee,
+          first: shipIsFirstDeclaration(ship),
+        };
+      })
+    : [];
 
   // A hidden ship drops out of player interaction entirely. The DM keeps the
   // window/menu (so it can be revealed again).
@@ -6291,6 +6374,17 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Cannot end turn - finish or cancel the AI execute first.');
       return;
     }
+    if (declarationPhase) {
+      if (!effectiveIsGM) {
+        addError('Only the DM can end the speed declaration.');
+        return;
+      }
+      const missing = missingDeclarationShips(shipRuntime, turnNumber);
+      if (missing.length > 0) {
+        addError(`Cannot end declaration - declare a speed for: ${missing.map(shipDisplayName).join(', ')}.`);
+        return;
+      }
+    }
     // Block End Turn while any non-flying unit/hero is left floating (e.g. a hero
     // pulled off a flying mount, or a unit orphaned by a removed structure) - the DM
     // must ground it (context menu: Drop / Lower to ground).
@@ -6302,7 +6396,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     // Wildspace: a piloted ship with movement left (or an undeclared speed)
     // must be resolved before the step can pass. Atmosphere is free to spend
     // none/part/all, and free play has no movement gate.
-    if (shipMode === 'wildspace' && currentTurnAlliance !== null) {
+    if (shipMode === 'wildspace' && !declarationPhase && currentTurnAlliance !== null) {
       const blockers: string[] = [];
       for (const ship of shipRuntime) {
         if (ship.isDeleted || !ship.hex || shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp)) continue;
@@ -6388,7 +6482,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       if (turnRow) {
         setCurrentTurnAlliance(turnRow.current_turn_alliance || null);
         setTurnNumber(turnRow.turn_number || 0);
-        if (turnRow.ship_step !== undefined) setShipStep(Math.min(5, Math.max(1, Number(turnRow.ship_step) || 1)));
+        if (turnRow.ship_step !== undefined) setShipStep(Math.min(5, Math.max(0, Number(turnRow.ship_step) || 0)));
         if (turnRow.free_move !== undefined) setFreeMove(!!turnRow.free_move);
       }
       // Reactions are once-per-turn - clear all markers at the turn boundary.
@@ -6398,7 +6492,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     } finally {
       setIsEndingTurn(false);
     }
-  }, [endTurn, currentTurnAlliance, alliances, units, formationsMap, turnNumber, freeMove, isEndingTurn, effectiveZones, persistMapData, scenarioId, structures, structureTemplates, addError, halloweenSiege, siegeEnemyTeams, shipMode, shipStep, shipRuntime, aiBusy]);
+  }, [endTurn, currentTurnAlliance, alliances, units, formationsMap, turnNumber, freeMove, isEndingTurn, effectiveZones, persistMapData, scenarioId, structures, structureTemplates, addError, halloweenSiege, siegeEnemyTeams, shipMode, shipStep, shipRuntime, aiBusy, effectiveIsGM, declarationPhase]);
 
   const handleEndTurn = useCallback(async () => {
     if (isEndingTurn) return;
@@ -7100,10 +7194,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     gridRadius: backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS,
     units: displayUnits,
     ships: interactiveShips,
-    onShipMove: controlsLocked ? () => {} : handleShipMove,
-    onBoardShipDrop: controlsLocked ? () => {} : (unitId) => { void onBoardShipDrop(unitId); },
+    onShipMove: (controlsLocked || declarationPhase) ? () => {} : handleShipMove,
+    onBoardShipDrop: (controlsLocked || declarationPhase) ? () => {} : (unitId) => { void onBoardShipDrop(unitId); },
     onShipRightClick: (grabbable, clientX, clientY) => {
       if (controlsLocked) return;
+      if (declarationPhase && !effectiveIsGM) return;
       if (shipFireMode || shipRamMode) { setShipFireMode(null); setShipRamMode(null); return; }
       const ship = shipRuntime.find(s => s.id === grabbable.id);
       if (!ship) return;
@@ -7118,6 +7213,22 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     },
     onShipClick: (ship, clientX, clientY) => {
       if (controlsLocked) return;
+      if (declarationPhase) {
+        setShipFireMode(null);
+        setShipRamMode(null);
+        const live = shipRuntime.find(s => s.id === ship.id && !s.isDeleted);
+        if (live && live.declaredRound !== turnNumber
+          && (effectiveIsGM
+            || (!!myTeam && (shipControlTeam(live, units, alliances) === myTeam
+              || shipHasLivingHeroOfTeam(live, units, myTeam))))) {
+          openSpeedPanel(live.id);
+        }
+        setSelectedShipId(ship.id);
+        setSelectedHex(null);
+        setSelectedUnit(null);
+        void clientX; void clientY;
+        return;
+      }
       if (swoopActive && swoopUnit) {
         const verdict = swoopDropVerdict(swoopUnit, null, swoopCtx);
         addError(verdict.ok ? `${swoopUnit.unitName} must swoop onto a target.` : verdict.message);
@@ -7143,8 +7254,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       if (tryShipFire(ship.hex)) return;
       const live = shipRuntime.find(s => s.id === ship.id);
       if (live && shipMode === 'wildspace' && live.declaredRound !== turnNumber
-          && canControlShip(live, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
+          && (declarationPhase
+            ? (effectiveIsGM || (!!myTeam && shipControlTeam(live, units, alliances) === myTeam))
+            : canControlShip(live, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance))) {
         openSpeedPanel(live.id);
+      }
+      if (declarationPhase) {
+        setSelectedShipId(ship.id);
+        setSelectedHex(null);
+        setSelectedUnit(null);
+        return;
       }
       setSelectedShipId(ship.id);
       setSelectedHex(null);
@@ -7152,14 +7271,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       void clientX; void clientY;
     },
     canGrabShip: grabbable => {
-      if (controlsLocked || swoopActive) return false;
+      if (controlsLocked || swoopActive || declarationPhase) return false;
       const ship = shipRuntime.find(s => s.id === grabbable.id);
       if (!ship) return false;
       // A destroyed wreck is DM-drag only (free reposition); players cannot move it.
       if (shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp)) return effectiveIsGM;
       return canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance);
     },
-    onUnitMove: controlsLocked
+    onUnitMove: (controlsLocked || declarationPhase)
       ? () => {}
       : reactionMode
         ? (unitId, targetHex) => { if (unitId === reactionMode.archer.id) handleReactionMove(unitId, targetHex); }
@@ -7346,7 +7465,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         }
         return;
       }
-      if (unit && !unit.isDeleted && (effectiveIsGM || ((!unit.hidden && canControlUnit(unit)) && canSeeHex(unit.hex)))) {
+      if (unit && !unit.isDeleted && !(declarationPhase && !effectiveIsGM)
+        && (effectiveIsGM || ((!unit.hidden && canControlUnit(unit)) && canSeeHex(unit.hex)))) {
         setContextMenuShip(null);
         setContextMenuUnit(unit);
         // Keep the menu on-screen (tooltip-style clamp).
@@ -7385,7 +7505,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       setHoveredShip({ shipId: ship.id, x: screenX, y: screenY });
     },
     onShipLeave: () => setHoveredShip(null),
-    onAttack: controlsLocked ? undefined : (attackerId, targetId) => {
+    onAttack: (controlsLocked || declarationPhase) ? undefined : (attackerId, targetId) => {
       if (reactionMode) { requestReactionAttack(attackerId, targetId); return; }
       // Swoop targeting mode: only a legal ground swoop target is accepted. Any
       // other drop posts the shared refusal message and keeps the mode armed.
@@ -7644,7 +7764,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           ? shipStepRemaining({ stepBudget: ship.stepBudget, step: shipStep, speedSpent }, shipStep)
           : Math.max(0, Math.floor(startGrounded ? pools.mpRemaining : pools.fpRemaining));
         const speedForMC = shipMode === 'wildspace'
-          ? (ship.declaredRound === turnNumber ? ship.declaredSpeed : (ship.lastSpeed ?? 5)) + Math.trunc(ship.speedBonus ?? 0)
+          ? (displayedShipSpeed(ship, shipStep, turnNumber) ?? 0) + Math.trunc(ship.speedBonus ?? 0)
           : (stats.atmosphericSpeed ?? 5);
         const airTurnDistance = shipTurnDistance(stats, speedForMC, shipMode, ship.mcReduction ?? 0);
         const groundTurnDistance = startGrounded && pools.mcZero ? 0 : airTurnDistance;
@@ -7757,31 +7877,31 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   // ---- Drag from panel ----
   const handleUnitDragStart = useCallback((template: UnitTemplate) => {
-    if (controlsLocked) {
+    if (controlsLocked || (declarationPhase && !effectiveIsGM)) {
       if (dryDockSessionActive) addError('The table is paused while the dry dock is open.');
       return;
     }
     setDraggingTemplate(template);
     setIsDraggingFromPanel(true);
-  }, [controlsLocked, dryDockSessionActive, addError]);
+  }, [controlsLocked, declarationPhase, effectiveIsGM, dryDockSessionActive, addError]);
 
   const handleShipDragStart = useCallback((entry: ShipLibraryEntry) => {
-    if (controlsLocked) {
+    if (controlsLocked || (declarationPhase && !effectiveIsGM)) {
       if (dryDockSessionActive) addError('The table is paused while the dry dock is open.');
       return;
     }
     setDraggingCampaign(null);
     setDraggingShip(entry);
-  }, [controlsLocked, dryDockSessionActive, addError]);
+  }, [controlsLocked, declarationPhase, effectiveIsGM, dryDockSessionActive, addError]);
 
   const handleCampaignDragStart = useCallback((root: CampaignShip) => {
-    if (controlsLocked) {
+    if (controlsLocked || (declarationPhase && !effectiveIsGM)) {
       if (dryDockSessionActive) addError('The table is paused while the dry dock is open.');
       return;
     }
     setDraggingShip(null);
     setDraggingCampaign(root);
-  }, [controlsLocked, dryDockSessionActive, addError]);
+  }, [controlsLocked, declarationPhase, effectiveIsGM, dryDockSessionActive, addError]);
 
   useEffect(() => {
     const activeEntry = draggingShip;
@@ -8247,7 +8367,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         setShipMode(data.ship_mode === 'wildspace' ? 'wildspace' : 'atmosphere');
         setShipFiringArcs(data.ship_firing_arcs ?? true);
         setShipAtmosphereOffset(data.ship_atmosphere_offset ?? true);
-        setShipStep(Math.min(5, Math.max(1, Number(data.ship_step) || 1)));
+        setShipStep(data.ship_step == null ? 1 : Math.min(5, Math.max(0, Number(data.ship_step) || 0)));
         mapDataVersionRef.current = Number(data.map_data_version) || 0;
         setHalloweenSiege(parseHalloweenSiegeConfig(data.halloween_siege));
       });
@@ -8308,7 +8428,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             setShipAtmosphereOffset(row.ship_atmosphere_offset ?? true);
           }
           if (row.ship_step !== undefined) {
-            setShipStep(Math.min(5, Math.max(1, Number(row.ship_step) || 1)));
+            setShipStep(Math.min(5, Math.max(0, Number(row.ship_step) || 0)));
           }
           if (row.halloween_siege !== undefined) {
             setHalloweenSiege(parseHalloweenSiegeConfig(row.halloween_siege));
@@ -8345,6 +8465,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (controlsLocked) return;
+      if (declarationPhase && !effectiveIsGM && e.key !== 'Escape') return;
       // Esc ends the locked reaction mode (or closes the formation picker) - as
       // if nothing happened; the reaction marker stays. Also clears the token
       // selection.
@@ -8388,7 +8509,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [controlsLocked, undo, redo, contextMenuUnit, selectedUnit, units, requestRotate, canControlUnit, reactionMode, reactionFormationPicker, zoneTemplate, structurePaletteId, shipFireMode, shipRamMode, swoopActive, endSwoop]);
+  }, [controlsLocked, declarationPhase, effectiveIsGM, undo, redo, contextMenuUnit, selectedUnit, units, requestRotate, canControlUnit, reactionMode, reactionFormationPicker, zoneTemplate, structurePaletteId, shipFireMode, shipRamMode, swoopActive, endSwoop]);
 
   // ---- WASD map panning (always active - not gated by controlsLocked) ----
   useEffect(() => {
@@ -8569,7 +8690,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       <TopBar
         roleLabel={headerRoleLabel}
         myTeam={myTeam}
-        controlsLocked={controlsLocked}
+        controlsLocked={controlsLocked || (declarationPhase && !effectiveIsGM)}
         undo={undo}
         canUndo={canUndo}
         redo={redo}
@@ -8597,6 +8718,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         goToLobby={goToLobby}
         showStats={(isGM && !inReplay && !replayMode) || inReplay || replayMode}
         onOpenStats={() => setShowStats(true)}
+        onOpenDeclarations={openDeclarations}
         halloweenSiegeStatus={siegeStatus}
         canToggleNextWave={canToggleNextWave}
         nextWaveArmed={nextWaveArmed}
@@ -8741,6 +8863,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             stats={effectiveShipStats(live, units)}
             mode={shipMode}
             turnNumber={turnNumber}
+            shipStep={shipStep}
             x={hoveredShip.x}
             y={hoveredShip.y}
           />
@@ -8838,7 +8961,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           x={contextMenuPos.x}
           y={contextMenuPos.y}
           canManage={effectiveIsGM}
-          canRotate={!shipIsDestroyed(contextMenuShip.snapshot, contextMenuShip.boxState, contextMenuShip.shipHp) && canControlShip(contextMenuShip, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)}
+          canRotate={!declarationPhase && !shipIsDestroyed(contextMenuShip.snapshot, contextMenuShip.boxState, contextMenuShip.shipHp) && canControlShip(contextMenuShip, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)}
           onRotate={direction => void handleRotateShip(contextMenuShip.id, direction)}
           onToggleHide={() => void handleToggleShipHidden(contextMenuShip.id)}
           onDelete={() => void handleDeleteShip(contextMenuShip.id)}
@@ -10348,11 +10471,15 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           stats={effectiveShipStats(speedPanelShip, units)}
           spentThisTurn={speedPanelSpent}
           minDeclaredSpeed={speedPanelSpent}
+          firstDeclaration={shipIsFirstDeclaration(speedPanelShip)}
+          assignedThisRound={speedPanelShip.declaredRound === turnNumber}
+          z={130}
           onClose={() => {
             // Closing without a choice declares the previous speed only when
-            // this round has no declaration yet. A re-opened panel must not
-            // overwrite an existing declaration.
-            if (speedPanelShip.declaredRound !== turnNumber) {
+            // this round has no declaration yet and a previous speed exists.
+            // A first-ever declaration must be explicit.
+            const first = shipIsFirstDeclaration(speedPanelShip);
+            if (speedPanelShip.declaredRound !== turnNumber && !(declarationPhase && first)) {
               void handleDeclareShipSpeed(speedPanelShip.id, {
                 declaredSpeed: speedPanelShip.lastSpeed ?? 5,
                 accelDelta: 0,
@@ -10362,6 +10489,15 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             closeSpeedPanel();
           }}
           onDeclare={args => void handleDeclareShipSpeed(speedPanelShip.id, args)}
+        />
+      )}
+
+      {declarationOpen && effectiveIsGM && (
+        <ShipDeclarationWindow
+          rows={declarationRows}
+          turnNumber={turnNumber}
+          onOpenShip={openSpeedPanel}
+          onClose={closeDeclarations}
         />
       )}
 
