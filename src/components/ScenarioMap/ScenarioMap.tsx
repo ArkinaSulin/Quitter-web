@@ -3037,7 +3037,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Only a player with a hero on the sail card, the captain, a helmsman (when no captain exists), or the DM can trim the sails.');
       return;
     }
-    if (shipIsGrounded(ship.elevation, structureSurfaceAt(ship.hex!, structures ?? {}, structureTemplates))) {
+    if (shipMode === 'atmosphere'
+      && shipIsGrounded(ship.elevation, structureSurfaceAt(ship.hex!, structures ?? {}, structureTemplates))) {
       addError('Sails cannot be used while the ship is on the ground.');
       return;
     }
@@ -3122,7 +3123,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Only a player with a hero on the rudder card, the captain, a helmsman (when no captain exists), or the DM can trim the rudder.');
       return;
     }
-    if (shipIsGrounded(ship.elevation, structureSurfaceAt(ship.hex!, structures ?? {}, structureTemplates))) {
+    if (shipMode === 'atmosphere'
+      && shipIsGrounded(ship.elevation, structureSurfaceAt(ship.hex!, structures ?? {}, structureTemplates))) {
       addError('Rudder trim cannot be used while the ship is on the ground.');
       return;
     }
@@ -4344,9 +4346,32 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const crewActor = bestShipActorBonus(ship, cardKey, 'cha', units);
     const chaBonus = (crewActor?.bonus ?? 0) - 5;
     const chaRoll = 1 + Math.floor(Math.random() * 20);
+    const chaWaived = chaRoll + chaBonus >= 15;
+    // Option 2: a functional Bridge card hosts the order. The crew Captaincy-Cha
+    // success waives its step; failure spends it (when it has one). The weapon
+    // card step is always spent and the load always succeeds.
+    const bridgeKey = [
+      ...shipFunctionalCardKeys(ship, 'Command bridge'),
+      ...shipFunctionalCardKeys(ship, 'Bridge'),
+    ][0] ?? null;
+    let bridgeState = ship.cardState;
+    let bridgeNote = 'no Bridge card';
+    if (bridgeKey) {
+      if (chaWaived) {
+        bridgeNote = 'Bridge step waived';
+      } else {
+        const bridgeUse = beginCardUse(ship, bridgeKey, turnNumber, shipStep, shipMode, false);
+        if (bridgeUse) {
+          bridgeState = bridgeUse.next;
+          bridgeNote = 'Bridge step spent';
+        } else {
+          bridgeNote = 'no Bridge step left';
+        }
+      }
+    }
     const nextReload = manualShipWeaponLoad(reload, card.weapon.reloadSteps);
-    const nextCardState = spendCardSteps(ship.cardState, cardKey, turnNumber, shipStep, shipMode, 1);
-    const note = ` (${crewActor?.name ?? 'crew'} Captaincy-Cha ${chaRoll}${signedBonus(chaBonus)} vs DC 15)`;
+    const nextCardState = spendCardSteps(bridgeState, cardKey, turnNumber, shipStep, shipMode, 1);
+    const note = ` (${crewActor?.name ?? 'crew'} Captaincy-Cha ${chaRoll}${signedBonus(chaBonus)} vs DC 15 - ${bridgeNote})`;
     const text = `${shipDisplayName(ship)} Captain Load ${card.weapon.name} (+1, ${nextReload.progress}/${card.weapon.reloadSteps}${nextReload.armed ? ', armed' : ''})${note}`;
     await execute('SHIP', [{
       type: 'SHIP',
@@ -10127,7 +10152,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           shipMode={shipMode}
           shipStep={shipStep}
           turnNumber={turnNumber}
-          grounded={shipIsGrounded(shipWindow.elevation, structureSurfaceAt(shipWindow.hex!, structures ?? {}, structureTemplates))}
+          grounded={shipMode === 'atmosphere' && shipIsGrounded(shipWindow.elevation, structureSurfaceAt(shipWindow.hex!, structures ?? {}, structureTemplates))}
           weaponActionsAllowed={shipWeaponActionsAllowed}
           shipLayoutRotates={shipLayoutRotates}
           onHoverWeaponCard={cardKey => setShipHoverWeapon(cardKey ? { shipId: shipWindow.id, cardKey } : null)}

@@ -1,5 +1,18 @@
 # QuiTTER Changelog
 
+## GM Captain Load Bridge step + wildspace grounding fix (2026-12-12)
+**Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21,changelog}.md, AGENTS.md
+
+- **GM Captain Load** (no captain) now uses a functional Bridge card as the home
+  step: the best crew Captaincy-Cha roll (`Cha + PB + CrewSkill − 5` vs DC 15)
+  **waives the Bridge step on success and spends it on failure**; no Bridge card
+  means no Bridge step. The load always succeeds and always spends the weapon
+  card step. The message says whether the Bridge step was waived/spent.
+- **Grounding is atmosphere-only**: in wildspace a ship is never "grounded" for
+  sail/rudder rules, so **Speed +/-** and **Trim MC** stay available even though
+  `elevation` stays 0 in space (the UI and both handlers had treated it as
+  grounded).
+
 ## Lobby build badge (2026-12-12)
 **Files:** next.config.mjs, next.config.ts, src/components/Lobby.tsx, docs/dev/{01,changelog}.md, AGENTS.md
 

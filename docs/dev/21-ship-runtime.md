@@ -801,6 +801,10 @@ own stat + proficiency, never CrewSkill. Sail speed uses Con (DC current
 speed+10), rudder MC uses Int (DC `20 − effective MC`), the **Helmsman** check
 (control, ramming and dodging) uses the **higher of Wis or Int**, bridge uses Int
 (and only functions at its full crew complement), and repair uses Str.
+Grounding is an **atmosphere** concept: in wildspace the ship is never
+“grounded” for sail/rudder rules, so Speed +/- and Trim MC stay available there
+regardless of `elevation` (which stays 0 in space).
+
 **Sail maxing and sail trimming** are one-check **card functions**. Each attempt
 spends **1 card step** and **1 action from every living hero on the card** (NPC
 crew conceptually spend an action but have no tracked pool); with no hero on the
@@ -1160,10 +1164,12 @@ the turn/step start and no captain batch.
   normally. The check is automatic and exists only for this order (Command bonus
   stays Intelligence-based).
   **DM without a captain:** the effective GM may still use Captain Load. It
-  always loads one step, spends only the **weapon card step** (no captain action,
-  no Bridge step), and rolls the **best crew Captaincy-Cha on the card**
-  (`Cha + PB + CrewSkill - 5` vs DC 15) for the message; the roll has no cost to
-  waive and never blocks the load.
+  always loads one step and spends the **weapon card step**. When a functional
+  **Bridge** card exists it also spends **1 Bridge step on a failed crew
+  Captaincy-Cha check** and waives it on success; with no Bridge card there is no
+  Bridge step. The check uses the **best crew Captaincy-Cha on the card**
+  (`Cha + PB + CrewSkill - 5` vs DC 15) and the message names the roll and
+  whether the Bridge step was waived/spent. The roll never blocks the load.
   A **same-team hero** on the weapon card outranks the captain (use manual
   `Load`). When the weapon hero is on a **different team**, both options are
   shown: the hero's player can `Load` and the captain's player can `Captain Load`.

@@ -49,6 +49,12 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **GM Captain Load Bridge step + wildspace grounding fix (2026-12-12)**: the GM's
+  no-captain Captain Load spends a functional Bridge card step on a failed crew
+  Captaincy-Cha check and waives it on success (the load always succeeds; the
+  weapon step is always spent). Grounding is atmosphere-only, so wildspace sail
+  maxing and rudder trim are no longer blocked by `elevation = 0`. **Files:**
+  `ScenarioMap.tsx`, `docs/dev/21`. No migration.
 - **Lobby build badge (2026-12-12)**: the lobby title banner shows
   `build <short SHA>` lower-left (click reload; tooltip = full SHA/build time),
   inlined from `VERCEL_GIT_COMMIT_SHA` by `next.config`; `dev` locally. **Files:**
