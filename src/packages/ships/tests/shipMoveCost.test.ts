@@ -14,6 +14,7 @@ import {
   shipTurnDistance,
   spellSlotCostForHexes,
   splitSpeedAcrossSteps,
+  usefulSpellHexes,
 } from '@/packages/ships';
 
 const bands = [
@@ -47,6 +48,17 @@ describe('speed declaration', () => {
     expect(spellSlotCostForHexes(2, 75)).toBe(16); // round(7.5) = 8
     expect(spellSlotCostForHexes(-2, 75)).toBe(16);
     expect(spellSlotCostForHexes(1, 4)).toBe(1); // max(1, 0)
+  });
+
+  it('stops charging spell hexes at the 0/12 clamp', () => {
+    // previous 5, no free accel: only -5..+7 can change the speed.
+    expect(usefulSpellHexes({ previousSpeed: 5, accelDelta: 0, extraHexes: -10, acceleration: 0 })).toBe(-5);
+    expect(usefulSpellHexes({ previousSpeed: 5, accelDelta: 0, extraHexes: 10, acceleration: 0 })).toBe(7);
+    // previous 0 cannot be reduced below 0.
+    expect(usefulSpellHexes({ previousSpeed: 0, accelDelta: 0, extraHexes: -5, acceleration: 0 })).toBe(0);
+    // free accel moves the base, so the useful negative range shrinks/grows.
+    expect(usefulSpellHexes({ previousSpeed: 5, accelDelta: 2, extraHexes: -10, acceleration: 2 })).toBe(-7);
+    expect(usefulSpellHexes({ previousSpeed: 5, accelDelta: -2, extraHexes: -10, acceleration: 2 })).toBe(-3);
   });
 });
 

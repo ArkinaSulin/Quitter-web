@@ -49,6 +49,12 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Speed declaration: no spell slots past the 0/12 clamp (2026-12-12)**: the
+  spell-bought hexes used for the slot cost are clamped to the useful range
+  (negative stops at declared speed 0, positive at 12), so the panel/field stop
+  charging slots once the speed is clamped. New pure `usefulSpellHexes` helper +
+  tests. **Files:** `shipMoveCost.ts`, `SpeedDeclarationPanel.tsx`,
+  `shipMoveCost.test.ts`, docs. No migration.
 - **Declaration step: hidden unspent movement + player declaration popup
   (2026-12-12)**: the step-0 ship token first readout is `- / last round speed`
   (`-/-` when no previous speed), so the unspent movement (built from the secret

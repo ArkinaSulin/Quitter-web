@@ -550,8 +550,11 @@ declared = any integer 0..12                           (first ever declaration)
   12. A **first** declaration stores the internal sentinel `lastSpeed = -1` until
   the next round boundary, so a same-round re-declaration still counts as first
   and may pick any 0-12.
-- `spellHexes` is signed; cost = `|hexes| × max(1, round(mass/10))` spell slots.
-  The cost is informational for now (helmsman slot tracking is a future task).
+- `spellHexes` is signed; cost = `|useful hexes| × max(1, round(mass/10))` spell
+  slots. Only hexes that actually change the declared speed count: negative
+  hexes stop at the 0 floor and positive hexes at the 12 cap, so extra
+  spell-bought hexes beyond the clamp do not cost slots. The cost is
+  informational for now (helmsman slot tracking is a future task).
 - Speed is an integer in `0..12`; a ship that has never declared may pick any
   legal speed, ignoring acceleration.
 - **Declaration is mandatory before moving.** Every eligible wildspace ship must

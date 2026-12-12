@@ -73,6 +73,28 @@ export function spellSlotCostForHexes(extraHexes: number, mass: number): number 
   return Math.abs(Math.trunc(extraHexes)) * Math.max(1, Math.round((Number(mass) || 0) / 10));
 }
 
+/**
+ * The signed spell-bought hexes that can actually change the declared speed.
+ * Negative hexes stop at the 0 floor and positive hexes at the 12 cap, so
+ * wasted hexes beyond the clamp do not cost spell slots.
+ */
+export function usefulSpellHexes(args: {
+  previousSpeed: number;
+  accelDelta: number;
+  extraHexes: number;
+  acceleration: number;
+  maxSpeed?: number;
+}): number {
+  const accel = Math.max(0, Math.floor(args.acceleration));
+  const free = Math.max(-accel, Math.min(accel, Math.trunc(args.accelDelta)));
+  const base = Math.trunc(args.previousSpeed) + free;
+  const max = args.maxSpeed ?? SHIP_MAX_SPEED;
+  const minExtra = Math.max(-12, Math.min(0, -base));
+  const maxExtra = Math.min(12, Math.max(0, max - base));
+  const value = Math.max(minExtra, Math.min(maxExtra, Math.trunc(args.extraHexes)));
+  return value === 0 ? 0 : value;
+}
+
 /** Declared speed for a round. Free acceleration is capped by the derived accel. */
 export function declareSpeed(args: {
   previousSpeed: number;

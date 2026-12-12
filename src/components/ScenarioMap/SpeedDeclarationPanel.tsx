@@ -4,7 +4,16 @@
 // recipient is the Helm hero owner, else the Bridge hero owner, else the DM.
 
 import { useEffect, useState } from 'react';
-import { ShipRuntime, declareSpeed, effectiveMCForSpeed, effectiveTurnDistance, spellSlotCostForHexes, type ShipDerivedStats } from '@/packages/ships';
+import {
+  ShipRuntime,
+  declareSpeed,
+  effectiveMCForSpeed,
+  effectiveTurnDistance,
+  spellSlotCostForHexes,
+  usefulSpellHexes,
+  SHIP_MAX_SPEED,
+  type ShipDerivedStats,
+} from '@/packages/ships';
 import { DraggablePanel } from '@/components/shared/DraggablePanel';
 import { shipDisplayName } from './shipLabels';
 
@@ -98,15 +107,35 @@ export function SpeedDeclarationPanel({
     Math.max(0, Math.min(12, previousSpeed >= 0 ? previousSpeed : 5)),
   );
 
-  const declaredSpeed = firstDeclaration
-    ? Math.max(0, Math.min(12, Math.floor(directSpeed)))
-    : declareSpeed({
+  const freeAccel = Math.max(-maxAccel, Math.min(maxAccel, Math.trunc(accelDelta)));
+  const baseSpeed = Math.trunc(previousSpeed) + freeAccel;
+  // Wasted spell hexes beyond the 0/12 clamp must not cost slots.
+  const minExtraHexes = Math.max(-12, Math.min(0, -baseSpeed));
+  const maxExtraHexes = Math.min(12, Math.max(0, SHIP_MAX_SPEED - baseSpeed));
+  const effectiveExtraHexes = firstDeclaration
+    ? 0
+    : usefulSpellHexes({
       previousSpeed,
       accelDelta,
       extraHexes,
       acceleration: maxAccel,
     });
-  const spellSlots = firstDeclaration ? 0 : spellSlotCostForHexes(extraHexes, stats?.totalMass ?? 0);
+
+  useEffect(() => {
+    setExtraHexes(prev => Math.max(minExtraHexes, Math.min(maxExtraHexes, prev)));
+  }, [minExtraHexes, maxExtraHexes]);
+
+  const declaredSpeed = firstDeclaration
+    ? Math.max(0, Math.min(12, Math.floor(directSpeed)))
+    : declareSpeed({
+      previousSpeed,
+      accelDelta,
+      extraHexes: effectiveExtraHexes,
+      acceleration: maxAccel,
+    });
+  const spellSlots = firstDeclaration
+    ? 0
+    : spellSlotCostForHexes(effectiveExtraHexes, stats?.totalMass ?? 0);
   const baseMc = effectiveMCForSpeed(stats, declaredSpeed);
   const effectiveMc = effectiveTurnDistance(stats, declaredSpeed, ship.mcReduction ?? 0);
 
@@ -144,7 +173,12 @@ export function SpeedDeclarationPanel({
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-gray-400">Spell-bought hexes (+/-)</span>
-                <SignedIntField value={extraHexes} onChange={setExtraHexes} min={-12} max={12} />
+                <SignedIntField
+                  value={effectiveExtraHexes}
+                  onChange={setExtraHexes}
+                  min={minExtraHexes}
+                  max={maxExtraHexes}
+                />
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-gray-400">Spell slots</span>
@@ -174,7 +208,7 @@ export function SpeedDeclarationPanel({
           onClick={() => onDeclare({
             declaredSpeed,
             accelDelta: firstDeclaration ? 0 : accelDelta,
-            extraHexes: firstDeclaration ? 0 : extraHexes,
+            extraHexes: firstDeclaration ? 0 : effectiveExtraHexes,
           })}
           className="w-full rounded border border-amber-600 bg-amber-700/30 px-3 py-1.5 text-sm text-amber-200 hover:bg-amber-700/50 disabled:cursor-not-allowed disabled:opacity-40"
         >

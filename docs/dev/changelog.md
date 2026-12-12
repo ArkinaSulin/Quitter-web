@@ -1,5 +1,15 @@
 # QuiTTER Changelog
 
+## Speed declaration: no spell slots past the 0/12 clamp (2026-12-12)
+**Files:** src/packages/ships/lib/shipMoveCost.ts, src/packages/ships/tests/shipMoveCost.test.ts, src/components/ScenarioMap/SpeedDeclarationPanel.tsx, docs/dev/{21,changelog}.md, AGENTS.md
+
+- Spell-bought hexes are capped to the **useful** range before pricing: negative
+  hexes stop at the declared-speed floor of 0 and positive hexes at the 12 cap.
+  The spell-slot count no longer keeps growing when the declared speed is already
+  clamped (e.g. previous 5, no accel: the field stops at -5 and costs 5 x the
+  mass factor, not 12). The panel field and the submitted `extraHexes` use the
+  same useful value.
+
 ## Declaration step: hidden unspent movement + player declaration popup (2026-12-12)
 **Files:** src/packages/world/lib/placedShips.ts, src/components/ScenarioMap/{ScenarioMap,useCanvasDraw,ShipDeclarationWindow,TopBar}.tsx, docs/dev/{21,changelog}.md, AGENTS.md
 
