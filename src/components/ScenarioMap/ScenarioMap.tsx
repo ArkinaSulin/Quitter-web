@@ -70,7 +70,6 @@ import {
   spellSlotCostForHexes,
   shipCaptainBridgeAutoload,
   shipCardStepsRemaining,
-  batchShipWeaponLoad,
   helmTurnWindowActive,
   EMPTY_HELM_TURN_WINDOW,
   type ShipHelmTurnWindow,
@@ -94,7 +93,6 @@ import {
   shipCardCrewCount,
   shipCanSpendCardStep,
   spendCardSteps,
-  planShipWeaponAutoLoad,
   manualShipWeaponLoad,
   adjustStepBudget,
   SHIP_HULL_REPAIR_CAPACITY,
@@ -4209,7 +4207,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (approvedNegative) await logNegativeActions(text, heroes);
   }, [shipRuntime, units, myTeam, effectiveIsGM, shipStep, turnNumber, shipMode, alliances, currentTurnAlliance, execute, addError, logNegativeActions]);
 
-  const handleWeaponAutoLoad = useCallback(async (shipId: string, cardKey: string, approvedNegative = false) => {
+  const handleCaptainLoadOrder = useCallback(async (shipId: string, cardKey: string, approvedNegative = false) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     const build = ship?.snapshot?.build;
     if (!ship || !build) return;
@@ -4254,11 +4252,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       }
       const weaponSteps = shipCardStepsRemaining(ship, cardKey, turnNumber);
       const remainingReload = Math.max(0, card.weapon.reloadSteps - Math.max(0, Math.floor(reload.progress ?? 0)));
-      const loads = Math.min(weaponSteps, remainingReload);
-      if (loads <= 0) {
+      if (remainingReload <= 0) {
+        addError('That weapon is already loaded.');
+        return;
+      }
+      if (weaponSteps <= 0) {
         addError('No weapon card steps left on that card this turn.');
         return;
       }
+      // One reload step per captain order (the old batch auto-load is obsolete).
+      const loads = 1;
       // Cha waive: only when Cha + PB - 5 > 0. Success waives the captain
       // action and Bridge step; the weapon card steps are always spent.
       const chaBonus = captaincyBonusFor(captain, 'cha');
@@ -4275,7 +4278,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         addError(`${captain.unitName} has no actions left to order the load.`);
         return;
       }
-      const nextReload = batchShipWeaponLoad(reload, card.weapon.reloadSteps, loads);
+      const nextReload = manualShipWeaponLoad(reload, card.weapon.reloadSteps);
       const nextCardState = spendCardSteps(
         chaWaived ? (ship.cardState ?? {}) : bridgeUse!.next,
         cardKey,
@@ -4310,46 +4313,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
 
-    // No captain: the ordinary crew batch load (atmosphere only).
-    if (heroes.length > 0) {
-      addError('A hero on the card must order the load.');
-      return;
-    }
-    const actorTeam = shipCardFunctionHeroes(ship, units, cardKey)[0]?.team ?? shipOperatingTeam(ship, units, alliances);
-    if (!canActOnShipCard(actorTeam, alliances, currentTurnAlliance)) {
-      addError('You can only load or fire ship weapons during your alliance\'s turn.');
-      return;
-    }
-    if (shipMode !== 'atmosphere') {
-      addError('In wildspace the crew load automatically at the start of each step.');
-      return;
-    }
-    if (!fullCrew) {
-      addError('The weapon needs its full crew to load.');
-      return;
-    }
-    const plan = planShipWeaponAutoLoad(reload, {
-      reloadSteps: card.weapon.reloadSteps,
-      mode: 'atmosphere',
-      hasHero: false,
-      fullCrew: true,
-      cardStepsRemaining: shipCardStepsRemaining(ship, cardKey, turnNumber),
-    });
-    if (plan.loads <= 0) {
-      addMessage(`${card.weapon.name} has no card steps left this turn.`);
-      return;
-    }
-    const nextCardState = spendCardSteps(ship.cardState, cardKey, turnNumber, shipStep, shipMode, plan.loads);
-    const text = `${shipDisplayName(ship)} crew loaded ${card.weapon.name} (${plan.state.progress}/${card.weapon.reloadSteps}${plan.state.armed ? ', armed' : ''})`;
-    await execute('SHIP', [{
-      type: 'SHIP',
-      unitId: ship.id,
-      description: text,
-      changes: [
-        { field: 'reload', from: ship.reload ?? {}, to: { ...(ship.reload ?? {}), [cardKey]: plan.state } },
-        { field: 'cardState', from: ship.cardState ?? {}, to: nextCardState },
-      ],
-    }], text, { message: text });
+    // No captain: there is no crew batch load anymore. The weapon must be
+    // loaded by a hero on the card or ordered by the captain.
   }, [shipRuntime, units, myTeam, effectiveIsGM, shipMode, turnNumber, shipStep, alliances, currentTurnAlliance, execute, addError, addMessage, logNegativeActions]);
 
   const resolveShipShot = useCallback(async (shipId: string, cardKey: string, targetHex: Hex, approvedNegative = false) => {
@@ -10148,7 +10113,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             })}
           onFireWeapon={(cardKey, approvedNegative) => handleFireWeapon(shipWindow.id, cardKey, approvedNegative)}
           onLoadWeapon={(cardKey, approvedNegative) => void handleWeaponLoad(shipWindow.id, cardKey, approvedNegative)}
-          onAutoLoadWeapon={(cardKey, approvedNegative) => void handleWeaponAutoLoad(shipWindow.id, cardKey, approvedNegative)}
+          onCaptainLoadOrder={(cardKey, approvedNegative) => void handleCaptainLoadOrder(shipWindow.id, cardKey, approvedNegative)}
           canManageCrew={shipWindowCanManageCrew}
           canRedirectCrew={shipWindowCanRedirectCrew}
           canAwardCommandBonus={shipCanAwardCommandBonus}

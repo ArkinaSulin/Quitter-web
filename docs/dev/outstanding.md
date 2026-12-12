@@ -91,9 +91,10 @@ through the command log. See `21-ship-runtime.md`.
   bonus per card, consumed by that card's next d20 roll). The **Helmsman** check
   (control, ramming, barrel dodge, Best in ship skill) now uses the higher of Wis
   or Int; sail trimming is DC `20 − effective MC`.
-- **Later:** Charisma captaincy — encourage the crew to auto-load weapons up to
-  Cha times per turn, likely with a skill check/limit; intentionally separate
-  from the current automatic crew loading.
+- Charisma captaincy shipped as the `Order load` efficiency check: one reload
+  step per order, and a `Cha + PB − 5` DC 15 success restores the captain action
+  and Bridge step. The crew/captain batch auto-load was removed (no automatic
+  loading at turn/step start).
 - **Later:** Scenario Statistics crew rows — one row per distinct crew line under
   its ship, starting/lost troop/HP only, kills shown as `—`; crew damage
   attribution is intentionally deferred. Ships currently appear as one-troop,

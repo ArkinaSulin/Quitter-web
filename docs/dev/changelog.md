@@ -1,5 +1,21 @@
 # QuiTTER Changelog
 
+## Captain per-step load order; auto-load removed (2026-12-11)
+**Files:** src/components/ScenarioMap/{ScenarioMap,ShipWindow}.tsx, src/hooks/useGameEngine.ts, src/packages/ships/{lib/shipCombat.ts,tests/shipCombat.test.ts}, docs/dev/{21,outstanding,changelog}.md, AGENTS.md
+
+- **Captain `Order load` loads exactly one reload step** (was a batch of up to 5):
+  1 captain action + 1 Bridge step + 1 weapon card step. The Cha check
+  (`Cha + PB − 5` vs DC 15) still restores the captain action **and** the Bridge
+  step on success; on failure both are spent. A reload-1 ballista is one order by
+  design; a mangonel takes three.
+- **All automatic loading is removed**: no crew batch at the turn/step start, no
+  `Auto` button, no captain batch. Loading now only happens through a hero on the
+  card (`Load`, 1 action + 1 card step per step) or the captain's one-step order.
+- **Best in ship skill** now lists two Captaincy rows: **Captaincy-Int (Bridge)**
+  (Command bonus) and **Captaincy-Cha (Bridge)** (load-order check).
+- No migration; the removed auto-load was client/engine only. `planShipWeaponAutoLoad`
+  and its tests are deleted.
+
 ## Ship HP bar, ground/roof/air ship occupancy, hidden-token rules, ship sight (2026-12-11)
 **Files:** src/components/ScenarioMap/{ScenarioMap.tsx,useCanvasDraw.ts}, src/packages/world/lib/{placedShips.ts,mapGeometry.ts}, src/packages/movement/lib/{flying.ts,mapStructures.ts}, docs/dev/{03,11,21,changelog}.md, AGENTS.md
 

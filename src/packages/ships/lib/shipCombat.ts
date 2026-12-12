@@ -192,50 +192,6 @@ export function batchShipWeaponLoad(
   return { progress, armed: progress >= needed };
 }
 
-export interface ShipWeaponAutoLoadArgs {
-  reloadSteps: number;
-  mode: 'atmosphere' | 'wildspace';
-  hasHero: boolean;
-  fullCrew: boolean;
-  /** Card steps left on this card this turn/step. */
-  cardStepsRemaining: number;
-}
-
-export interface ShipWeaponAutoLoadPlan {
-  state: ShipWeaponReloadState;
-  loads: number;
-}
-
-/**
- * Crew auto-load for a weapon card. A hero on the card suppresses auto-load
- * (the hero must click Load/Fire and spend actions). In wildspace the crew load
- * one step per ship step; in atmosphere they load up to the remaining card
- * steps (max 5) at the start of the ship's turn.
- */
-export function planShipWeaponAutoLoad(
-  state: ShipWeaponReloadState | null | undefined,
-  args: ShipWeaponAutoLoadArgs,
-): ShipWeaponAutoLoadPlan {
-  const base: ShipWeaponReloadState = {
-    progress: Math.max(0, Math.floor(state?.progress ?? 0)),
-    armed: !!state?.armed,
-  };
-  const reloadSteps = Math.max(0, Math.floor(args.reloadSteps));
-  if (args.hasHero || !args.fullCrew || base.armed) return { state: base, loads: 0 };
-  if (reloadSteps === 0) return { state: { progress: 0, armed: true }, loads: 0 };
-  const remainingProgress = Math.max(0, reloadSteps - base.progress);
-  const remainingSteps = Math.max(0, Math.floor(args.cardStepsRemaining));
-  const loads = args.mode === 'atmosphere'
-    ? Math.min(remainingSteps, remainingProgress)
-    : Math.min(1, remainingSteps, remainingProgress);
-  if (loads <= 0) return { state: base, loads: 0 };
-  const progress = base.progress + loads;
-  return {
-    state: { progress, armed: progress >= reloadSteps },
-    loads,
-  };
-}
-
 export interface ShipWeaponCard {
   key: string;
   weapon: ShipWeapon;

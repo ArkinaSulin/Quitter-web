@@ -4,7 +4,6 @@ import {
   batchShipWeaponLoad,
   fireShipWeapon,
   manualShipWeaponLoad,
-  planShipWeaponAutoLoad,
   pickShipComponent,
   rollShipDamage,
   shipArcAllowed,
@@ -201,39 +200,6 @@ describe('batchShipWeaponLoad', () => {
       progress: 0,
       armed: true,
     });
-  });
-});
-
-describe('planShipWeaponAutoLoad', () => {
-  const base = { reloadSteps: 4,
-    maxTargets: 1, numberOfAttacks: 1, grapple: false, ramType: 'none' as const, fullCrew: true, hasHero: false, cardStepsRemaining: 5 };
-
-  it('loads one step per ship step in wildspace', () => {
-    expect(planShipWeaponAutoLoad({ progress: 0, armed: false }, { ...base, mode: 'wildspace' })).toEqual({
-      state: { progress: 1, armed: false },
-      loads: 1,
-    });
-  });
-
-  it('batches up to the remaining card steps at the start of an atmosphere turn', () => {
-    expect(planShipWeaponAutoLoad({ progress: 0, armed: false }, { ...base, mode: 'atmosphere' })).toEqual({
-      state: { progress: 4, armed: true },
-      loads: 4,
-    });
-  });
-
-  it('a hero on the card suppresses auto-load', () => {
-    expect(planShipWeaponAutoLoad(
-      { progress: 1, armed: false },
-      { ...base, mode: 'wildspace', hasHero: true },
-    )).toEqual({ state: { progress: 1, armed: false }, loads: 0 });
-  });
-
-  it('never loads more than the remaining card steps', () => {
-    expect(planShipWeaponAutoLoad(
-      { progress: 0, armed: false },
-      { ...base, reloadSteps: 5, mode: 'atmosphere', cardStepsRemaining: 1 },
-    )).toEqual({ state: { progress: 1, armed: false }, loads: 1 });
   });
 });
 

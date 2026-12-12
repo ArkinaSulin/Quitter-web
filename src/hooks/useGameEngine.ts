@@ -17,15 +17,8 @@ import { subscribeCommandLog } from '@/hooks/useCommandLogRows';
 import { ActionType, SubStep, CommandLogRow, UndoState, parseSubSteps } from '@/packages/infra';
 import { getActiveGroups, advanceTurn, advanceShipStep } from '@/packages/world';
 import {
-  cardStepsRemaining,
   clearCommandBonuses,
-  planShipWeaponAutoLoad,
-  shipCardCrewCount,
-  shipCardLeaderTeam,
   shipHelmOwner,
-  shipHeroesOnCard,
-  shipWeaponCards,
-  spendCardSteps,
   type ShipRuntime,
 } from '@/packages/ships';
 import { UnitEffect, GroundEffect } from '@/types/gameProtocol';
@@ -1320,66 +1313,6 @@ export function useGameEngine({
           subSteps.push({
             type: 'SHIP',
             description: `${ship.name} movement resets`,
-            unitId: ship.id,
-            changes,
-          });
-        }
-      }
-
-      // Ship weapons auto-load for a full crew with no hero on the card. In
-      // wildspace that is one step per ship step; in atmosphere the crew batch
-      // up to five loads at the start of the ship's turn. An armed weapon stays
-      // armed. A hero on the card suppresses auto-load (the hero must order
-      // loads/fires and spend actions).
-      for (const ship of args.ships ?? []) {
-        if (ship.isDeleted || !ship.snapshot?.build) continue;
-        const cards = shipWeaponCards(ship.snapshot.build);
-        if (cards.length === 0) continue;
-        const nextReload = { ...(ship.reload ?? {}) };
-        let nextCardState = { ...(ship.cardState ?? {}) };
-        const mode = wildspace ? 'wildspace' as const : 'atmosphere' as const;
-        let reloadChanged = false;
-        let cardStateChanged = false;
-        for (const card of cards) {
-          // Weapon control is per card: its leader's side clocks the crew
-          // auto-load, independently of the helmsman. Hero on the card still
-          // suppresses auto-load (manual load spends a hero action).
-          const leaderTeam = shipCardLeaderTeam(ship, args.units, card.key);
-          const leaderGroup = leaderTeam ? allianceOf(leaderTeam, args.alliances) : null;
-          if (leaderGroup !== next) continue;
-          const heroes = shipHeroesOnCard(ship, args.units, card.key);
-          const fullCrew = shipCardCrewCount(ship, args.units, card.key) >= Math.ceil(card.crew);
-          const prev = nextReload[card.key] ?? { progress: 0, armed: false };
-          const plan = planShipWeaponAutoLoad(prev, {
-            reloadSteps: card.weapon.reloadSteps,
-            mode,
-            hasHero: heroes.length > 0,
-            fullCrew,
-            cardStepsRemaining: cardStepsRemaining(nextCardState, card.key, newTurnNumber),
-          });
-          if (plan.state.progress !== (prev.progress ?? 0) || plan.state.armed !== !!prev.armed) {
-            nextReload[card.key] = plan.state;
-            reloadChanged = true;
-          }
-          if (plan.loads > 0) {
-            nextCardState = spendCardSteps(
-              nextCardState,
-              card.key,
-              newTurnNumber,
-              newStep,
-              mode,
-              plan.loads,
-            );
-            cardStateChanged = true;
-          }
-        }
-        if (reloadChanged || cardStateChanged) {
-          const changes: { field: string; from: unknown; to: unknown }[] = [];
-          if (reloadChanged) changes.push({ field: 'reload', from: ship.reload ?? {}, to: nextReload });
-          if (cardStateChanged) changes.push({ field: 'cardState', from: ship.cardState ?? {}, to: nextCardState });
-          subSteps.push({
-            type: 'SHIP',
-            description: `${ship.name} reloads`,
             unitId: ship.id,
             changes,
           });

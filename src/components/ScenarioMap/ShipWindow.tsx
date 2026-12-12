@@ -100,7 +100,7 @@ export interface ShipWindowProps {
   boardedHeroes: BoardedHero[];
   onFireWeapon: (cardKey: string, approvedNegative?: boolean) => void;
   onLoadWeapon: (cardKey: string, approvedNegative?: boolean) => void;
-  onAutoLoadWeapon: (cardKey: string, approvedNegative?: boolean) => void;
+  onCaptainLoadOrder: (cardKey: string, approvedNegative?: boolean) => void;
   canManageCrew: boolean;
   /** Viewer may open Send/Empty on any card (captain, helmsman or DM). */
   canRedirectCrew?: boolean;
@@ -163,7 +163,7 @@ export function ShipWindow({
   boardedHeroes,
   onFireWeapon,
   onLoadWeapon,
-  onAutoLoadWeapon,
+  onCaptainLoadOrder,
   canManageCrew,
   canRedirectCrew = false,
   canAwardCommandBonus,
@@ -246,7 +246,7 @@ export function ShipWindow({
     noCardSteps: boolean;
   } | null>(null);
   const [cardActionConfirm, setCardActionConfirm] = useState<{
-    kind: 'sail' | 'rudder' | 'weapon-load' | 'weapon-fire' | 'weapon-auto' | 'repair' | 'command-bonus';
+    kind: 'sail' | 'rudder' | 'weapon-load' | 'weapon-fire' | 'captain-load' | 'repair' | 'command-bonus';
     cardKey: string;
     delta?: 1 | -1;
     /** Repair only: damaged card to restore, or null for hull HP only. */
@@ -382,7 +382,7 @@ export function ShipWindow({
     if (best) {
       cardChecks[card.key] = {
         ...best,
-        // Bridge / Captaincy is Int + PB - 5 (crew keep CrewSkill).
+        // Bridge Captaincy is Int + PB - 5; Cha drives the load-order check.
         bonus: card.kind === 'bridge' ? best.bonus - 5 : best.bonus,
         label: shipStationCheckLabel(card.kind),
       };
@@ -412,7 +412,8 @@ export function ShipWindow({
     { label: 'Repair (Hull)', stats: ['str'] },
     { label: 'Weapon handling', stats: ['dex'] },
     { label: 'Sail maxing (Sail)', stats: ['con'] },
-    { label: 'Captaincy (Bridge)', stats: ['int'], adjust: -5 },
+    { label: 'Captaincy-Int (Bridge)', stats: ['int'], adjust: -5 },
+    { label: 'Captaincy-Cha (Bridge)', stats: ['cha'], adjust: -5 },
     { label: 'Sail trimming (Rudder)', stats: ['int'] },
     { label: 'Helmsmanship (Helm)', stats: ['wis', 'int'] },
   ];
@@ -473,7 +474,6 @@ export function ShipWindow({
       0,
       card.weapon.reloadSteps - Math.max(0, Math.floor(reload.progress ?? 0)),
     );
-    const batchLoads = Math.min(weaponSteps, remainingReload);
     const bridgeSteps = captainCardKey
       ? shipCanSpendCardStep(ship, captainCardKey, turnNumber, shipStep, shipMode)
       : false;
@@ -550,49 +550,39 @@ export function ShipWindow({
         });
       }
       if (bridgeCaptain && captainCardKey) {
-        const autoTitle = baseTitle
+        // Captain order: one reload step per action + Bridge step + weapon card
+        // step. The Cha check can restore the action and Bridge step on success.
+        const captainTitle = baseTitle
           ?? (sameTeamHero
             ? 'A same-team hero on the card controls this weapon; use Load.'
             : !fullCrew
               ? 'The weapon needs its full crew to load.'
               : !viewerCanSpendCaptain
                 ? 'Only the captain\'s player or the DM can spend the captain\'s action.'
-                : batchLoads <= 0
-                  ? 'No weapon card steps left on that card this turn.'
-                  : undefined);
+                : remainingReload <= 0
+                  ? 'That weapon is already loaded.'
+                  : weaponSteps <= 0
+                    ? 'No weapon card steps left on that card this turn.'
+                    : undefined);
         actions.push({
-          label: 'Auto',
+          label: 'Order load',
           canUse: !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
-            && fullCrew && viewerCanSpendCaptain && !sameTeamHero && batchLoads > 0,
-          title: autoTitle,
+            && fullCrew && viewerCanSpendCaptain && !sameTeamHero
+            && remainingReload > 0 && weaponSteps > 0,
+          title: captainTitle,
           onUse: () => {
             const needsApproval = !captainActionReady || !bridgeSteps;
             if (needsApproval) {
               setCardActionConfirm({
-                kind: 'weapon-auto',
+                kind: 'captain-load',
                 cardKey: card.key,
                 names: captainActionReady ? [] : [bridgeCaptain.unitName],
                 noCardSteps: !bridgeSteps,
               });
               return;
             }
-            onAutoLoadWeapon(card.key);
+            onCaptainLoadOrder(card.key);
           },
-        });
-      } else if (!bridgeCaptain && heroes.length === 0) {
-        // No captain and no hero: the ordinary crew batch load (atmosphere only).
-        const crewTitle = baseTitle
-          ?? (!fullCrew
-            ? 'The weapon needs its full crew to load.'
-            : shipMode === 'atmosphere'
-              ? (!stepsAvailable ? 'No card steps left on that card this turn.' : undefined)
-              : 'In wildspace the crew load automatically at the start of each step.');
-        actions.push({
-          label: 'Auto',
-          canUse: !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
-            && fullCrew && shipMode === 'atmosphere' && stepsAvailable,
-          title: crewTitle,
-          onUse: () => onAutoLoadWeapon(card.key),
         });
       }
     }
@@ -1157,8 +1147,8 @@ export function ShipWindow({
                     ? 'Grant command bonus'
                     : cardActionConfirm.kind === 'weapon-fire'
                       ? 'Fire the weapon'
-                      : cardActionConfirm.kind === 'weapon-auto'
-                        ? 'Captain order: load the weapon'
+                      : cardActionConfirm.kind === 'captain-load'
+                        ? 'Captain order: load one step'
                         : 'Load the weapon'}
           </div>
           <p className="mb-2 rounded border border-amber-600/60 bg-amber-900/30 px-2 py-1 text-[11px] text-amber-200">
@@ -1184,7 +1174,7 @@ export function ShipWindow({
                 else if (confirm.kind === 'repair') onRepair(confirm.cardKey, confirm.repairTarget ?? null, true);
                 else if (confirm.kind === 'command-bonus') onAwardCommandBonus?.(confirm.cardKey, true);
                 else if (confirm.kind === 'weapon-fire') onFireWeapon(confirm.cardKey, true);
-                else if (confirm.kind === 'weapon-auto') onAutoLoadWeapon?.(confirm.cardKey, true);
+                else if (confirm.kind === 'captain-load') onCaptainLoadOrder?.(confirm.cardKey, true);
                 else onLoadWeapon(confirm.cardKey, true);
               }}
               className="rounded border border-amber-600 px-2 py-1 text-xs text-amber-200 hover:bg-amber-700/30"
