@@ -1,5 +1,27 @@
 # QuiTTER Changelog
 
+## Ship card actions without a hero, rule-based turn gate, per-side pool refill (2026-12-11)
+**Files:** src/components/ScenarioMap/{ShipWindow,ScenarioMap}.tsx, src/hooks/useGameEngine.ts, docs/dev/{21,changelog}.md, AGENTS.md
+
+- **DM operates any card without a hero.** The effective GM may fire, load,
+  crew auto-load, max sails, trim the rudder, repair and ram with no hero on the
+  card/captain/helmsman; no hero action is spent (there is none). Crew rules are
+  unchanged (full crew to load, crew present, 3 on the Hull), skill checks use the
+  best crew skill on the card, card steps/reload/repair kit still apply, command
+  bonus stays captain-only and ram still needs a target.
+- **Turn gate is rule-based for everyone.** The weapon/card action gate now
+  follows the **ship's operating side** (helm hero, else same-alliance bridge
+  hero, else crew team), never the viewer: the DM no longer auto-bypasses it, and
+  `canControlShip` for the DM also requires the ship's alliance turn (free play
+  exempt).
+- **Pool refill bug fixed.** `mpSpent`/`fpSpent` used to clear at the round
+  boundary (always the first alliance's turn), so a yellow-crewed ship refilled
+  on the blue turn. They now clear when the **ship's own alliance turn begins**,
+  the same mechanic as unit/hero pools; ownerless ships fall back to the round
+  boundary.
+- Only client logic changed; no migration. `bestShipActorBonus` already reads
+  crew skill, so no skill-rule change.
+
 ## Ship Editor: readable number fields and wider weapon names (2026-12-11)
 **Files:** app/globals.css, src/components/ShipEditor/ShipEditor.tsx, docs/dev/{16,changelog}.md, AGENTS.md
 

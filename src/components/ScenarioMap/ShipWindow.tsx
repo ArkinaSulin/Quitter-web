@@ -489,7 +489,7 @@ export function ShipWindow({
           ? 'Only the firing hero\'s player or the DM can spend that hero\'s action.'
           : crewCount <= 0
             ? 'No crew is manning that weapon.'
-            : firePayers.length === 0
+            : firePayers.length === 0 && !isGM
               ? 'No hero on the card, captain, or helmsman to fire the weapon.'
               : !stepsAvailable && fireZeroActionNames.length === 0
                 ? 'No card steps left on that card this turn.'
@@ -497,7 +497,7 @@ export function ShipWindow({
       actions.push({
         label: 'Fire',
         canUse: !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
-          && crewCount > 0 && firePayers.length > 0 && viewerCanSpendFire
+          && crewCount > 0 && (firePayers.length > 0 || isGM) && viewerCanSpendFire
           && (stepsAvailable || firePayers.length > 0),
         title: fireTitle,
         onUse: () => {
@@ -516,7 +516,7 @@ export function ShipWindow({
         },
       });
     } else {
-      if (heroes.length > 0) {
+      if (heroes.length > 0 || isGM) {
         const loadTitle = baseTitle
           ?? (!fullCrew
             ? 'The weapon needs its full crew to load.'
@@ -720,7 +720,7 @@ export function ShipWindow({
         if (!authorized) return 'Only a hero on the card, the captain, a helmsman (when no captain exists), or the DM can work this card.';
         if (present <= 0) return 'No crew on this card.';
         if (locked) return lockLabel;
-        if (payers.length === 0) return 'No hero on the card, captain, or helmsman to spend an action.';
+        if (payers.length === 0 && !isGM) return 'No hero on the card, captain, or helmsman to spend an action.';
         return shipActionNeedsCardStepTitle;
       };
       if (component.name === 'Sail') {
@@ -820,7 +820,7 @@ export function ShipWindow({
       }
     }
     for (const key of ramCardKeys) {
-      const ramPayerReady = (commandHero?.actionsAvailable ?? 0) >= 1;
+      const ramPayerReady = isGM || (commandHero?.actionsAvailable ?? 0) >= 1;
       const stepsAvailable = shipCanSpendCardStep(ship, key, turnNumber, shipStep, shipMode);
       const ramTitle = readOnly
         ? undefined

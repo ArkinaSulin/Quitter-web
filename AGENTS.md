@@ -49,6 +49,14 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Ship card actions without a hero, rule-based turn gate, per-side pool refill
+  (2026-12-11)**: the effective GM may use any ship card action with no hero
+  (fire/load/auto/sail/trim/repair/ram), spending no hero action; crew, skills,
+  card steps, reload and the repair kit are unchanged. The turn gate follows the
+  **ship's operating side** for everyone (the DM no longer auto-bypasses it), and
+  `mpSpent`/`fpSpent` now refill when the **ship's own alliance turn begins**
+  instead of at the round boundary. **Files:** `ShipWindow.tsx`,
+  `ScenarioMap.tsx`, `useGameEngine.ts`, `docs/dev/21`. No migration.
 - **Ship Editor: readable number fields and wider weapon names (2026-12-11)**:
   `.ship-num-input` is **3rem** (spinner + 1-2 digits) with a documented 4.5rem
   `wide` variant for 3-digit authored fields, composition Input cells cap at

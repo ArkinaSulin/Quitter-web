@@ -528,7 +528,20 @@ function shipControlTeam(ship: ShipRuntime, units: Unit[], alliances: Record<str
   return null;
 }
 
-/** A player may move a ship when they control it during its alliance's turn. */
+/**
+ * The side a ship acts for: helm hero, else the same-alliance bridge hero, else
+ * its NPC crew team. Used where a merchant/crew-only ship has no hero (the DM
+ * operating it, the ship's own turn gate and its pool refill).
+ */
+function shipOperatingTeam(ship: ShipRuntime, units: Unit[], alliances: Record<string, AllianceGroup>): string | null {
+  return shipControlTeam(ship, units, alliances)
+    ?? shipHelmOwner(ship, units).team
+    ?? ship.crewTeam
+    ?? null;
+}
+
+/** A ship may act during its own alliance's turn or in free play. The GM does
+ *  not bypass the turn gate; control is rule-based for everyone. */
 function canControlShip(
   ship: ShipRuntime,
   units: Unit[],
@@ -537,7 +550,10 @@ function canControlShip(
   isGM: boolean,
   currentTurnAlliance: AllianceGroup | null,
 ): boolean {
-  if (isGM) return true;
+  if (isGM) {
+    if (currentTurnAlliance === null) return true;
+    return shipOwnerAlliance(ship, units, alliances) === currentTurnAlliance;
+  }
   const controlTeam = shipControlTeam(ship, units, alliances);
   if (!controlTeam || !myTeam || controlTeam !== myTeam) return false;
   // Free play keeps the piloting rule but has no alliance turn/limits.
@@ -545,14 +561,13 @@ function canControlShip(
   return shipOwnerAlliance(ship, units, alliances) === currentTurnAlliance;
 }
 
-/** A player may order a ship card action when their side holds the turn. */
+/** A ship card action may be ordered when its side holds the turn. */
 function canActOnShipCard(
   actorTeam: string | null | undefined,
   alliances: Record<string, AllianceGroup>,
   currentTurnAlliance: AllianceGroup | null,
-  isGM: boolean,
 ): boolean {
-  if (isGM || currentTurnAlliance === null) return true;
+  if (currentTurnAlliance === null) return true;
   return !!actorTeam && allianceOf(actorTeam, alliances) === currentTurnAlliance;
 }
 
@@ -2983,7 +2998,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     const payers = shipCardFunctionHeroes(ship, units, cardKey);
-    if (payers.length === 0) {
+    if (payers.length === 0 && !effectiveIsGM) {
       addError('No hero on the card, captain, or helmsman to spend an action.');
       return;
     }
@@ -3058,7 +3073,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     const payers = shipCardFunctionHeroes(ship, units, cardKey);
-    if (payers.length === 0) {
+    if (payers.length === 0 && !effectiveIsGM) {
       addError('No hero on the card, captain, or helmsman to spend an action.');
       return;
     }
@@ -3657,7 +3672,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     const payer = shipCommandHero(ship, units);
-    if (!payer || (payer.actionsAvailable ?? 0) < 1) {
+    if (!effectiveIsGM && (!payer || (payer.actionsAvailable ?? 0) < 1)) {
       addError('No helm or bridge hero has an action available to ram.');
       return;
     }
@@ -3689,7 +3704,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const actor = bestHelmActorBonus(ship, units);
     if (!actor) { addError('No crew or hero is manning the helm.'); return; }
     const payer = shipCommandHero(ship, units);
-    if (!payer || (payer.actionsAvailable ?? 0) < 1) {
+    if (!effectiveIsGM && (!payer || (payer.actionsAvailable ?? 0) < 1)) {
       addError('No helm or bridge hero has an action available to ram.');
       return;
     }
@@ -3767,12 +3782,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       subSteps.push(...heroSteps);
     };
 
-    const subSteps: SubStep[] = [{
+    const subSteps: SubStep[] = payer ? [{
       type: 'OTHER_ACTION',
       unitId: payer.id,
       description: `${payer.unitName} spent an action ramming`,
       changes: [{ field: 'actionsAvailable', from: payer.actionsAvailable, to: payer.actionsAvailable - 1 }],
-    }];
+    }] : [];
     if (hit) {
       const t = applyShipDamage(target, targetDamage);
       const a = applyShipDamage(ship, selfDamage);
@@ -3911,8 +3926,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     && (effectiveIsGM || (!!myTeam && shipCommandCaptain.team === myTeam));
   // Weapon buttons disable outside the viewer's alliance turn; handlers below
   // still enforce the paying actor's side.
-  const shipWeaponActionsAllowed = effectiveIsGM || currentTurnAlliance === null
-    || (!!myTeam && allianceOf(myTeam, alliances) === currentTurnAlliance);
+  // The ship acts on its own alliance's turn. The gate is rule-based for the
+  // DM too: it follows the ship's operating side (helm/crew), never the viewer.
+  const shipOperatingAlliance = shipWindow
+    ? (() => {
+        const team = shipOperatingTeam(shipWindow, units, alliances);
+        return team ? allianceOf(team, alliances) : null;
+      })()
+    : null;
+  const shipWeaponActionsAllowed = currentTurnAlliance === null
+    || (!!shipOperatingAlliance && shipOperatingAlliance === currentTurnAlliance);
   const shipCanRam = !!shipWindow && !controlsLocked
     && canControlShip(shipWindow, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance);
   const shipRamTargetAvailable = !!shipWindow
@@ -4003,7 +4026,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     const payers = shipCardFunctionHeroes(ship, units, cardKey);
-    if (payers.length === 0) {
+    if (payers.length === 0 && !effectiveIsGM) {
       addError('No hero on the card, captain, or helmsman to fire the weapon.');
       return;
     }
@@ -4011,7 +4034,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Only the firing hero\'s player or the DM can spend that hero\'s action.');
       return;
     }
-    if (!canActOnShipCard(payers[0]?.team ?? myTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
+    if (!canActOnShipCard(payers[0]?.team ?? shipOperatingTeam(ship, units, alliances), alliances, currentTurnAlliance)) {
       addError('You can only load or fire ship weapons during your alliance\'s turn.');
       return;
     }
@@ -4037,7 +4060,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     const heroes = shipHeroesOnCard(ship, units, cardKey);
-    if (heroes.length === 0) {
+    if (heroes.length === 0 && !effectiveIsGM) {
       addError('Crew auto-load this weapon; a hero is needed to order a manual load.');
       return;
     }
@@ -4045,7 +4068,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Only the hero\'s player or the DM can spend that hero\'s action.');
       return;
     }
-    if (!canActOnShipCard(heroes[0]?.team ?? myTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
+    if (!canActOnShipCard(heroes[0]?.team ?? shipOperatingTeam(ship, units, alliances), alliances, currentTurnAlliance)) {
       addError('You can only load or fire ship weapons during your alliance\'s turn.');
       return;
     }
@@ -4119,7 +4142,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         addError('A same-team hero on the weapon card controls this weapon; use Load instead.');
         return;
       }
-      if (!canActOnShipCard(captain.team ?? myTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
+      if (!canActOnShipCard(captain.team ?? shipOperatingTeam(ship, units, alliances), alliances, currentTurnAlliance)) {
         addError('You can only load or fire ship weapons during your alliance\'s turn.');
         return;
       }
@@ -4194,8 +4217,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('A hero on the card must order the load.');
       return;
     }
-    const actorTeam = shipCardFunctionHeroes(ship, units, cardKey)[0]?.team ?? myTeam;
-    if (!canActOnShipCard(actorTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
+    const actorTeam = shipCardFunctionHeroes(ship, units, cardKey)[0]?.team ?? shipOperatingTeam(ship, units, alliances);
+    if (!canActOnShipCard(actorTeam, alliances, currentTurnAlliance)) {
       addError('You can only load or fire ship weapons during your alliance\'s turn.');
       return;
     }
@@ -4251,7 +4274,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     const payers = shipCardFunctionHeroes(attacker, units, cardKey);
-    if (payers.length === 0) {
+    if (payers.length === 0 && !effectiveIsGM) {
       addError('No hero on the card, captain, or helmsman to fire the weapon.');
       setShipFireMode(null);
       return;
@@ -4261,8 +4284,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       setShipFireMode(null);
       return;
     }
-    const actorTeam = payers[0]?.team ?? myTeam;
-    if (!canActOnShipCard(actorTeam, alliances, currentTurnAlliance, effectiveIsGM)) {
+    const actorTeam = payers[0]?.team ?? shipOperatingTeam(attacker, units, alliances);
+    if (!canActOnShipCard(actorTeam, alliances, currentTurnAlliance)) {
       addError('You can only load or fire ship weapons during your alliance\'s turn.');
       setShipFireMode(null);
       return;

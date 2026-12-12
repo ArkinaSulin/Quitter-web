@@ -22,6 +22,7 @@ import {
   planShipWeaponAutoLoad,
   shipCardCrewCount,
   shipCardLeaderTeam,
+  shipHelmOwner,
   shipHeroesOnCard,
   shipWeaponCards,
   spendCardSteps,
@@ -1264,15 +1265,22 @@ export function useGameEngine({
       );
 
       // Ships reset their per-step movement spend on every step boundary. The
-      // rudder trim and the sail check locks last until the END of the turn, so
-      // they clear only when the turn number actually advances.
+      // movement pools follow the SAME mechanic as units and heroes: they refill
+      // when the ship's own alliance turn begins, not at the round boundary
+      // (which is always the first alliance's turn). Rudder trim and the sail
+      // check locks last until the END of the turn, so they clear only when the
+      // turn number actually advances.
       const turnAdvanced = newTurnNumber !== args.turnNumber;
       for (const ship of args.ships ?? []) {
         if (ship.isDeleted) continue;
         const changes: { field: string; from: unknown; to: unknown }[] = [];
+        const shipTeam = shipHelmOwner(ship, args.units).team ?? ship.crewTeam ?? ship.team ?? null;
+        const shipAlliance = shipTeam ? allianceOf(shipTeam, args.alliances) : null;
+        const shipSideActive = !!shipAlliance && activeGroups.includes(shipAlliance);
+        const shipTurnBegins = shipSideActive ? shipAlliance === next : turnAdvanced;
         if (ship.speedSpent) changes.push({ field: 'speedSpent', from: ship.speedSpent, to: 0 });
-        if (turnAdvanced && ship.mpSpent) changes.push({ field: 'mpSpent', from: ship.mpSpent, to: 0 });
-        if (turnAdvanced && ship.fpSpent) changes.push({ field: 'fpSpent', from: ship.fpSpent, to: 0 });
+        if (shipTurnBegins && ship.mpSpent) changes.push({ field: 'mpSpent', from: ship.mpSpent, to: 0 });
+        if (shipTurnBegins && ship.fpSpent) changes.push({ field: 'fpSpent', from: ship.fpSpent, to: 0 });
         if (turnAdvanced && ship.mcReduction) changes.push({ field: 'mcReduction', from: ship.mcReduction, to: 0 });
         // turnsSinceFacing is a pure "hexes since the last facing change"
         // counter. It persists across steps/turns; only a real turn resets it.

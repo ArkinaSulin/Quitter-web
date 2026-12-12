@@ -161,7 +161,10 @@ A ship may have three pools (`shipMoveCost.ts`, `shipGround.ts`):
 
 MP and FP **drain together**: spending one also drains the other by
 `floor(spent × ratio)`, default ratio 1 (`ship_atmosphere_pool_ratio`). Both
-reset at end of turn; display floors fractions to integers.
+refill when the **ship's own alliance turn begins**, the same mechanic as unit
+and hero pools — not at the round boundary (which is always the first
+alliance's turn). A ship with no operating side falls back to the round
+boundary. Display floors fractions to integers.
 
 Movement uses **MP only when it starts and ends grounded** (on the hex surface,
 including structure tops). Any takeoff/landing move that touches the air uses
@@ -196,8 +199,9 @@ morale auras.
 
 A ship is controlled by its **control team**: the Helm hero’s team; otherwise the
 captain’s team when the helm crew belongs to the same alliance. That player (or
-the DM) may drag/move the ship during the ship’s alliance turn. Free play keeps
-the same piloting rule but has no turn/movement limits. A single click selects a
+the DM) may drag/move the ship during the ship’s alliance turn. The turn gate is
+**rule-based for everyone**: the ship acts on its own alliance’s turn, and the
+DM does not bypass it (free play exempt). A single click selects a
 ship; **double-click opens the ship window** (a unit token on the hex wins the
 double-click). While Fire or Ram targeting is active, double-click is ignored so
 it cannot open the window mid-shot. **Hovering a ship image** shows a compact
@@ -206,6 +210,16 @@ no meaning in atmosphere), effective MC (after rudder trim) and **Declared
 speed** in wildspace or **Atmosphere speed** in atmosphere. Units win the hover
 when they overlap the ship; hidden ships (and fogged ships for players) show no
 tooltip.
+
+**Card actions without a hero (DM).** The effective GM may order any ship card
+action — fire, load, crew auto-load, sail max, rudder trim, repair, ram — with
+**no hero** on the card, captain or helmsman. No hero action is spent (there is
+none); when heroes are present the normal payer logic still applies. **Crew rules
+are unchanged**: full crew to load, crew present to fire/sail/trim, three crew on
+the Hull to repair; skill checks use the **best crew skill on the card**; card
+steps, reload cycles and the repair kit still apply; the ship’s own alliance must
+hold the turn. Command bonus stays captain-only and ram still needs a valid
+target.
 
 **Free Move / turn 0.** When the scenario Free Move toggle is on (or turn 0 free
 play), a controlled ship may be picked up and dropped on any on-grid hex. This is
