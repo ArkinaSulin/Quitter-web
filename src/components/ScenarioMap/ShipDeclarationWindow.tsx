@@ -23,11 +23,12 @@ export interface DeclarationRow {
 interface Props {
   rows: DeclarationRow[];
   turnNumber: number;
+  isGM: boolean;
   onOpenShip: (shipId: string) => void;
   onClose: () => void;
 }
 
-export function ShipDeclarationWindow({ rows, turnNumber, onOpenShip, onClose }: Props) {
+export function ShipDeclarationWindow({ rows, turnNumber, isGM, onOpenShip, onClose }: Props) {
   const missing = rows.filter(row => !row.assigned).length;
   return (
     <DraggablePanel
@@ -42,8 +43,9 @@ export function ShipDeclarationWindow({ rows, turnNumber, onOpenShip, onClose }:
     >
       <div className="space-y-2 p-3 text-xs">
         <p className="text-[10px] text-amber-200/80">
-          Speeds stay hidden until you click End Declaration. Hero ships are declared by their players
-          through the Ship Window speed link; use a row here to set one for them.
+          {isGM
+            ? 'Speeds stay hidden until you click End Declaration. Hero ships are declared by their players through the Ship Window speed link; use a row here to set one for them.'
+            : 'Declare speeds for your ships. They stay hidden from other alliances until the DM ends the declaration.'}
         </p>
         {rows.length === 0 && (
           <p className="text-gray-400">No ships need a declaration.</p>

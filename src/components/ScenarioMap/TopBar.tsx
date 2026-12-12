@@ -40,8 +40,10 @@ interface TopBarProps {
   /** Show the Scenario Stats button (GM in live play; anyone in replay). */
   showStats: boolean;
   onOpenStats: () => void;
-  /** Wildspace declaration phase: reopen the DM declaration list. */
+  /** Wildspace declaration phase: reopen the declaration list. */
   onOpenDeclarations?: () => void;
+  /** Show the Declarations button (the viewer has declarable ships). */
+  showDeclarations?: boolean;
   halloweenSiegeStatus?: SiegePhase | null;
   canToggleNextWave?: boolean;
   nextWaveArmed?: boolean;
@@ -83,6 +85,7 @@ export function TopBar(props: TopBarProps) {
     showStats,
     onOpenStats,
     onOpenDeclarations,
+    showDeclarations,
     halloweenSiegeStatus,
     canToggleNextWave,
     nextWaveArmed,
@@ -164,7 +167,7 @@ export function TopBar(props: TopBarProps) {
             {shipStep === 0 ? 'Declaration 0/5' : `Step ${shipStep}/5`}
           </span>
         )}
-        {shipMode === 'wildspace' && shipStep === 0 && isGM && !gmAsPlayer && onOpenDeclarations && (
+        {shipMode === 'wildspace' && shipStep === 0 && showDeclarations && onOpenDeclarations && (
           <button
             type="button"
             onClick={onOpenDeclarations}

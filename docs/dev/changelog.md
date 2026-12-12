@@ -1,5 +1,18 @@
 # QuiTTER Changelog
 
+## Declaration step: hidden unspent movement + player declaration popup (2026-12-12)
+**Files:** src/packages/world/lib/placedShips.ts, src/components/ScenarioMap/{ScenarioMap,useCanvasDraw,ShipDeclarationWindow,TopBar}.tsx, docs/dev/{21,changelog}.md, AGENTS.md
+
+- **The step-0 ship token no longer leaks the declared speed.** Its first
+  readout is now `- / last round speed` (`-/-` when the ship has never declared)
+  instead of `unspent/last speed`. `unspent` came from the step budget rebuilt
+  from the secret new speed; it is hidden during the declaration step.
+- **Players now get the declaration popup.** The declaration window auto-opens
+  at step 0 for whichever viewer still has a missing declaration: the DM sees
+  every eligible ship, a player sees only their own ships and their own declared
+  values. The top-bar **Declarations** button is available to both and reopens
+  the list. The manual Ship Window speed link remains.
+
 ## Wildspace declaration step, hero action caps, card-step loss, serial names (2026-12-12)
 **Files:** supabase/migrations/209_ship_declaration_step.sql, src/packages/ships/lib/{shipDeclaration.ts,cardSteps.ts,shipRuntime.ts,shipAccess.ts}, src/packages/world/lib/turnState.ts, src/hooks/{useGameEngine.ts,useScenarios.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx,SpeedDeclarationPanel.tsx,ShipDeclarationWindow.tsx,ShipTooltip.tsx,TopBar.tsx,shipLabels.ts}, docs/dev/{21,changelog}.md, docs/players/player-manual.md, AGENTS.md
 

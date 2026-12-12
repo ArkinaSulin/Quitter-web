@@ -1220,14 +1220,22 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         s.elevation,
         structureSurfaceAt(s.hex!, structures ?? {}, structureTemplates),
       );
-      const movementRemaining = stats && !destroyed
-        ? shipMode === 'wildspace'
-          ? shipRoundRemaining({ stepBudget: s.stepBudget, step: shipStep, speedSpent }, shipStep)
-          : Math.max(0, Math.floor(grounded ? (atmosPools?.mpRemaining ?? 0) : (atmosPools?.fpRemaining ?? 0)))
-        : stats ? 0 : undefined;
+      const declarationStep = shipMode === 'wildspace' && shipStep === 0;
+      const displayedWildspaceSpeed = shipMode === 'wildspace'
+        ? displayedShipSpeed(s, shipStep, turnNumber)
+        : null;
+      const movementRemaining = declarationStep
+        ? undefined
+        : stats && !destroyed
+          ? shipMode === 'wildspace'
+            ? shipRoundRemaining({ stepBudget: s.stepBudget, step: shipStep, speedSpent }, shipStep)
+            : Math.max(0, Math.floor(grounded ? (atmosPools?.mpRemaining ?? 0) : (atmosPools?.fpRemaining ?? 0)))
+          : stats ? 0 : undefined;
       const speedThisTurn = stats
         ? shipMode === 'wildspace'
-          ? Math.max(0, (displayedShipSpeed(s, shipStep, turnNumber) ?? 0) + Math.trunc(s.speedBonus ?? 0))
+          ? (displayedWildspaceSpeed == null
+            ? undefined
+            : Math.max(0, displayedWildspaceSpeed + Math.trunc(s.speedBonus ?? 0)))
           : Math.max(0, Math.floor(grounded ? (atmosPools?.mpMax ?? 0) : (atmosPools?.fpMax ?? 0)))
         : undefined;
       const turnDistance = stats && speedThisTurn != null
@@ -1248,6 +1256,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         facing: s.facing,
         movementRemaining,
         speedThisTurn,
+        declarationStep,
         speedBonus: Math.trunc(s.speedBonus ?? 0),
         shipHp: s.shipHp,
         shipHpMax: s.shipHpMax,
@@ -4121,24 +4130,53 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
   }, [shipRuntime, speedPanelShipId]);
 
-  // DM auto-prompt for the hero-less ships (the DM's own ships) at step 0.
+  // Declaration rows for the viewer. The DM gets every ship (values hidden for
+  // other alliances' hero ships); a player gets only their own ships, with their
+  // own declared values visible.
+  const dmAlliance = myTeam ? allianceOf(myTeam, alliances) : null;
+  const playerCanDeclare = (ship: ShipRuntime) => !!myTeam && (
+    shipControlTeam(ship, units, alliances) === myTeam
+    || shipHasLivingHeroOfTeam(ship, units, myTeam)
+  );
+  const declarationRows: DeclarationRow[] = declarationPhase
+    ? shipRuntime.filter(ship => {
+        if (!shipEligibleForDeclaration(ship)) return false;
+        return effectiveIsGM || playerCanDeclare(ship);
+      }).map(ship => {
+        const heroLess = !shipHasLivingHero(ship, units);
+        const team = shipOperatingTeam(ship, units, alliances);
+        const shipAlliance = team ? allianceOf(team, alliances) : null;
+        const canSee = effectiveIsGM
+          ? (heroLess
+            || (!!dmAlliance && shipAlliance === dmAlliance)
+            || (!!myTeam && shipHasLivingHeroOfTeam(ship, units, myTeam)))
+          : true; // players see their own declarations
+        const assigned = ship.declaredRound === turnNumber;
+        return {
+          shipId: ship.id,
+          name: shipDisplayName(ship),
+          previousSpeed: shipIsFirstDeclaration(ship) ? null : ship.lastSpeed,
+          assigned,
+          declaredSpeed: assigned && canSee ? ship.declaredSpeed : null,
+          hidden: assigned && !canSee,
+          first: shipIsFirstDeclaration(ship),
+        };
+      })
+    : [];
+
+  // Auto-open once per round when this viewer still has a missing declaration.
   useEffect(() => {
-    if (!declarationPhase || !effectiveIsGM) {
+    if (!declarationPhase || declarationRows.length === 0) {
       setDeclarationOpen(false);
       return;
     }
     const key = `${turnNumber}:0`;
     if (declarationDismissedKey === key || declarationAutoKey === key) return;
-    const heroLessMissing = shipRuntime.some(s =>
-      shipEligibleForDeclaration(s)
-      && s.declaredRound !== turnNumber
-      && !shipHasLivingHero(s, units),
-    );
-    if (heroLessMissing) {
+    if (declarationRows.some(row => !row.assigned)) {
       setDeclarationAutoKey(key);
       setDeclarationOpen(true);
     }
-  }, [declarationPhase, effectiveIsGM, turnNumber, shipRuntime, units, declarationDismissedKey, declarationAutoKey]);
+  }, [declarationPhase, turnNumber, declarationRows, declarationDismissedKey, declarationAutoKey]);
 
   const speedPanelShip = speedPanelShipId ? shipRuntime.find(s => s.id === speedPanelShipId) ?? null : null;
   const speedPanelSpent = !declarationPhase && speedPanelShip && speedPanelShip.declaredRound === turnNumber
@@ -4158,30 +4196,6 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     setDeclarationDismissedKey(`${turnNumber}:0`);
     setDeclarationOpen(false);
   }, [turnNumber]);
-
-  // Rows for the DM declaration list. Public values stay hidden unless the ship
-  // is hero-less or belongs to the DM's own alliance.
-  const dmAlliance = myTeam ? allianceOf(myTeam, alliances) : null;
-  const declarationRows: DeclarationRow[] = declarationPhase
-    ? shipRuntime.filter(shipEligibleForDeclaration).map(ship => {
-        const heroLess = !shipHasLivingHero(ship, units);
-        const team = shipOperatingTeam(ship, units, alliances);
-        const shipAlliance = team ? allianceOf(team, alliances) : null;
-        const canSee = effectiveIsGM && (heroLess
-          || (!!dmAlliance && shipAlliance === dmAlliance)
-          || (!!myTeam && shipHasLivingHeroOfTeam(ship, units, myTeam)));
-        const assigned = ship.declaredRound === turnNumber;
-        return {
-          shipId: ship.id,
-          name: shipDisplayName(ship),
-          previousSpeed: shipIsFirstDeclaration(ship) ? null : ship.lastSpeed,
-          assigned,
-          declaredSpeed: assigned && canSee ? ship.declaredSpeed : null,
-          hidden: assigned && !canSee,
-          first: shipIsFirstDeclaration(ship),
-        };
-      })
-    : [];
 
   // A hidden ship drops out of player interaction entirely. The DM keeps the
   // window/menu (so it can be revealed again).
@@ -8719,6 +8733,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         showStats={(isGM && !inReplay && !replayMode) || inReplay || replayMode}
         onOpenStats={() => setShowStats(true)}
         onOpenDeclarations={openDeclarations}
+        showDeclarations={declarationRows.length > 0}
         halloweenSiegeStatus={siegeStatus}
         canToggleNextWave={canToggleNextWave}
         nextWaveArmed={nextWaveArmed}
@@ -10492,10 +10507,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         />
       )}
 
-      {declarationOpen && effectiveIsGM && (
+      {declarationOpen && declarationRows.length > 0 && (
         <ShipDeclarationWindow
           rows={declarationRows}
           turnNumber={turnNumber}
+          isGM={effectiveIsGM}
           onOpenShip={openSpeedPanel}
           onClose={closeDeclarations}
         />

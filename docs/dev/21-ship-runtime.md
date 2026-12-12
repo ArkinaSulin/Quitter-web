@@ -505,14 +505,17 @@ number was already advanced at 5 -> 0, so the declaration tags the new round.
   delete units/ships. Temporary effects do not tick until step 1 begins.
 - **Public speed is hidden.** During step 0 the token, tooltip and Ship Window
   show the **previous round's speed** (or “No previous speed” on the first ever
-  declaration). The new speed is revealed at step 1. UI-level secrecy: the value
-  still lives on the shared ship row.
-- **DM declaration window.** It auto-opens at step 0 when a hero-less ship still
-  needs a declaration; the top-bar **Declarations** button reopens it. It lists
-  multiple ships at once and opens the single speed panel per row. Hero ships are
-  declared by their players through the **Speed** link in the Ship Window; the
-  DM may also open any ship's link to set one for a player (it starts from last
-  speed, so the hidden value is not disclosed).
+  declaration). The token's first readout is `- / last speed` (or `-/-` with no
+  previous speed): the unspent movement is derived from the secret new speed, so
+  it must not be shown. The new speed is revealed at step 1. UI-level secrecy:
+  the value still lives on the shared ship row.
+- **Declaration window (DM and players).** It auto-opens at step 0 for any viewer
+  who still has a missing declaration; the top-bar **Declarations** button
+  reopens it. The DM sees every eligible ship; a player sees only their own ships
+  (helm/control team or a living hero of their team aboard) and their own declared
+  values. Each row opens the single speed panel. The manual **Speed** link in the
+  Ship Window still works, and the DM may open any ship's link to set one for a
+  player (it starts from last speed, so the hidden value is not disclosed).
 - **DM visibility.** A declared value is visible to the DM only when the ship is
   **hero-less** or belongs to the **DM's own alliance**; otherwise the row shows
   “Assigned (hidden)”.

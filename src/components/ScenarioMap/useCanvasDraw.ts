@@ -171,7 +171,7 @@ function drawShipBackReadout(
   height: number,
   _offset: number,
 ): void {
-  if (ship.movementRemaining == null || ship.speedThisTurn == null) return;
+  if (!ship.declarationStep && (ship.movementRemaining == null || ship.speedThisTurn == null)) return;
   const fontSize = Math.max(12, height * 0.11);
   const x = cx;
   const y = cy;
@@ -195,8 +195,16 @@ function drawShipBackReadout(
     ctx.fillStyle = color;
     ctx.fillText(text, x, lineY);
   };
+  // Step 0 declaration hides both the unspent movement (which is built from the
+  // secret new speed) and, when there is no previous speed, the denominator.
+  const remainingLabel = ship.declarationStep || ship.movementRemaining == null
+    ? '-'
+    : String(Math.max(0, Math.floor(ship.movementRemaining)));
+  const speedLabel = ship.speedThisTurn == null
+    ? '-'
+    : String(Math.max(0, Math.floor(ship.speedThisTurn)));
   line(
-    `${Math.max(0, Math.floor(ship.movementRemaining))}/${Math.max(0, Math.floor(ship.speedThisTurn))}`,
+    `${remainingLabel}/${speedLabel}`,
     y - lineGap / 2,
     speedBonus !== 0 ? '#22c55e' : '#ffffff',
   );

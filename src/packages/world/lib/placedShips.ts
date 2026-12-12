@@ -24,6 +24,8 @@ export interface PlacedShip {
   movementRemaining?: number;
   /** Declared wildspace speed, or atmospheric speed. */
   speedThisTurn?: number;
+  /** Wildspace step 0 declaration: show "-/{last speed}", hide unspent movement. */
+  declarationStep?: boolean;
   /** Temporary speed bonus this turn (sail maxing / spelljamming). */
   speedBonus?: number;
   /** Current / maximum hull HP, for the bar under the readout. */

@@ -49,6 +49,15 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Declaration step: hidden unspent movement + player declaration popup
+  (2026-12-12)**: the step-0 ship token first readout is `- / last round speed`
+  (`-/-` when no previous speed), so the unspent movement (built from the secret
+  new speed) no longer leaks it. The declaration window now auto-opens for
+  players too: the DM sees every eligible ship, a player sees only their own
+  ships and own declared values; the top-bar **Declarations** button is available
+  to both. Manual Ship Window speed links remain. **Files:** `placedShips.ts`,
+  `ScenarioMap.tsx`, `useCanvasDraw.ts`, `ShipDeclarationWindow.tsx`,
+  `TopBar.tsx`, docs. No migration.
 - **Wildspace declaration step, hero action caps, card-step loss (2026-12-12)**:
   migration 209 allows `ship_step = 0`: each round opens with an alliance-less
   declaration phase (free play -> 0, step 5 -> 0, `turn_number` increments at
