@@ -3,7 +3,7 @@
 ## Captain per-step load order; auto-load removed (2026-12-11)
 **Files:** src/components/ScenarioMap/{ScenarioMap,ShipWindow}.tsx, src/hooks/useGameEngine.ts, src/packages/ships/{lib/shipCombat.ts,tests/shipCombat.test.ts}, docs/dev/{21,outstanding,changelog}.md, AGENTS.md
 
-- **Captain `Order load` loads exactly one reload step** (was a batch of up to 5):
+- **Captain Load issues one reload step** (was a batch of up to 5):
   1 captain action + 1 Bridge step + 1 weapon card step. The Cha check
   (`Cha + PB − 5` vs DC 15) still restores the captain action **and** the Bridge
   step on success; on failure both are spent. A reload-1 ballista is one order by

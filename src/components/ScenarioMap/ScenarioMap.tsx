@@ -4313,8 +4313,50 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
 
-    // No captain: there is no crew batch load anymore. The weapon must be
-    // loaded by a hero on the card or ordered by the captain.
+    // No captain: the effective GM may still order one step. Only the weapon
+    // card step is spent; the crew's best Captaincy-Cha is rolled for the note.
+    if (!effectiveIsGM) {
+      addError('A captain is required to order the load.');
+      return;
+    }
+    if (!fullCrew) {
+      addError('The weapon needs its full crew to load.');
+      return;
+    }
+    if (reload.armed || card.weapon.reloadSteps === 0) {
+      addError('That weapon is already loaded.');
+      return;
+    }
+    const weaponSteps = shipCardStepsRemaining(ship, cardKey, turnNumber);
+    const remainingReload = Math.max(0, card.weapon.reloadSteps - Math.max(0, Math.floor(reload.progress ?? 0)));
+    if (remainingReload <= 0) {
+      addError('That weapon is already loaded.');
+      return;
+    }
+    if (weaponSteps <= 0) {
+      addError('No weapon card steps left on that card this turn.');
+      return;
+    }
+    if (!canActOnShipCard(shipOperatingTeam(ship, units, alliances), alliances, currentTurnAlliance)) {
+      addError('You can only load or fire ship weapons during your alliance\'s turn.');
+      return;
+    }
+    const crewActor = bestShipActorBonus(ship, cardKey, 'cha', units);
+    const chaBonus = (crewActor?.bonus ?? 0) - 5;
+    const chaRoll = 1 + Math.floor(Math.random() * 20);
+    const nextReload = manualShipWeaponLoad(reload, card.weapon.reloadSteps);
+    const nextCardState = spendCardSteps(ship.cardState, cardKey, turnNumber, shipStep, shipMode, 1);
+    const note = ` (${crewActor?.name ?? 'crew'} Captaincy-Cha ${chaRoll}${signedBonus(chaBonus)} vs DC 15)`;
+    const text = `${shipDisplayName(ship)} Captain Load ${card.weapon.name} (+1, ${nextReload.progress}/${card.weapon.reloadSteps}${nextReload.armed ? ', armed' : ''})${note}`;
+    await execute('SHIP', [{
+      type: 'SHIP',
+      unitId: ship.id,
+      description: text,
+      changes: [
+        { field: 'reload', from: ship.reload ?? {}, to: { ...(ship.reload ?? {}), [cardKey]: nextReload } },
+        { field: 'cardState', from: ship.cardState ?? {}, to: nextCardState },
+      ],
+    }], text, { message: text });
   }, [shipRuntime, units, myTeam, effectiveIsGM, shipMode, turnNumber, shipStep, alliances, currentTurnAlliance, execute, addError, addMessage, logNegativeActions]);
 
   const resolveShipShot = useCallback(async (shipId: string, cardKey: string, targetHex: Hex, approvedNegative = false) => {

@@ -50,11 +50,14 @@ reusable maps. Here's the state:
 ### Completed
 
 - **Captain per-step load order; auto-load removed (2026-12-11)**: the captain's
-  `Order load` loads one reload step per order (1 action + Bridge step + weapon
+  `Captain Load` loads one reload step per order (1 action + Bridge step + weapon
   step; Cha DC 15 restores the action and Bridge step on success). All automatic
   loading is gone: no turn/step crew batch, no `Auto` button, no captain batch.
-  Loading is a hero `Load` or the captain order only. Best in ship skill shows
-  **Captaincy-Int (Bridge)** and **Captaincy-Cha (Bridge)**. **Files:**
+  Loading is a hero `Load` or the captain order only (the effective GM may use
+  Captain Load without a captain, spending only the weapon step and rolling the
+  best crew Captaincy-Cha). Best in ship skill shows
+  **Captaincy-Int (Bridge)** and **Captaincy-Cha (Bridge)**. The skill rows keep
+  the `+N` bonus visible when a hero name is long. **Files:**
   `ScenarioMap.tsx`, `ShipWindow.tsx`, `useGameEngine.ts`, `shipCombat.ts`
   (+tests), `docs/dev/21`. No migration.
 - **Ship HP bar, ship occupancy layers, hidden tokens, ship fog sight (2026-12-11)**:

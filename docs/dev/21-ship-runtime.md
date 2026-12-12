@@ -1000,7 +1000,7 @@ displayed as `Int + PB − 5` everywhere** (crew hover keeps their CrewSkill +2:
 Captaincy row and the Bridge card hover use the same values.
 
 **Charisma captaincy.** Charisma is the reload-efficiency captaincy: the
-captain's `Order load` rolls `Cha + PB − 5` vs DC 15 and a success restores both
+captain's `Captain Load` rolls `Cha + PB − 5` vs DC 15 and a success restores both
 the captain action and the Bridge step (see **Weapon reload**). It exists only
 for that order; Command bonus and the Best-in-ship Captaincy-Int row stay
 Intelligence-based. The two Captaincy rows in Best in ship skill show the best
@@ -1038,7 +1038,7 @@ share the role).
 
 | Order | Captain (Bridge) | Helmsman (Helm) | Hero on the weapon card |
 |---|---|---|---|
-| Order load | 1 action + Bridge step + 1 weapon step; Cha DC 15 waives both on success | - | - |
+| Captain Load | 1 action + Bridge step + 1 weapon step; Cha DC 15 waives both on success | - | - |
 | Fire | 1 action + Bridge step + weapon step | 1 action + Helm step + weapon step | 1 action + weapon step |
 | Manual load | - | - | 1 action + 1 weapon step per step |
 | See all cards | free | free | own card only |
@@ -1149,7 +1149,7 @@ the turn/step start and no captain batch.
   a firing hero — a hero on the card, else the captain (helmsman when no captain
   exists; the DM can always order). Manual Load/Fire is only legal during the
   acting hero/captain's alliance turn (DM/free-play bypass).
-- **Captain order (`Order load`):** one order loads **exactly one reload step**.
+- **Captain Load:** one order loads **exactly one reload step**.
   The order spends **1 captain action + 1 step on the captain's bridge card + 1
   weapon card step**. It works in atmosphere and wildspace, needs the weapon's
   full crew, and a missing captain action can still use negative-action approval;
@@ -1159,9 +1159,14 @@ the turn/step start and no captain batch.
   Bridge step (the weapon card step is always spent); failure spends both
   normally. The check is automatic and exists only for this order (Command bonus
   stays Intelligence-based).
+  **DM without a captain:** the effective GM may still use Captain Load. It
+  always loads one step, spends only the **weapon card step** (no captain action,
+  no Bridge step), and rolls the **best crew Captaincy-Cha on the card**
+  (`Cha + PB + CrewSkill - 5` vs DC 15) for the message; the roll has no cost to
+  waive and never blocks the load.
   A **same-team hero** on the weapon card outranks the captain (use manual
   `Load`). When the weapon hero is on a **different team**, both options are
-  shown: the hero's player can `Load` and the captain's player can `Order load`.
+  shown: the hero's player can `Load` and the captain's player can `Captain Load`.
   Each button is disabled for a viewer who cannot spend its payer's action. A
   helmsman has no load order.
 - **Split control example:** a friendly hero holds the helm of a ship whose

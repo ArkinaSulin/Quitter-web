@@ -522,7 +522,7 @@ export function ShipWindow({
         },
       });
     } else {
-      if (heroes.length > 0 || isGM) {
+      if (heroes.length > 0) {
         const loadTitle = baseTitle
           ?? (!fullCrew
             ? 'The weapon needs its full crew to load.'
@@ -549,15 +549,17 @@ export function ShipWindow({
           },
         });
       }
-      if (bridgeCaptain && captainCardKey) {
-        // Captain order: one reload step per action + Bridge step + weapon card
-        // step. The Cha check can restore the action and Bridge step on success.
+      if ((bridgeCaptain && captainCardKey) || isGM) {
+        // Captain Load: one reload step per order. A captain pays 1 action + Bridge
+        // step + weapon step (Cha check restores the action/Bridge on success); the
+        // DM may order it without a captain at the weapon step only, rolling the
+        // best crew's Captaincy-Cha for the message.
         const captainTitle = baseTitle
-          ?? (sameTeamHero
+          ?? (bridgeCaptain && sameTeamHero
             ? 'A same-team hero on the card controls this weapon; use Load.'
             : !fullCrew
               ? 'The weapon needs its full crew to load.'
-              : !viewerCanSpendCaptain
+              : bridgeCaptain && !viewerCanSpendCaptain
                 ? 'Only the captain\'s player or the DM can spend the captain\'s action.'
                 : remainingReload <= 0
                   ? 'That weapon is already loaded.'
@@ -565,12 +567,16 @@ export function ShipWindow({
                     ? 'No weapon card steps left on that card this turn.'
                     : undefined);
         actions.push({
-          label: 'Order load',
+          label: 'Captain Load',
           canUse: !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
-            && fullCrew && viewerCanSpendCaptain && !sameTeamHero
+            && fullCrew && (bridgeCaptain ? viewerCanSpendCaptain && !sameTeamHero : isGM)
             && remainingReload > 0 && weaponSteps > 0,
           title: captainTitle,
           onUse: () => {
+            if (!bridgeCaptain) {
+              onCaptainLoadOrder(card.key);
+              return;
+            }
             const needsApproval = !captainActionReady || !bridgeSteps;
             if (needsApproval) {
               setCardActionConfirm({
@@ -985,10 +991,15 @@ export function ShipWindow({
               {skillRows.map(row => {
                 const best = leaderFor(row.stats, row.adjust ?? 0);
                 return (
-                  <div key={row.label} className="flex justify-between gap-2">
-                    <span className="text-gray-400">{row.label}</span>
-                    <span className="truncate text-right text-gray-200">
-                      {best ? <>{best.name} <span className="text-gray-500">{signedBonus(best.bonus)}</span></> : <span className="text-gray-500">-</span>}
+                  <div key={row.label} className="flex min-w-0 justify-between gap-2">
+                    <span className="shrink-0 text-gray-400">{row.label}</span>
+                    <span className="flex min-w-0 items-baseline justify-end gap-1 text-right text-gray-200">
+                      {best ? (
+                        <>
+                          <span className="min-w-0 truncate" title={best.name}>{best.name}</span>
+                          <span className="shrink-0 text-gray-500">{signedBonus(best.bonus)}</span>
+                        </>
+                      ) : <span className="text-gray-500">-</span>}
                     </span>
                   </div>
                 );
@@ -1148,7 +1159,7 @@ export function ShipWindow({
                     : cardActionConfirm.kind === 'weapon-fire'
                       ? 'Fire the weapon'
                       : cardActionConfirm.kind === 'captain-load'
-                        ? 'Captain order: load one step'
+                        ? 'Captain Load'
                         : 'Load the weapon'}
           </div>
           <p className="mb-2 rounded border border-amber-600/60 bg-amber-900/30 px-2 py-1 text-[11px] text-amber-200">
