@@ -687,9 +687,9 @@ enemy-crewed weapon cards act on the enemy turn.
 **highest-level living hero on that card**; otherwise its **NPC crew** lead it.
 `shipAccess.shipCardLeaderTeam` returns that team (leader hero → `ship.crewTeam`).
 
-- Weapon loading is never automatic: only a hero on the card can **Load** it
-  (manual), or the captain can issue a **one-step order**. There is no crew
-  auto-load at the turn/step start and no batch load.
+- Weapon loading is never automatic: a hero on the card can **Load** it, the
+  captain can issue **Command Load**, or the helmsman **Helm Load** (one step
+  each). There is no crew auto-load at the turn/step start and no batch load.
 - **Manual Load/Fire** may only be ordered on the **acting hero/captain's
   alliance turn**. Free play ignores the turn gate; the DM always bypasses it.
 - **Firing hostility** follows the **firing actor's** alliance, while the target
@@ -875,7 +875,12 @@ component is repairable that turn, the button falls back to HP only.
 **Card steps.** Every card function except Fill/Empty station spends one of the
 card's **5 card steps per turn** (the Helm too - turning spends one). Wildspace:
 at most one card step per global step; atmosphere: all five are available during
-the turn. Once a card is at 5/5, an approved **negative action** may still use
+the turn. The bottom-center badge always shows the **turn total** remaining; the
+per-step limit is a separate gate, so in wildspace a card can show `4 left this
+turn` and still be unavailable because it already acted this ship step. The
+buttons then read `This card already acted this ship step; it can act again next
+step (N left this turn).` and re-enable next step; in atmosphere all five are
+available in the one turn. Once a card is at 5/5, an approved **negative action** may still use
 it: the function happens, but no card step is spent and the hero action is logged
 as a separate `OTHER_ACTION` command. Fill/Empty station is free for the captain,
 the DM, and a hero on their own card; a helmsman pays 1 action + 1 Helm step per
@@ -1004,7 +1009,7 @@ displayed as `Int + PB − 5` everywhere** (crew hover keeps their CrewSkill +2:
 Captaincy row and the Bridge card hover use the same values.
 
 **Charisma captaincy.** Charisma is the reload-efficiency captaincy: the
-captain's `Captain Load` rolls `Cha + PB − 5` vs DC 15 and a success restores both
+captain's `Command Load` rolls `Cha + PB − 5` vs DC 15 and a success restores both
 the captain action and the Bridge step (see **Weapon reload**). It exists only
 for that order; Command bonus and the Best-in-ship Captaincy-Int row stay
 Intelligence-based. The two Captaincy rows in Best in ship skill show the best
@@ -1040,20 +1045,35 @@ share the role).
   only while no captain exists. Any other stationed hero manages only their own
   card(s).
 
-| Order | Captain (Bridge) | Helmsman (Helm) | Hero on the weapon card |
-|---|---|---|---|
-| Captain Load | 1 action + Bridge step + 1 weapon step; Cha DC 15 waives both on success | - | - |
-| Fire | 1 action + Bridge step + weapon step | 1 action + Helm step + weapon step | 1 action + weapon step |
-| Manual load | - | - | 1 action + 1 weapon step per step |
-| See all cards | free | free | own card only |
-| Redirect crew | free | 1 action + Helm step | own card only (free) |
-| Move ship | current helm-control rule; spends the pool, no action/step | free of action/step; spends the pool | - |
-| Turn ship | captain action + Bridge step + Helm step (NPC helm) | 1 action + Helm step | - |
-| Command bonus | 1 action + Bridge step; positive Int only | - | - |
+| Order | Command (Bridge captain) | Helm (helmsman) | Hero on the weapon card | Crew (DM, no hero aboard) |
+|---|---|---|---|---|
+| Load | - | - | 1 action from every hero on the card + 1 weapon step | - |
+| Command Load | 1 action + Bridge step + 1 weapon step; Cha DC 15 waives both on success | - | - | - |
+| Helm Load | - | 1 action + Helm step + 1 weapon step | - | - |
+| Crew Load | - | - | - | 1 weapon step |
+| Fire | - | - | 1 action from every hero on the card + 1 weapon step | - |
+| Command Fire | 1 action + Bridge step + 1 weapon step | - | - | - |
+| Helm Fire | - | 1 action + Helm step + 1 weapon step | - | - |
+| Crew Fire | - | - | - | 1 weapon step |
+| See all cards | free | free | own card only | - |
+| Redirect crew | free | 1 action + Helm step | own card only (free) | free |
+| Move ship | current helm-control rule; spends the pool, no action/step | free of action/step; spends the pool | - | - |
+| Turn ship | captain action + Bridge step + Helm step (NPC helm) | 1 action + Helm step | - | - |
+| Command bonus | 1 action + Bridge step; positive Int only | - | - | - |
 
-The captain outranks the helmsman for weapon orders: when a captain is aboard,
-weapon fire/load pays the captain (or the hero on the weapon card); the
-helmsman's weapon-order costs apply when no captain exists.
+Every button is its own payer: `Load`/`Fire` spends the card hero's action,
+`Command Load`/`Command Fire` spends the captain, `Helm Load`/`Helm Fire` spends
+the helmsman. A same-team hero on the weapon card outranks both orders, so
+Command/Helm are disabled for that card (use `Load`/`Fire`). A different-team
+weapon hero and the ship's captain/helmsman **coexist**: the hero's player sees
+`Load`/`Fire` and the ship side sees `Command`/`Helm`. When both a captain and a
+helmsman are aboard, **both** the Command and Helm buttons are shown, each
+disabled for a viewer who cannot spend that hero's action (no priority). The
+Helm order has **no check**: it always spends the helmsman action and Helm step
+(only the captain's Command Load rolls to waive). A **DM hero-less ship** (no
+living hero anywhere aboard) shows a single `Load`/`Fire` priced at the weapon
+step only; the crew stand in for the missing hero. The buttons never borrow
+another payer's action.
 - **Card context menu:** right-click a card with crew slots to get **Fill
   station** and **Empty station**. Fill picks the best reserve crew for the
   card's check stat (partial fill when reserves are short); Empty returns the
@@ -1144,16 +1164,14 @@ armed, `4` = four load card functions to arm. Full crew = living NPC crew +
 living heroes on the card. There is **no automatic loading**: no crew batch at
 the turn/step start and no captain batch.
 
-- **No hero on the card:** the weapon does not load by itself. With a captain it
-  can be ordered (below); without a captain or a hero on the card it stays
-  unloaded.
+- **No hero on the card:** the weapon does not load by itself. It can be ordered
+  by the captain (`Command Load`) or the helmsman (`Helm Load`); with no hero
+  anywhere aboard, the DM gets a crew `Load` priced at the weapon step only.
 - **Hero on the card:** the weapon button is **Load** while unloaded and **Fire**
   when armed. Load/Fire spends 1 card step and **1 action from every hero on the
-  card**; loading still needs the full crew. Firing only needs the armed weapon +
-  a firing hero — a hero on the card, else the captain (helmsman when no captain
-  exists; the DM can always order). Manual Load/Fire is only legal during the
-  acting hero/captain's alliance turn (DM/free-play bypass).
-- **Captain Load:** one order loads **exactly one reload step**.
+  card**; loading still needs the full crew. Firing needs the armed weapon, a
+  firing hero and living crew.
+- **Command Load:** one order loads **exactly one reload step**.
   The order spends **1 captain action + 1 step on the captain's bridge card + 1
   weapon card step**. It works in atmosphere and wildspace, needs the weapon's
   full crew, and a missing captain action can still use negative-action approval;
@@ -1163,18 +1181,19 @@ the turn/step start and no captain batch.
   Bridge step (the weapon card step is always spent); failure spends both
   normally. The check is automatic and exists only for this order (Command bonus
   stays Intelligence-based).
-  **DM without a captain:** the effective GM may still use Captain Load. It
-  always loads one step and spends the **weapon card step**. When a functional
-  **Bridge** card exists it also spends **1 Bridge step on a failed crew
-  Captaincy-Cha check** and waives it on success; with no Bridge card there is no
-  Bridge step. The check uses the **best crew Captaincy-Cha on the card**
-  (`Cha + PB + CrewSkill - 5` vs DC 15) and the message names the roll and
-  whether the Bridge step was waived/spent. The roll never blocks the load.
-  A **same-team hero** on the weapon card outranks the captain (use manual
-  `Load`). When the weapon hero is on a **different team**, both options are
-  shown: the hero's player can `Load` and the captain's player can `Captain Load`.
-  Each button is disabled for a viewer who cannot spend its payer's action. A
-  helmsman has no load order.
+- **Helm Load:** one order loads one reload step for **1 helmsman action + 1 Helm
+  step + 1 weapon card step** and needs the full crew. It has **no check** and no
+  waive; the helmsman gets no staff help like the captain. It is available whether
+  or not a captain exists (no priority between the two orders).
+- **Crew Load/Fire (DM, hero-less ship):** when no living hero is anywhere aboard,
+  the effective GM's `Load`/`Fire` stands in for the hero and spends only the
+  **weapon card step** (no hero action, no Bridge/Helm step). If a hero boards, it
+  reverts to the normal hero/captain/helmsman buttons.
+- **Same-team hero on the weapon card outranks the orders** (use manual
+  `Load`/`Fire`). When the weapon hero is on a **different team**, both options
+  are shown: the hero's player can `Load`/`Fire` and the ship side can
+  `Command`/`Helm`. Each button is disabled for a viewer who cannot spend its
+  payer's action.
 - **Split control example:** a friendly hero holds the helm of a ship whose
   original enemy crew still mans a weapon card. The hull moves on the friendly
   turn (outer friendly glow); that weapon card loads/fires on the enemy turn
@@ -1293,9 +1312,10 @@ card, consumes 1 Ship repair kit and also attempts one non-Hull ton at DC 15 onc
 per turn; each hull hero spends 1 action, or the captain / helmsman when no hero
 is on the card). Weapons use Dex; the Helmsman check
 (control, ramming and barrel dodging) uses the higher of Wis or Int. Weapon
-load/fire orders spend one of the card's 5 card steps per turn; load spends 1 action
-from every hero on the card, and fire spends 1 from each of those heroes (or the
-captain/helmsman when no hero is on the card).
+load/fire orders spend one of the card's 5 card steps per turn. `Load`/`Fire`
+spends 1 action from every hero on the card; `Command` spends the captain, `Helm`
+spends the helmsman (each also one Bridge/Helm step), and a DM hero-less ship's
+`Load`/`Fire` spends the weapon step only.
 
 **Boarding and ship attacks use one reach rule: "can reach = can board".**
 Boards and attacks both test `isMeleeReachable(hero, ship, structures,

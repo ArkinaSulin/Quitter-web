@@ -1,5 +1,30 @@
 # QuiTTER Changelog
 
+## Ship weapon payer buttons + honest per-step card state (2026-12-12)
+**Files:** src/types/gameProtocol.ts, src/hooks/useMagicCast.ts, src/components/ScenarioMap/{ScenarioMap,ShipWindow}.tsx, docs/dev/{21,changelog}.md, AGENTS.md
+
+- **One button per payer.** A weapon card exposes `Load`/`Fire` (heroes on the
+  card), `Command Load`/`Command Fire` (captain on the Bridge, with the Cha DC 15
+  waive), `Helm Load`/`Helm Fire` (helmsman, plain action + Helm step, no check),
+  and a DM-only `Load`/`Fire` at the weapon step when no living hero is anywhere
+  aboard (crew stand in for the hero). Buttons no longer silently borrow another
+  payer's action.
+- **Precedence.** A same-team hero on the card disables Command/Helm. A
+  different-team weapon hero and the ship side coexist. Captain and helmsman
+  buttons are both shown (no priority), each disabled for a viewer who cannot
+  spend that hero's action.
+- **Card-step presentation.** The badge keeps showing the turn total (5); the
+  per-ship-step limit is a separate gate. An unavailable card now says "This card
+  already acted this ship step; it can act again next step (N left this turn)."
+  instead of the false "No card step left this turn", and re-enables next step.
+  `Captain Load` gates on the per-step ledger rather than the reload remainder.
+- **Payer routing through resolution.** Fire/area-cast resolution carries the
+  payer, so a `Command` shot spends the captain's action and the Bridge step, a
+  `Helm` shot the helmsman's and the Helm step. Missing actions still support
+  negative-action approval (logged). The old GM no-captain Captain Load
+  crew-Captaincy Bridge check is superseded by the crew `Load`/`Fire`.
+- No migration (engine/UI only).
+
 ## GM Captain Load Bridge step + wildspace grounding fix (2026-12-12)
 **Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21,changelog}.md, AGENTS.md
 

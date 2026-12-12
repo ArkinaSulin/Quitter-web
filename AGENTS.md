@@ -49,6 +49,20 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Ship weapon payer buttons + honest per-step card state (2026-12-12)**: weapon
+  cards now show one button per payer - `Load`/`Fire` (card heroes),
+  `Command Load`/`Command Fire` (Bridge captain, Cha DC 15 waive), `Helm
+  Load`/`Helm Fire` (helmsman, plain cost, no check), and a DM-only `Load`/`Fire`
+  at the weapon step on a hero-less ship (crew stand in). A same-team card hero
+  disables Command/Helm; captain and helmsman buttons coexist with no priority,
+  each disabled for viewers who cannot spend that hero. The badge keeps the turn
+  total but the per-ship-step gate is separate, so an unavailable wildspace card
+  says "already acted this ship step; again next step (N left this turn)" instead
+  of the false "No card step left this turn". Fire/area resolution carries the
+  payer so the right hero action and Bridge/Helm step are spent. The old GM
+  no-captain crew-Captaincy Bridge roll is superseded by crew Load/Fire. **Files:**
+  `ScenarioMap.tsx`, `ShipWindow.tsx`, `gameProtocol.ts`, `useMagicCast.ts`,
+  `docs/dev/21`. No migration.
 - **GM Captain Load Bridge step + wildspace grounding fix (2026-12-12)**: the GM's
   no-captain Captain Load spends a functional Bridge card step on a failed crew
   Captaincy-Cha check and waives it on success (the load always succeeds; the

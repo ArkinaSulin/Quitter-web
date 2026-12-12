@@ -6,6 +6,7 @@ import { supabase } from '@/packages/infra/supabase';
 import { Weapon, SaveStat } from '@/packages/units';
 import { appendReplacingOldest } from '@/packages/primitives';
 import { SpellCastTokenSnapshot } from '@/components/TokenRenderer/drawToken';
+import type { ShipActionPayer } from '@/types/gameProtocol';
 
 const MAGIC_EVENT = 'magic-cast';
 
@@ -50,6 +51,7 @@ export interface MagicCastResult {
 export interface ShipAreaShot {
   shipId: string;
   cardKey: string;
+  payer: ShipActionPayer;
   approvedNegative: boolean;
   attackRolls: number[];
   attackBonus: number;

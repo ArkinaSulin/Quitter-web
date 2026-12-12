@@ -387,6 +387,9 @@ export interface Scenario {
 // --- Participant ---
 export type ScenarioRole = 'GM' | 'AssistGM' | 'SuperPlayer' | 'Player';
 
+/** Who pays a ship weapon load/fire action. */
+export type ShipActionPayer = 'local' | 'command' | 'helm' | 'crew';
+
 export interface Participant {
   id: string;
   scenarioId: string;

@@ -4,7 +4,7 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useHexGrid, hexToPixel, type TargetFilter } from '@/hooks/useHexGrid';
 import { parseSubSteps, CommandLogRow, SubStep } from '@/packages/infra';
-import { Hex, Unit, UnitTemplate, AllianceGroup, Formation, ScenarioRole, getOrganizationLevel, GroundEffect, EffectKind, hexDistance } from '@/types/gameProtocol';
+import { Hex, Unit, UnitTemplate, AllianceGroup, Formation, ScenarioRole, ShipActionPayer, getOrganizationLevel, GroundEffect, EffectKind, hexDistance } from '@/types/gameProtocol';
 import { routRetreatPath, type RoutPath } from '@/packages/morale';
 import { findAttachedHero, heroRideMoveStep, heroDetachStep } from '@/packages/units';
 import { applyMoveCost, applyHeroMoveCost, moveBudgetUnit, isLooseUnit, canAdoptFormation } from '@/packages/movement';
@@ -68,7 +68,6 @@ import {
   shipCaptainHero,
   shipHelmsmanHero,
   spellSlotCostForHexes,
-  shipCaptainBridgeAutoload,
   shipCardStepsRemaining,
   helmTurnWindowActive,
   EMPTY_HELM_TURN_WINDOW,
@@ -794,15 +793,30 @@ function beginCardUse(
   };
 }
 
-/**
- * The home card of a command order: the captain's Bridge or the helmsman's Helm.
- * A weapon-card hero has no extra home card (the weapon card is both home and
- * target). Returns null when a hero mans the weapon card.
- */
-function commandHomeCardKey(ship: ShipRuntime, units: Unit[], cardKey: string): string | null {
-  if (shipHeroesOnCard(ship, units, cardKey).length > 0) return null;
-  const key = shipCommandHero(ship, units)?.shipStationKey ?? null;
-  return key && key !== cardKey ? key : null;
+/** Heroes who pay for a weapon action by payer kind. Crew has no hero payer. */
+function shipPayerHeroes(
+  ship: ShipRuntime,
+  units: Unit[],
+  cardKey: string,
+  payer: ShipActionPayer,
+): Unit[] {
+  if (payer === 'local') return shipHeroesOnCard(ship, units, cardKey);
+  if (payer === 'command') {
+    const captain = shipCaptainHero(ship, units);
+    return captain ? [captain] : [];
+  }
+  if (payer === 'helm') {
+    const helmsman = shipHelmsmanHero(ship, units);
+    return helmsman ? [helmsman] : [];
+  }
+  return [];
+}
+
+/** The home card step a command/helm order spends (null for local/crew). */
+function shipPayerHomeKey(ship: ShipRuntime, units: Unit[], payer: ShipActionPayer): string | null {
+  if (payer === 'command') return shipCaptainHero(ship, units)?.shipStationKey ?? null;
+  if (payer === 'helm') return shipHelmsmanHero(ship, units)?.shipStationKey ?? null;
+  return null;
 }
 
 /** Where a destroyed Cargo box's barrels land. In atmosphere they fall onto a
@@ -3746,7 +3760,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }], `${shipDisplayName(ship)}: crew cleared from stations`);
   }, [shipRuntime, units, myTeam, effectiveIsGM, execute, addError]);
 
-  const [shipFireMode, setShipFireMode] = useState<{ shipId: string; cardKey: string; approvedNegative: boolean } | null>(null);
+  const [shipFireMode, setShipFireMode] = useState<{ shipId: string; cardKey: string; payer: ShipActionPayer; approvedNegative: boolean } | null>(null);
   /** Hover a weapon card in the Ship Window to preview its firing area on the map. */
   const [shipHoverWeapon, setShipHoverWeapon] = useState<{ shipId: string; cardKey: string } | null>(null);
   useEffect(() => {
@@ -4100,7 +4114,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
   }, [shipRuntime, shipWindowId, speedPanelShipId, effectiveIsGM]);
 
-  const handleFireWeapon = useCallback((shipId: string, cardKey: string, approvedNegative = false) => {
+  const handleFireWeapon = useCallback((shipId: string, cardKey: string, payer: ShipActionPayer, approvedNegative = false) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     const card = ship?.snapshot?.build ? shipWeaponCards(ship.snapshot.build).find(c => c.key === cardKey) : undefined;
     if (!ship || !card) return;
@@ -4114,21 +4128,31 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('That weapon is not loaded yet.');
       return;
     }
-    const cardUse = beginCardUse(ship, cardKey, turnNumber, shipStep, shipMode, false);
-    if (!cardUse) {
-      addError('No card steps left on that card this turn.');
-      return;
-    }
     if (shipCardCrewCount(ship, units, cardKey) <= 0) {
       addError('No crew is manning that weapon.');
       return;
     }
-    const payers = shipCardFunctionHeroes(ship, units, cardKey);
-    if (payers.length === 0 && !effectiveIsGM) {
-      addError('No hero on the card, captain, or helmsman to fire the weapon.');
+    const payers = shipPayerHeroes(ship, units, cardKey, payer);
+    if (payer === 'crew') {
+      if (!effectiveIsGM) { addError('Only the DM can order a crew fire.'); return; }
+      if (units.some(u => !u.isDeleted && (u.currentUnitHp ?? 1) > 0 && u.attachedToShipId === ship.id)) {
+        addError('A hero is aboard; a hero on the card must fire it.');
+        return;
+      }
+    } else if (payers.length === 0) {
+      addError(payer === 'command'
+        ? 'No captain on the Bridge to order this shot.'
+        : payer === 'helm'
+          ? 'No helmsman at the Helm to order this shot.'
+          : 'No hero on the weapon card to fire it.');
       return;
     }
-    if (!effectiveIsGM && !payers.every(payer => payer.team === myTeam)) {
+    if ((payer === 'command' || payer === 'helm') && payers.length > 0
+      && shipHeroesOnCard(ship, units, cardKey).some(hero => hero.team === payers[0].team)) {
+      addError('A same-team hero on the weapon card controls this weapon; use Fire.');
+      return;
+    }
+    if (!effectiveIsGM && !payers.every(hero => hero.team === myTeam)) {
       addError('Only the firing hero\'s player or the DM can spend that hero\'s action.');
       return;
     }
@@ -4136,13 +4160,20 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('You can only load or fire ship weapons during your alliance\'s turn.');
       return;
     }
-    const homeKey = commandHomeCardKey(ship, units, cardKey);
+    if (!shipCanSpendCardStep(ship, cardKey, turnNumber, shipStep, shipMode)) {
+      const left = shipCardStepsRemaining(ship, cardKey, turnNumber);
+      addError(left > 0
+        ? 'That card already acted this ship step; it can act again next step.'
+        : 'No card steps left on that card this turn.');
+      return;
+    }
+    const homeKey = shipPayerHomeKey(ship, units, payer);
     if (homeKey && !shipCanSpendCardStep(ship, homeKey, turnNumber, shipStep, shipMode)) {
       addError(`No ${shipStationLabel(ship, homeKey)} card step left to order this shot.`);
       return;
     }
     setShipRamMode(null);
-    setShipFireMode({ shipId, cardKey, approvedNegative });
+    setShipFireMode({ shipId, cardKey, payer, approvedNegative });
     addMessage(`Select a target for ${shipDisplayName(ship)}'s ${card.weapon.name}.`);
   }, [shipRuntime, units, myTeam, effectiveIsGM, turnNumber, shipStep, shipMode, alliances, currentTurnAlliance, addMessage, addError]);
 
@@ -4209,7 +4240,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (approvedNegative) await logNegativeActions(text, heroes);
   }, [shipRuntime, units, myTeam, effectiveIsGM, shipStep, turnNumber, shipMode, alliances, currentTurnAlliance, execute, addError, logNegativeActions]);
 
-  const handleCaptainLoadOrder = useCallback(async (shipId: string, cardKey: string, approvedNegative = false) => {
+  const handleCommandLoad = useCallback(async (shipId: string, cardKey: string, approvedNegative = false) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     const build = ship?.snapshot?.build;
     if (!ship || !build) return;
@@ -4217,108 +4248,28 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (!card) return;
     const access = shipViewerAccess(ship, units, myTeam, effectiveIsGM);
     if (!access.manageAllCards && !access.manageableCardKeys.includes(cardKey)) {
-      addError('Only a hero on the weapon card, the captain, a helmsman (when no captain exists), or the DM can order the crew to load.');
+      addError('Only the captain or the DM can order this load.');
       return;
     }
     const heroes = shipHeroesOnCard(ship, units, cardKey);
-    const captain = shipCaptainBridgeAutoload(ship, units)
-      ? shipCaptainHero(ship, units)
-      : null;
+    const captain = shipCaptainHero(ship, units);
     const fullCrew = shipCardCrewCount(ship, units, cardKey) >= Math.ceil(card.weapon.crew);
     const reload = ship.reload?.[cardKey] ?? { progress: 0, armed: false };
     const captainCardKey = captain?.shipStationKey ?? null;
-
-    if (captain && captainCardKey) {
-      // Captain order: the captain spends 1 action + 1 bridge card step; the
-      // weapon card spends one step per loaded step. A same-team hero on the
-      // weapon card outranks the captain and must use the manual Load instead.
-      if (!effectiveIsGM && captain.team !== myTeam) {
-        addError(`Only ${captain.unitName}'s player or the DM can spend the captain's action.`);
-        return;
-      }
-      if (heroes.some(hero => hero.team === captain.team)) {
-        addError('A same-team hero on the weapon card controls this weapon; use Load instead.');
-        return;
-      }
-      if (!canActOnShipCard(captain.team ?? shipOperatingTeam(ship, units, alliances), alliances, currentTurnAlliance)) {
-        addError('You can only load or fire ship weapons during your alliance\'s turn.');
-        return;
-      }
-      if (!fullCrew) {
-        addError('The weapon needs its full crew to load.');
-        return;
-      }
-      if (reload.armed || card.weapon.reloadSteps === 0) {
-        addError('That weapon is already loaded.');
-        return;
-      }
-      const weaponSteps = shipCardStepsRemaining(ship, cardKey, turnNumber);
-      const remainingReload = Math.max(0, card.weapon.reloadSteps - Math.max(0, Math.floor(reload.progress ?? 0)));
-      if (remainingReload <= 0) {
-        addError('That weapon is already loaded.');
-        return;
-      }
-      if (weaponSteps <= 0) {
-        addError('No weapon card steps left on that card this turn.');
-        return;
-      }
-      // One reload step per captain order (the old batch auto-load is obsolete).
-      const loads = 1;
-      // Cha waive: only when Cha + PB - 5 > 0. Success waives the captain
-      // action and Bridge step; the weapon card steps are always spent.
-      const chaBonus = captaincyBonusFor(captain, 'cha');
-      const chaRoll = chaBonus > 0 ? 1 + Math.floor(Math.random() * 20) : null;
-      const chaWaived = chaRoll != null && chaRoll + chaBonus >= 15;
-      const bridgeUse = chaWaived
-        ? null
-        : beginCardUse(ship, captainCardKey, turnNumber, shipStep, shipMode, false);
-      if (!chaWaived && !bridgeUse) {
-        addError('No bridge card steps left this turn.');
-        return;
-      }
-      if (!chaWaived && !approvedNegative && (captain.actionsAvailable ?? 0) < 1) {
-        addError(`${captain.unitName} has no actions left to order the load.`);
-        return;
-      }
-      const nextReload = manualShipWeaponLoad(reload, card.weapon.reloadSteps);
-      const nextCardState = spendCardSteps(
-        chaWaived ? (ship.cardState ?? {}) : bridgeUse!.next,
-        cardKey,
-        turnNumber,
-        shipStep,
-        shipMode,
-        loads,
-      );
-      const chaNote = chaRoll != null
-        ? ` (Cha ${chaRoll}${signedBonus(chaBonus)} vs DC 15 ${chaWaived ? '- free order' : '- action spent'})`
-        : '';
-      const text = `${shipDisplayName(ship)} captain loads ${card.weapon.name} (+${loads}, ${nextReload.progress}/${card.weapon.reloadSteps}${nextReload.armed ? ', armed' : ''})${chaNote}`;
-      const subSteps: SubStep[] = [{
-        type: 'SHIP',
-        unitId: ship.id,
-        description: text,
-        changes: [
-          { field: 'reload', from: ship.reload ?? {}, to: { ...(ship.reload ?? {}), [cardKey]: nextReload } },
-          { field: 'cardState', from: ship.cardState ?? {}, to: nextCardState },
-        ],
-      }];
-      if (!chaWaived && !approvedNegative) {
-        subSteps.push({
-          type: 'OTHER_ACTION',
-          unitId: captain.id,
-          description: `${captain.unitName} orders ${card.weapon.name} loaded`,
-          changes: [{ field: 'actionsAvailable', from: captain.actionsAvailable, to: captain.actionsAvailable - 1 }],
-        });
-      }
-      await execute('SHIP', subSteps, text, { message: text });
-      if (approvedNegative && !chaWaived) await logNegativeActions(text, [captain]);
+    if (!captain || !captainCardKey) {
+      addError('A captain is required to order the load.');
       return;
     }
-
-    // No captain: the effective GM may still order one step. Only the weapon
-    // card step is spent; the crew's best Captaincy-Cha is rolled for the note.
-    if (!effectiveIsGM) {
-      addError('A captain is required to order the load.');
+    if (!effectiveIsGM && captain.team !== myTeam) {
+      addError(`Only ${captain.unitName}'s player or the DM can spend the captain's action.`);
+      return;
+    }
+    if (heroes.some(hero => hero.team === captain.team)) {
+      addError('A same-team hero on the weapon card controls this weapon; use Load instead.');
+      return;
+    }
+    if (!canActOnShipCard(captain.team ?? shipOperatingTeam(ship, units, alliances), alliances, currentTurnAlliance)) {
+      addError('You can only load or fire ship weapons during your alliance\'s turn.');
       return;
     }
     if (!fullCrew) {
@@ -4329,50 +4280,178 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('That weapon is already loaded.');
       return;
     }
-    const weaponSteps = shipCardStepsRemaining(ship, cardKey, turnNumber);
     const remainingReload = Math.max(0, card.weapon.reloadSteps - Math.max(0, Math.floor(reload.progress ?? 0)));
     if (remainingReload <= 0) {
       addError('That weapon is already loaded.');
       return;
     }
-    if (weaponSteps <= 0) {
-      addError('No weapon card steps left on that card this turn.');
+    if (!shipCanSpendCardStep(ship, cardKey, turnNumber, shipStep, shipMode)) {
+      const left = shipCardStepsRemaining(ship, cardKey, turnNumber);
+      addError(left > 0
+        ? 'That card already acted this ship step; it can act again next step.'
+        : 'No card steps left on that card this turn.');
+      return;
+    }
+    // One reload step per command order. The Cha check waives the captain action
+    // and Bridge step on success; failure spends both.
+    const chaBonus = captaincyBonusFor(captain, 'cha');
+    const chaRoll = chaBonus > 0 ? 1 + Math.floor(Math.random() * 20) : null;
+    const chaWaived = chaRoll != null && chaRoll + chaBonus >= 15;
+    const bridgeUse = chaWaived
+      ? null
+      : beginCardUse(ship, captainCardKey, turnNumber, shipStep, shipMode, false);
+    if (!chaWaived && !bridgeUse) {
+      addError('No Bridge card steps left this turn.');
+      return;
+    }
+    if (!chaWaived && !approvedNegative && (captain.actionsAvailable ?? 0) < 1) {
+      addError(`${captain.unitName} has no actions left to order the load.`);
+      return;
+    }
+    const nextReload = manualShipWeaponLoad(reload, card.weapon.reloadSteps);
+    const nextCardState = spendCardSteps(
+      chaWaived ? (ship.cardState ?? {}) : bridgeUse!.next,
+      cardKey,
+      turnNumber,
+      shipStep,
+      shipMode,
+      1,
+    );
+    const chaNote = chaRoll != null
+      ? ` (Cha ${chaRoll}${signedBonus(chaBonus)} vs DC 15 ${chaWaived ? '- free order' : '- action spent'})`
+      : '';
+    const text = `${shipDisplayName(ship)} Command Load ${card.weapon.name} (+1, ${nextReload.progress}/${card.weapon.reloadSteps}${nextReload.armed ? ', armed' : ''})${chaNote}`;
+    const subSteps: SubStep[] = [{
+      type: 'SHIP',
+      unitId: ship.id,
+      description: text,
+      changes: [
+        { field: 'reload', from: ship.reload ?? {}, to: { ...(ship.reload ?? {}), [cardKey]: nextReload } },
+        { field: 'cardState', from: ship.cardState ?? {}, to: nextCardState },
+      ],
+    }];
+    if (!chaWaived && !approvedNegative) {
+      subSteps.push({
+        type: 'OTHER_ACTION',
+        unitId: captain.id,
+        description: `${captain.unitName} orders ${card.weapon.name} loaded`,
+        changes: [{ field: 'actionsAvailable', from: captain.actionsAvailable, to: captain.actionsAvailable - 1 }],
+      });
+    }
+    await execute('SHIP', subSteps, text, { message: text });
+    if (approvedNegative && !chaWaived) await logNegativeActions(text, [captain]);
+  }, [shipRuntime, units, myTeam, effectiveIsGM, shipMode, turnNumber, shipStep, alliances, currentTurnAlliance, execute, addError, logNegativeActions]);
+
+  /** Helmsman load order: plain cost, 1 action + Helm step + weapon step. */
+  const handleHelmLoad = useCallback(async (shipId: string, cardKey: string, approvedNegative = false) => {
+    const ship = shipRuntime.find(s => s.id === shipId);
+    const build = ship?.snapshot?.build;
+    if (!ship || !build) return;
+    const card = shipWeaponCards(build).find(c => c.key === cardKey);
+    if (!card) return;
+    const access = shipViewerAccess(ship, units, myTeam, effectiveIsGM);
+    if (!access.manageAllCards && !access.manageableCardKeys.includes(cardKey)) {
+      addError('Only the helmsman or the DM can order this load.');
+      return;
+    }
+    const helmsman = shipHelmsmanHero(ship, units);
+    if (!helmsman) { addError('No helmsman at the Helm to order the load.'); return; }
+    if (!effectiveIsGM && helmsman.team !== myTeam) {
+      addError(`Only ${helmsman.unitName}'s player or the DM can spend the helmsman's action.`);
+      return;
+    }
+    const heroes = shipHeroesOnCard(ship, units, cardKey);
+    if (heroes.some(hero => hero.team === helmsman.team)) {
+      addError('A same-team hero on the weapon card controls this weapon; use Load instead.');
+      return;
+    }
+    if (!canActOnShipCard(helmsman.team ?? shipOperatingTeam(ship, units, alliances), alliances, currentTurnAlliance)) {
+      addError('You can only load or fire ship weapons during your alliance\'s turn.');
+      return;
+    }
+    if (shipCardCrewCount(ship, units, cardKey) < Math.ceil(card.weapon.crew)) {
+      addError('The weapon needs its full crew to load.');
+      return;
+    }
+    const reload = ship.reload?.[cardKey] ?? { progress: 0, armed: false };
+    if (reload.armed || card.weapon.reloadSteps === 0) {
+      addError('That weapon is already loaded.');
+      return;
+    }
+    if (!shipCanSpendCardStep(ship, cardKey, turnNumber, shipStep, shipMode)) {
+      const left = shipCardStepsRemaining(ship, cardKey, turnNumber);
+      addError(left > 0
+        ? 'That card already acted this ship step; it can act again next step.'
+        : 'No card steps left on that card this turn.');
+      return;
+    }
+    const helmKey = helmsman.shipStationKey;
+    if (!helmKey || !shipCanSpendCardStep(ship, helmKey, turnNumber, shipStep, shipMode)) {
+      addError('No Helm card step left to order the load.');
+      return;
+    }
+    const helmUse = beginCardUse(ship, helmKey, turnNumber, shipStep, shipMode, false);
+    if (!helmUse) { addError('No Helm card step left to order the load.'); return; }
+    const cardUse = beginCardUse({ ...ship, cardState: helmUse.next }, cardKey, turnNumber, shipStep, shipMode, false);
+    if (!cardUse) { addError('No card steps left on that card this turn.'); return; }
+    const nextReload = manualShipWeaponLoad(reload, card.weapon.reloadSteps);
+    const text = `${shipDisplayName(ship)} Helm Load ${card.weapon.name} (+1, ${nextReload.progress}/${card.weapon.reloadSteps}${nextReload.armed ? ', armed' : ''})`;
+    const subSteps: SubStep[] = [{
+      type: 'SHIP',
+      unitId: ship.id,
+      description: text,
+      changes: [
+        { field: 'reload', from: ship.reload ?? {}, to: { ...(ship.reload ?? {}), [cardKey]: nextReload } },
+        { field: 'cardState', from: ship.cardState ?? {}, to: cardUse.next },
+      ],
+    }];
+    if (!approvedNegative) {
+      subSteps.push({
+        type: 'OTHER_ACTION',
+        unitId: helmsman.id,
+        description: `${helmsman.unitName} orders ${card.weapon.name} loaded`,
+        changes: [{ field: 'actionsAvailable', from: helmsman.actionsAvailable, to: helmsman.actionsAvailable - 1 }],
+      });
+    }
+    await execute('SHIP', subSteps, text, { message: text });
+    if (approvedNegative) await logNegativeActions(text, [helmsman]);
+  }, [shipRuntime, units, myTeam, effectiveIsGM, shipMode, turnNumber, shipStep, alliances, currentTurnAlliance, execute, addError, logNegativeActions]);
+
+  /** DM hero-less ship: the crew act as the loaders. Weapon step only. */
+  const handleCrewLoad = useCallback(async (shipId: string, cardKey: string) => {
+    const ship = shipRuntime.find(s => s.id === shipId);
+    const build = ship?.snapshot?.build;
+    if (!ship || !build) return;
+    const card = shipWeaponCards(build).find(c => c.key === cardKey);
+    if (!card) return;
+    if (!effectiveIsGM) { addError('Only the DM can order a crew load.'); return; }
+    if (units.some(u => !u.isDeleted && (u.currentUnitHp ?? 1) > 0 && u.attachedToShipId === ship.id)) {
+      addError('A hero is aboard; a hero on the card must load it.');
+      return;
+    }
+    if (shipCardCrewCount(ship, units, cardKey) < Math.ceil(card.weapon.crew)) {
+      addError('The weapon needs its full crew to load.');
+      return;
+    }
+    const reload = ship.reload?.[cardKey] ?? { progress: 0, armed: false };
+    if (reload.armed || card.weapon.reloadSteps === 0) {
+      addError('That weapon is already loaded.');
+      return;
+    }
+    if (!shipCanSpendCardStep(ship, cardKey, turnNumber, shipStep, shipMode)) {
+      const left = shipCardStepsRemaining(ship, cardKey, turnNumber);
+      addError(left > 0
+        ? 'That card already acted this ship step; it can act again next step.'
+        : 'No card steps left on that card this turn.');
       return;
     }
     if (!canActOnShipCard(shipOperatingTeam(ship, units, alliances), alliances, currentTurnAlliance)) {
       addError('You can only load or fire ship weapons during your alliance\'s turn.');
       return;
     }
-    const crewActor = bestShipActorBonus(ship, cardKey, 'cha', units);
-    const chaBonus = (crewActor?.bonus ?? 0) - 5;
-    const chaRoll = 1 + Math.floor(Math.random() * 20);
-    const chaWaived = chaRoll + chaBonus >= 15;
-    // Option 2: a functional Bridge card hosts the order. The crew Captaincy-Cha
-    // success waives its step; failure spends it (when it has one). The weapon
-    // card step is always spent and the load always succeeds.
-    const bridgeKey = [
-      ...shipFunctionalCardKeys(ship, 'Command bridge'),
-      ...shipFunctionalCardKeys(ship, 'Bridge'),
-    ][0] ?? null;
-    let bridgeState = ship.cardState;
-    let bridgeNote = 'no Bridge card';
-    if (bridgeKey) {
-      if (chaWaived) {
-        bridgeNote = 'Bridge step waived';
-      } else {
-        const bridgeUse = beginCardUse(ship, bridgeKey, turnNumber, shipStep, shipMode, false);
-        if (bridgeUse) {
-          bridgeState = bridgeUse.next;
-          bridgeNote = 'Bridge step spent';
-        } else {
-          bridgeNote = 'no Bridge step left';
-        }
-      }
-    }
     const nextReload = manualShipWeaponLoad(reload, card.weapon.reloadSteps);
-    const nextCardState = spendCardSteps(bridgeState, cardKey, turnNumber, shipStep, shipMode, 1);
-    const note = ` (${crewActor?.name ?? 'crew'} Captaincy-Cha ${chaRoll}${signedBonus(chaBonus)} vs DC 15 - ${bridgeNote})`;
-    const text = `${shipDisplayName(ship)} Captain Load ${card.weapon.name} (+1, ${nextReload.progress}/${card.weapon.reloadSteps}${nextReload.armed ? ', armed' : ''})${note}`;
+    const nextCardState = spendCardSteps(ship.cardState, cardKey, turnNumber, shipStep, shipMode, 1);
+    const text = `${shipDisplayName(ship)} crew loads ${card.weapon.name} (+1, ${nextReload.progress}/${card.weapon.reloadSteps}${nextReload.armed ? ', armed' : ''})`;
     await execute('SHIP', [{
       type: 'SHIP',
       unitId: ship.id,
@@ -4382,9 +4461,23 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         { field: 'cardState', from: ship.cardState ?? {}, to: nextCardState },
       ],
     }], text, { message: text });
-  }, [shipRuntime, units, myTeam, effectiveIsGM, shipMode, turnNumber, shipStep, alliances, currentTurnAlliance, execute, addError, addMessage, logNegativeActions]);
+  }, [shipRuntime, units, effectiveIsGM, shipMode, turnNumber, shipStep, alliances, currentTurnAlliance, execute, addError]);
 
-  const resolveShipShot = useCallback(async (shipId: string, cardKey: string, targetHex: Hex, approvedNegative = false) => {
+  /** One entry point for the weapon Load buttons. */
+  const handlePayerLoad = useCallback((shipId: string, cardKey: string, payer: ShipActionPayer, approvedNegative = false) => {
+    if (payer === 'command') return handleCommandLoad(shipId, cardKey, approvedNegative);
+    if (payer === 'helm') return handleHelmLoad(shipId, cardKey, approvedNegative);
+    if (payer === 'crew') return handleCrewLoad(shipId, cardKey);
+    return handleWeaponLoad(shipId, cardKey, approvedNegative);
+  }, [handleCommandLoad, handleHelmLoad, handleCrewLoad, handleWeaponLoad]);
+
+  const resolveShipShot = useCallback(async (
+    shipId: string,
+    cardKey: string,
+    targetHex: Hex,
+    approvedNegative = false,
+    payer: ShipActionPayer = 'local',
+  ) => {
     const attacker = shipRuntime.find(s => s.id === shipId && !s.isDeleted);
     const stats = attacker ? effectiveShipStats(attacker, units) : null;
     const build = attacker?.snapshot?.build;
@@ -4403,13 +4496,31 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       setShipFireMode(null);
       return;
     }
-    const payers = shipCardFunctionHeroes(attacker, units, cardKey);
-    if (payers.length === 0 && !effectiveIsGM) {
-      addError('No hero on the card, captain, or helmsman to fire the weapon.');
+    const payers = shipPayerHeroes(attacker, units, cardKey, payer);
+    if (payer === 'crew') {
+      if (!effectiveIsGM) {
+        addError('Only the DM can order a crew fire.');
+        setShipFireMode(null);
+        return;
+      }
+      if (units.some(u => !u.isDeleted && (u.currentUnitHp ?? 1) > 0 && u.attachedToShipId === attacker.id)) {
+        addError('A hero is aboard; a hero on the card must fire it.');
+        setShipFireMode(null);
+        return;
+      }
+    }
+    if (payer !== 'crew' && payers.length === 0) {
+      addError('No hero can pay for that shot.');
       setShipFireMode(null);
       return;
     }
-    if (!effectiveIsGM && !payers.every(payer => payer.team === myTeam)) {
+    if ((payer === 'command' || payer === 'helm') && payers.length > 0
+      && shipHeroesOnCard(attacker, units, cardKey).some(hero => hero.team === payers[0].team)) {
+      addError('A same-team hero on the weapon card controls this weapon; use Fire.');
+      setShipFireMode(null);
+      return;
+    }
+    if (!effectiveIsGM && !payers.every(hero => hero.team === myTeam)) {
       addError('Only the firing hero\'s player or the DM can spend that hero\'s action.');
       setShipFireMode(null);
       return;
@@ -4422,14 +4533,15 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const cardUse = beginCardUse(attacker, cardKey, turnNumber, shipStep, shipMode, false);
     if (!cardUse) {
-      addError('No card steps left on that card this turn.');
+      const left = shipCardStepsRemaining(attacker, cardKey, turnNumber);
+      addError(left > 0
+        ? 'That card already acted this ship step; it can act again next step.'
+        : 'No card steps left on that card this turn.');
       setShipFireMode(null);
       return;
     }
-    // A command order (no hero on the weapon card) also spends one step on the
-    // captain's Bridge or the helmsman's Helm. Card-step exhaustion is a hard
-    // block (never bypassed by negative-action approval).
-    const homeKey = commandHomeCardKey(attacker, units, cardKey);
+    // A command/helm order also spends one step on that hero's home card.
+    const homeKey = shipPayerHomeKey(attacker, units, payer);
     let homeUse: { next: ShipCardStepState; spent: boolean } | null = null;
     if (homeKey) {
       homeUse = beginCardUse({ ...attacker, cardState: cardUse.next }, homeKey, turnNumber, shipStep, shipMode, false);
@@ -4582,6 +4694,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         shipShot: {
           shipId,
           cardKey,
+          payer,
           approvedNegative,
           attackRolls,
           attackBonus,
@@ -4978,11 +5091,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const cardUse = beginCardUse(attacker, shot.cardKey, turnNumber, shipStep, shipMode, false);
     if (!cardUse) {
-      addError('No card steps left on that card this turn.');
+      const left = shipCardStepsRemaining(attacker, shot.cardKey, turnNumber);
+      addError(left > 0
+        ? 'That card already acted this ship step; it can act again next step.'
+        : 'No card steps left on that card this turn.');
       magicCast.cancelCast();
       return;
     }
-    const homeKey = commandHomeCardKey(attacker, units, shot.cardKey);
+    const homeKey = shipPayerHomeKey(attacker, units, shot.payer);
     let homeUse: { next: ShipCardStepState; spent: boolean } | null = null;
     if (homeKey) {
       homeUse = beginCardUse({ ...attacker, cardState: cardUse.next }, homeKey, turnNumber, shipStep, shipMode, false);
@@ -5015,7 +5131,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const newHp = Math.max(0, target.currentUnitHp - result.totalDamage);
     const newTroops = Math.max(0, Math.ceil(newHp / Math.max(1, target.troopHp)));
     const troopsKilled = Math.max(0, target.currentTroopCount - newTroops);
-    const payers = shipCardFunctionHeroes(attacker, units, shot.cardKey);
+    const payers = shipPayerHeroes(attacker, units, shot.cardKey, shot.payer);
     const pendingBonus = cardCommandBonus(attacker.cardState, shot.cardKey, turnNumber);
     const baseCardState = homeUse ? homeUse.next : cardUse.next;
     const nextCardState = pendingBonus != null
@@ -5082,7 +5198,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   const tryShipFire = useCallback((hex: Hex): boolean => {
     if (!shipFireMode) return false;
-    void resolveShipShot(shipFireMode.shipId, shipFireMode.cardKey, hex, shipFireMode.approvedNegative);
+    void resolveShipShot(shipFireMode.shipId, shipFireMode.cardKey, hex, shipFireMode.approvedNegative, shipFireMode.payer);
     return true;
   }, [shipFireMode, resolveShipShot]);
 
@@ -10178,9 +10294,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                 yPct: pos?.yPct,
               };
             })}
-          onFireWeapon={(cardKey, approvedNegative) => handleFireWeapon(shipWindow.id, cardKey, approvedNegative)}
-          onLoadWeapon={(cardKey, approvedNegative) => void handleWeaponLoad(shipWindow.id, cardKey, approvedNegative)}
-          onCaptainLoadOrder={(cardKey, approvedNegative) => void handleCaptainLoadOrder(shipWindow.id, cardKey, approvedNegative)}
+          onFireWeapon={(cardKey, payer, approvedNegative) => handleFireWeapon(shipWindow.id, cardKey, payer, approvedNegative)}
+          onLoadWeapon={(cardKey, payer, approvedNegative) => void handlePayerLoad(shipWindow.id, cardKey, payer, approvedNegative)}
           canManageCrew={shipWindowCanManageCrew}
           canRedirectCrew={shipWindowCanRedirectCrew}
           canAwardCommandBonus={shipCanAwardCommandBonus}
