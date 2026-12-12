@@ -1,5 +1,13 @@
 # QuiTTER Changelog
 
+## Speed declaration panel closes on success (2026-12-12)
+**Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21,changelog}.md, AGENTS.md
+
+- Clicking **Declare** in the speed panel now closes it once the command is
+  accepted. Failed declarations (invalid speed, below minimum, permission) keep
+  the panel open and show the error. The DM's declaration list stays open and
+  updates. No migration.
+
 ## Speed declaration: no spell slots past the 0/12 clamp (2026-12-12)
 **Files:** src/packages/ships/lib/shipMoveCost.ts, src/packages/ships/tests/shipMoveCost.test.ts, src/components/ScenarioMap/SpeedDeclarationPanel.tsx, docs/dev/{21,changelog}.md, AGENTS.md
 

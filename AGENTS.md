@@ -49,6 +49,10 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Speed declaration panel closes on success (2026-12-12)**: clicking
+  **Declare** closes the single speed panel after the command is accepted;
+  failures keep it open with the error. The DM's declaration list stays open and
+  updates. **Files:** `ScenarioMap.tsx`, docs. No migration.
 - **Speed declaration: no spell slots past the 0/12 clamp (2026-12-12)**: the
   spell-bought hexes used for the slot cost are clamped to the useful range
   (negative stops at declared speed 0, positive at 12), so the panel/field stop

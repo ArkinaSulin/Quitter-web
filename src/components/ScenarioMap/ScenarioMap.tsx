@@ -1925,9 +1925,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     declaredSpeed: number;
     accelDelta: number;
     extraHexes: number;
-  }) => {
+  }): Promise<boolean> => {
     const ship = shipRuntime.find(s => s.id === shipId);
-    if (!ship) return;
+    if (!ship) return false;
     const canDeclare = declarationPhase
       ? (effectiveIsGM
         || (!!myTeam && (shipControlTeam(ship, units, alliances) === myTeam
@@ -1936,7 +1936,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         || (effectiveIsGM && !shipHasLivingHero(ship, units)));
     if (!canDeclare) {
       addError('Only the helm hero\'s player, the captain of a same-alliance helm crew, or the DM can declare this ship\'s speed.');
-      return;
+      return false;
     }
     const first = shipIsFirstDeclaration(ship);
     let declared: number;
@@ -1945,7 +1945,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       declared = Math.max(0, Math.min(12, Math.floor(args.declaredSpeed)));
       if (declared !== Math.floor(args.declaredSpeed)) {
         addError('The first declaration may be any speed from 0 to 12.');
-        return;
+        return false;
       }
     } else {
       const stats = effectiveShipStats(ship, units);
@@ -1957,7 +1957,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       });
       if (declared !== Math.floor(args.declaredSpeed)) {
         addError('Declared speed must be previous speed +/- acceleration +/- helmsman adjustment.');
-        return;
+        return false;
       }
     }
     const spent = !declarationPhase && ship.declaredRound === turnNumber
@@ -1965,7 +1965,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       : 0;
     if (declared < spent) {
       addError(`Cannot declare ${declared}: ${shipDisplayName(ship)} has already moved ${spent} hexes this turn (minimum ${spent}).`);
-      return;
+      return false;
     }
     const budget = rebuildStepBudgetPreservingMoved({
       newSpeed: declared,
@@ -1977,7 +1977,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const text = declarationPhase
       ? `${shipDisplayName(ship)} declares speed for the round`
       : `${shipDisplayName(ship)} declares speed ${declared}`;
-    await execute('OTHER_ACTION', [{
+    const row = await execute('OTHER_ACTION', [{
       type: 'SHIP',
       unitId: shipId,
       description: text,
@@ -1992,6 +1992,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         { field: 'stepBudget', from: ship.stepBudget, to: budget },
       ],
     }], text);
+    return !!row;
   }, [shipRuntime, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance, execute, turnNumber, shipStep, declarationPhase, addError]);
 
   const handleRotateShip = useCallback(async (shipId: string, direction: 'left' | 'right') => {
@@ -10503,7 +10504,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             }
             closeSpeedPanel();
           }}
-          onDeclare={args => void handleDeclareShipSpeed(speedPanelShip.id, args)}
+          onDeclare={args => {
+            void handleDeclareShipSpeed(speedPanelShip.id, args).then(ok => {
+              if (ok) closeSpeedPanel();
+            });
+          }}
         />
       )}
 
