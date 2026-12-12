@@ -49,6 +49,16 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Ram payer/home-card step, one ship action per hero per step, uncapped facing
+  distance (2026-12-12)**: `shipRamPayer` uses the living helm hero first, then a
+  captain through a living NPC helm; the ram charges the payer's home-card step
+  (Helm/Bridge) plus the Ram card step. The same home-card-step rule is enforced
+  for sail maxing, rudder trim and hull repair, so a hero can take only one
+  ship-card action per step (a captain who spent the Bridge step on a command
+  bonus cannot also ram that step). The `turnsSinceFacing` counter is no longer
+  capped at MC, so the token shows `4/3` and the ram rolls d4. **Files:**
+  `shipAccess.ts`, `shipMoveCost.ts`, `ScenarioMap.tsx`, `ShipWindow.tsx`,
+  tests, docs. No migration.
 - **Speed declaration panel closes on success (2026-12-12)**: clicking
   **Declare** closes the single speed panel after the command is accepted;
   failures keep it open with the error. The DM's declaration list stays open and

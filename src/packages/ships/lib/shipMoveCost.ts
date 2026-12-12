@@ -231,7 +231,9 @@ export function computeShipReachable(
   const requirement = Math.max(0, Math.floor(turnDistance));
   const occupied = opts.occupied ?? new Set<string>();
   const best = new Map<string, { cost: number; path: Hex[]; facing: number; dist: number }>();
-  const startDist = Math.min(requirement, Math.max(0, Math.floor(start.turnsSinceFacing ?? 0)));
+  // Track the true distance since the last turn. The MC gate only needs
+  // `dist >= requirement`; values above MC are valid and drive the ram dice.
+  const startDist = Math.max(0, Math.floor(start.turnsSinceFacing ?? 0));
   const startKey = stateKey(start.hex, start.facing, startDist);
   best.set(startKey, { cost: 0, path: [start.hex], facing: start.facing, dist: startDist });
 
@@ -242,12 +244,11 @@ export function computeShipReachable(
   const push = (hex: Hex, facing: number, dist: number, cost: number, path: Hex[]) => {
     if (cost > pool) return;
     if (opts.blocked && opts.blocked(hex.q, hex.r)) return;
-    const capped = Math.min(requirement, dist);
-    const k = stateKey(hex, facing, capped);
+    const k = stateKey(hex, facing, dist);
     const prev = best.get(k);
     if (prev && prev.cost <= cost) return;
-    best.set(k, { cost, path, facing, dist: capped });
-    queue.push({ hex, facing, dist: capped, cost, path });
+    best.set(k, { cost, path, facing, dist });
+    queue.push({ hex, facing, dist, cost, path });
   };
 
   while (queue.length > 0) {

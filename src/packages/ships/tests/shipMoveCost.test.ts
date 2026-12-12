@@ -164,6 +164,18 @@ describe('computeShipReachable', () => {
     const entry = reach.get('1,0');
     if (entry) expect(entry.endable).toBe(false);
   });
+
+  it('keeps the true distance since facing beyond MC for the ram dice', () => {
+    const reach = computeShipReachable(start, 4, 2);
+    const maxDistance = Math.max(...Array.from(reach.values()).map(e => e.distanceSinceFacing));
+    expect(maxDistance).toBe(4);
+  });
+
+  it('carries an above-MC distance into the next move', () => {
+    const reach = computeShipReachable({ ...start, turnsSinceFacing: 4 }, 1, 2);
+    const maxDistance = Math.max(...Array.from(reach.values()).map(e => e.distanceSinceFacing));
+    expect(maxDistance).toBe(5);
+  });
 });
 
 describe('round movement helpers', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Unit } from '@/types/gameProtocol';
 import type { ShipBuild } from '@/packages/ships/lib/shipStats';
 import type { ShipRuntime } from '@/packages/ships/lib/shipRuntime';
-import { shipCardFunctionHeroes, shipCardLeaderTeam, shipCaptainBridgeAutoload, shipCommandHero, shipHasPilot, shipHelmOwner, shipViewerAccess } from '@/packages/ships/lib/shipAccess';
+import { shipCardFunctionHeroes, shipCardLeaderTeam, shipCaptainBridgeAutoload, shipCommandHero, shipHasPilot, shipHelmOwner, shipRamPayer, shipViewerAccess } from '@/packages/ships/lib/shipAccess';
 
 const COMPONENTS = [
   { id: 'helm', name: 'Helm', mass: 1, crew: 1, cost: 0, hittable: true, builtIn: true, canCombine: false, dt: 15 },
@@ -315,6 +315,29 @@ describe('shipCardLeaderTeam', () => {
     const runtime = ship({ [WEAPON_CARD]: { crewIds: ['c1'] } });
     runtime.crewTeam = null;
     expect(shipCardLeaderTeam(runtime, [], WEAPON_CARD)).toBeNull();
+  });
+});
+
+describe('shipRamPayer', () => {
+  it('prefers the helmsman even when a captain is aboard', () => {
+    const runtime = ship({
+      [HELM]: { heroId: 'helm' },
+      [BRIDGE]: { heroId: 'captain', crewIds: ['c1', 'c2', 'c3', 'c4'] },
+    });
+    expect(shipRamPayer(runtime, [hero('helm', HELM), hero('captain', BRIDGE)])?.id).toBe('helm');
+  });
+
+  it('falls back to the captain through a living NPC helm', () => {
+    const runtime = ship({
+      [HELM]: { crewIds: ['c1'] },
+      [BRIDGE]: { heroId: 'captain', crewIds: ['c2', 'c3', 'c4', 'c5'] },
+    });
+    expect(shipRamPayer(runtime, [hero('captain', BRIDGE)])?.id).toBe('captain');
+  });
+
+  it('returns no hero payer for an NPC helm with no captain', () => {
+    const runtime = ship({ [HELM]: { crewIds: ['c1'] } });
+    expect(shipRamPayer(runtime, [])).toBeNull();
   });
 });
 

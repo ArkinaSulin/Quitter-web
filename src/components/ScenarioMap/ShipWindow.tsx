@@ -19,8 +19,8 @@ import {
   shipCardFunctionHeroes,
   shipHeroesOnCard,
   shipCardCrewCount,
-  shipCommandHero,
   shipCaptainHero,
+  shipRamPayer,
   shipHelmsmanHero,
   shipCanSpendCardStep,
   shipCardStepsRemaining,
@@ -442,7 +442,8 @@ export function ShipWindow({
   };
 
   const weaponInfoByCard: Record<string, ShipCardWeaponInfo> = {};
-  const commandHero = build ? shipCommandHero(ship, boardedUnits) : null;
+  const ramPayer = build ? shipRamPayer(ship, boardedUnits) : null;
+  const ramHomeKey = ramPayer?.shipStationKey ?? null;
   const bridgeCaptain = build ? shipCaptainHero(ship, boardedUnits) : null;
   const commandCaptain = build ? shipCaptainHero(ship, boardedUnits) : null;
   const commandCaptainHasAction = (commandCaptain?.actionsAvailable ?? 0) >= 1;
@@ -934,8 +935,14 @@ export function ShipWindow({
       }
     }
     for (const key of ramCardKeys) {
-      const ramPayerReady = isGM || (commandHero?.actionsAvailable ?? 0) >= 1;
+      const ramPayerReady = isGM || (ramPayer?.actionsAvailable ?? 0) >= 1;
       const stepsAvailable = shipCanSpendCardStep(ship, key, turnNumber, shipStep, shipMode);
+      const ramHomeSteps = !ramHomeKey
+        || ramHomeKey === key
+        || shipCanSpendCardStep(ship, ramHomeKey, turnNumber, shipStep, shipMode);
+      const ramHomeLabel = ramHomeKey && build
+        ? (shipStationCards(build, { boxState: ship.boxState }).find(c => c.key === ramHomeKey)?.name ?? ramHomeKey)
+        : ramHomeKey ?? '';
       const ramTitle = readOnly
         ? undefined
         : !canRam
@@ -946,11 +953,13 @@ export function ShipWindow({
               ? 'No hostile ship in the two forward hexes.'
               : !stepsAvailable
                 ? 'No card steps left on that card this turn.'
-                : undefined;
+                : !ramHomeSteps
+                  ? `No ${ramHomeLabel} card step left for the ram this step.`
+                  : undefined;
       cardFunctions[key] = [
         {
           label: 'Ram',
-          enabled: !readOnly && canRam && ramPayerReady && ramTargetAvailable && stepsAvailable,
+          enabled: !readOnly && canRam && ramPayerReady && ramTargetAvailable && stepsAvailable && ramHomeSteps,
           title: ramTitle,
           onClick: () => onRam(key),
         },

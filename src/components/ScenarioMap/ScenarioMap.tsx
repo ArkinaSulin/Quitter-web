@@ -73,6 +73,7 @@ import {
   clearCardCommandBonus,
   shipCaptainHero,
   shipHelmsmanHero,
+  shipRamPayer,
   spellSlotCostForHexes,
   shipCardStepsRemaining,
   helmTurnWindowActive,
@@ -796,6 +797,49 @@ function beginCardUse(
     next: canSpend ? spendCardSteps(ship.cardState, cardKey, turn, step, mode) : (ship.cardState ?? {}),
     spent: canSpend,
   };
+}
+
+/**
+ * Spend the payer's home-card step first, then the controlled card's step. A
+ * hero's home card is fixed, so this enforces at most one ship-card action per
+ * hero per step. The home step is a hard block (negative approval does not
+ * bypass it); negative approval only bypasses the controlled card's ledger.
+ */
+function beginShipCardAction(
+  ship: ShipRuntime,
+  cardKey: string,
+  payer: Unit | null,
+  turn: number,
+  step: number,
+  mode: 'atmosphere' | 'wildspace',
+  approvedNegative = false,
+): { next: ShipCardStepState; spent: boolean } | null {
+  const homeKey = payer?.shipStationKey ?? null;
+  if (homeKey && homeKey !== cardKey) {
+    const homeUse = beginCardUse(ship, homeKey, turn, step, mode, false);
+    if (!homeUse) return null;
+    const cardUse = beginCardUse({ ...ship, cardState: homeUse.next }, cardKey, turn, step, mode, approvedNegative);
+    if (!cardUse) return null;
+    return { next: cardUse.next, spent: homeUse.spent || cardUse.spent };
+  }
+  // Hero on the controlled card (or no hero payer): the card is the home card,
+  // so an exhausted ledger is a hard block.
+  return beginCardUse(ship, cardKey, turn, step, mode, false);
+}
+
+/** Message when the payer's home card has no step left this ship step. */
+function homeStepBlocked(
+  ship: ShipRuntime,
+  payer: Unit | null,
+  cardKey: string,
+  turn: number,
+  step: number,
+  mode: 'atmosphere' | 'wildspace',
+): string | null {
+  const homeKey = payer?.shipStationKey ?? null;
+  if (!homeKey || homeKey === cardKey) return null;
+  if (shipCanSpendCardStep(ship, homeKey, turn, step, mode)) return null;
+  return `No ${shipStationLabel(ship, homeKey)} card step left for this action this step.`;
 }
 
 /** Heroes who pay for a weapon action by payer kind. Crew has no hero payer. */
@@ -3123,7 +3167,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const actor = bestShipActorBonus(ship, cardKey, 'con', units);
     if (!actor) { addError('No crew or hero is manning the sail.'); return; }
-    const cardUse = beginCardUse(ship, cardKey, turnNumber, shipStep, shipMode, approvedNegative);
+    const homePayer = payers[0] ?? null;
+    const homeBlock = homeStepBlocked(ship, homePayer, cardKey, turnNumber, shipStep, shipMode);
+    if (homeBlock) { addError(homeBlock); return; }
+    const cardUse = beginShipCardAction(ship, cardKey, homePayer, turnNumber, shipStep, shipMode, approvedNegative);
     if (!cardUse) { addError('No card steps left on that card this turn.'); return; }
     const commandBonus = cardCommandBonus(ship.cardState, cardKey, turnNumber);
     const commandNote = commandBonus != null
@@ -3209,7 +3256,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const actor = bestShipActorBonus(ship, cardKey, 'int', units);
     if (!actor) { addError('No crew or hero is manning the rudder.'); return; }
-    const cardUse = beginCardUse(ship, cardKey, turnNumber, shipStep, shipMode, approvedNegative);
+    const homePayer = payers[0] ?? null;
+    const homeBlock = homeStepBlocked(ship, homePayer, cardKey, turnNumber, shipStep, shipMode);
+    if (homeBlock) { addError(homeBlock); return; }
+    const cardUse = beginShipCardAction(ship, cardKey, homePayer, turnNumber, shipStep, shipMode, approvedNegative);
     if (!cardUse) { addError('No card steps left on that card this turn.'); return; }
     const commandBonus = cardCommandBonus(ship.cardState, cardKey, turnNumber);
     const commandNote = commandBonus != null
@@ -3334,7 +3384,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const actor = bestShipActorBonus(ship, cardKey, 'str', units);
     if (!actor) { addError('No crew or hero is manning the hull.'); return; }
-    const cardUse = beginCardUse(ship, cardKey, turnNumber, shipStep, shipMode, approvedNegative);
+    const payers = shipCardFunctionHeroes(ship, units, cardKey);
+    const homePayer = payers[0] ?? null;
+    const homeBlock = homeStepBlocked(ship, homePayer, cardKey, turnNumber, shipStep, shipMode);
+    if (homeBlock) { addError(homeBlock); return; }
+    const cardUse = beginShipCardAction(ship, cardKey, homePayer, turnNumber, shipStep, shipMode, approvedNegative);
     if (!cardUse) { addError('No card steps left on that card this turn.'); return; }
     const build = snapshot.build;
     if (shipHullDestroyed(ship.snapshot, ship.boxState)) {
@@ -3456,7 +3510,6 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }];
     // No hero on the hull card: the captain (or helmsman when no captain
     // exists) pays the action instead.
-    const payers = shipCardFunctionHeroes(ship, units, cardKey);
     if (!approvedNegative) {
       for (const hero of payers) {
         subSteps.push({
@@ -3839,11 +3892,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('No crew or hero is manning the helm.');
       return;
     }
-    const payer = shipCommandHero(ship, units);
+    const payer = shipRamPayer(ship, units);
     if (!effectiveIsGM && (!payer || (payer.actionsAvailable ?? 0) < 1)) {
       addError('No helm or bridge hero has an action available to ram.');
       return;
     }
+    const homeBlock = homeStepBlocked(ship, payer, cardKey, turnNumber, shipStep, shipMode);
+    if (homeBlock) { addError(homeBlock); return; }
     const cardUse = beginCardUse(ship, cardKey, turnNumber, shipStep, shipMode, false);
     if (!cardUse) { addError('No card steps left on that card this turn.'); return; }
     if (!hasHostileRamTarget(ship, shipRuntime, units, alliances)) {
@@ -3871,12 +3926,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const actor = bestHelmActorBonus(ship, units);
     if (!actor) { addError('No crew or hero is manning the helm.'); return; }
-    const payer = shipCommandHero(ship, units);
+    const payer = shipRamPayer(ship, units);
     if (!effectiveIsGM && (!payer || (payer.actionsAvailable ?? 0) < 1)) {
       addError('No helm or bridge hero has an action available to ram.');
       return;
     }
-    const cardUse = beginCardUse(ship, cardKey, turnNumber, shipStep, shipMode, false);
+    const homeBlock = homeStepBlocked(ship, payer, cardKey, turnNumber, shipStep, shipMode);
+    if (homeBlock) { addError(homeBlock); return; }
+    const cardUse = beginShipCardAction(ship, cardKey, payer, turnNumber, shipStep, shipMode, false);
     if (!cardUse) { addError('No card steps left on that card this turn.'); return; }
     const targetHelm = shipFunctionalCardKeys(target, 'Helm')
       .map(key => bestShipActorBonus(target, key, ['wis', 'int'], units))

@@ -97,6 +97,21 @@ export function shipHelmOwner(ship: ShipRuntime, units: Unit[]): ShipHelmOwner {
   };
 }
 
+/**
+ * The hero who pays for a ram: the living helm hero, else a living captain
+ * controlling through a living NPC helm, else none (the DM orders it without a
+ * hero action). Ram is a helm/controller action, not a captain-first order.
+ */
+export function shipRamPayer(ship: ShipRuntime, units: Unit[]): Unit | null {
+  const helm = shipHelmOwner(ship, units);
+  if (helm.hero && (helm.hero.currentUnitHp ?? 1) > 0) return helm.hero;
+  if (helm.cardKey && shipCardLivingCrew(ship, helm.cardKey) > 0) {
+    const captain = shipCaptainHero(ship, units);
+    return captain && (captain.currentUnitHp ?? 1) > 0 ? captain : null;
+  }
+  return null;
+}
+
 /** The captain: a hero on a Bridge while every functional bridge card is fully crewed. */
 export function shipCaptainHero(ship: ShipRuntime, units: Unit[]): Unit | null {
   const build = ship.snapshot?.build;

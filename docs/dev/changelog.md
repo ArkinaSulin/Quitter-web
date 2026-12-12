@@ -1,5 +1,23 @@
 # QuiTTER Changelog
 
+## Ram payer/home-card step, one ship action per hero per step, uncapped facing distance (2026-12-12)
+**Files:** src/packages/ships/lib/{shipAccess.ts,shipMoveCost.ts}, src/packages/ships/tests/{shipAccess.test.ts,shipMoveCost.test.ts}, src/components/ScenarioMap/{ScenarioMap,ShipWindow}.tsx, docs/dev/{21,changelog}.md, AGENTS.md
+
+- **Ram payer is helm-first.** New `shipRamPayer`: the living helm hero, else a
+  living captain through a living NPC helm, else no hero payer (DM). A helmsman
+  now pays the ram action instead of the captain when both are aboard.
+- **Home-card step enforced for ram, sail maxing, rudder trim and hull repair.**
+  The payer's home card (Helm for the helmsman, Bridge for the captain through an
+  NPC helm) now spends its step in addition to the controlled card's step. A hero
+  can therefore take at most one ship-card action per step. A captain who already
+  spent the Bridge step on a command bonus can no longer also ram that step; the
+  Ram button disables with the reason. Negative-action approval does not bypass
+  the home step. Fire/load/command-load already followed this rule.
+- **The facing-distance counter is no longer capped at MC.** It tracks the true
+  hexes since the last turn; MC only gates when a turn is legal. The token now
+  reads `4/3`, `5/3`, etc. and the ram rolls d4/d5 instead of capping at d3.
+- No migration.
+
 ## Speed declaration panel closes on success (2026-12-12)
 **Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21,changelog}.md, AGENTS.md
 

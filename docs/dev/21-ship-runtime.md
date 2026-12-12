@@ -597,7 +597,8 @@ leftover atmosphere MP is allowed.
 - It is legal only after the ship has travelled `ceil(effectiveMC)` hexes since
   the previous facing change. The counter resets **only on a real facing change**
   (normal rotation); it persists across End Step/End Turn, speed re-declarations,
-  and Free Move.
+  and Free Move. The counter is **not capped at MC**: values beyond MC are valid
+  and drive the ram damage die (the token reads `4/3`, `5/3`, etc.).
 - **MC 0 free-turn window:** the first 60° turn in a window still costs 1
   active-pool point + 1 helm card step + 1 PC helmsman action. After that, any
   number of further 60° changes in the same window are free (no pool, step,
@@ -940,18 +941,23 @@ on the card the hero occupies. If the action controls another card, that card
 also spends its step(s). So a captain on the Bridge firing a weapon spends a
 Bridge step **and** a weapon step; a helmsman on the Helm does the same with a
 Helm step. With 0 steps on the home card the action is hard-blocked (negative
-action approval does not bypass a missing card step). Moving the ship and a
-Bridge crew redirect are free of actions/steps; movement still spends the ship's
-MP/FP/speed pool.
+action approval does not bypass a missing card step). This applies to **ram,
+sail maxing, rudder trim and hull repair** as well as fire/load: the payer's home
+card step is consumed before the controlled card step, so one hero can take at
+most one ship-card action per step. Moving the ship and a Bridge crew redirect
+are free of actions/steps; movement still spends the ship's MP/FP/speed pool.
 
 **Ram.** A ship weapon whose **Ram type** is not *No ram* exposes a **Ram** card
 action (no reload/load step); the old ram component flag is gone. Only the
 ship’s **helmsman/controller** may order it (hero helm, or a same-alliance
 captain/DM through an NPC helm); weapon card heroes and crew do not authorize it.
-The button is enabled only when the helm/bridge hero has an action available
-**and** a hostile ship is in one of the two forward hexes (range 1). A ram spends
-**1 hero action** from that helm/bridge hero plus **1 card step**, and has **no
-once-per-turn limit**. The chosen target must stay hostile and in the two forward
+The button is enabled only when the helm/bridge hero has an action available,
+the payer's home card (Helm for the helmsman, Bridge for the captain through an
+NPC helm) still has a step this step, **and** a hostile ship is in one of the two
+forward hexes (range 1). A ram spends **1 hero action** from that helm/bridge
+hero plus the **home-card step and the Ram card step**, and has **no
+once-per-turn limit**. A captain who already spent the Bridge step (for example
+on a command bonus) therefore cannot also ram in that step. The chosen target must stay hostile and in the two forward
 hexes at resolution. Contest
 attacker Wis+PB(+CS) vs defender Wis+PB+8. Damage is
 `min(floor(effectiveMass/10),16)d(traveled distance without turning)`, with the
