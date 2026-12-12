@@ -18,6 +18,10 @@ interface LobbyProps {
 
 export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario }: LobbyProps) {
   const router = useRouter();
+  // Build identity for the badge (Vercel commit SHA inlined at build; "dev" locally).
+  const buildId = process.env.NEXT_PUBLIC_BUILD_ID || 'dev';
+  const buildSha = process.env.NEXT_PUBLIC_BUILD_SHA || buildId;
+  const buildTime = process.env.NEXT_PUBLIC_BUILD_TIME || '';
   const {
     scenarios,
     loading,
@@ -382,7 +386,7 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
   const canUseComponentEditor = !!currentUser && !!access?.canUseComponentEditor;
 
   const renderHeader = () => (
-    <div className="flex flex-col items-center px-6 py-3 border-b border-gray-700 bg-[#0d0d1a]">
+    <div className="relative flex flex-col items-center px-6 py-3 border-b border-gray-700 bg-[#0d0d1a]">
       <p
         className="w-full text-center whitespace-nowrap text-gray-300 leading-tight"
         style={{ fontSize: 'clamp(0.4rem, 1.5vw, 0.8rem)' }}
@@ -425,6 +429,14 @@ export default function Lobby({ onJoinScenario, onNewScenario, onReplayScenario 
           </>
         )}
       </div>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        title={`Build ${buildSha}${buildTime ? ` - built ${buildTime}` : ''}. Click to reload.`}
+        className="absolute bottom-0.5 left-2 text-[10px] font-mono text-gray-600 hover:text-gray-300"
+      >
+        build {buildId}
+      </button>
     </div>
   );
 

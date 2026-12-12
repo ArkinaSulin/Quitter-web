@@ -49,6 +49,10 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Lobby build badge (2026-12-12)**: the lobby title banner shows
+  `build <short SHA>` lower-left (click reload; tooltip = full SHA/build time),
+  inlined from `VERCEL_GIT_COMMIT_SHA` by `next.config`; `dev` locally. **Files:**
+  `next.config.{mjs,ts}`, `Lobby.tsx`, `docs/dev/01`. No migration.
 - **Captain per-step load order; auto-load removed (2026-12-11)**: the captain's
   `Captain Load` loads one reload step per order (1 action + Bridge step + weapon
   step; Cha DC 15 restores the action and Bridge step on success). All automatic

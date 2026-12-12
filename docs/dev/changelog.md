@@ -1,5 +1,13 @@
 # QuiTTER Changelog
 
+## Lobby build badge (2026-12-12)
+**Files:** next.config.mjs, next.config.ts, src/components/Lobby.tsx, docs/dev/{01,changelog}.md, AGENTS.md
+
+- The lobby title banner shows `build <short SHA>` in its lower-left corner
+  (click to reload, tooltip = full SHA and build time). The value is inlined by
+  Next from `VERCEL_GIT_COMMIT_SHA`; locally it reads `build dev`. This makes it
+  obvious whether the latest Vercel deployment is the one loaded.
+
 ## Captain per-step load order; auto-load removed (2026-12-11)
 **Files:** src/components/ScenarioMap/{ScenarioMap,ShipWindow}.tsx, src/hooks/useGameEngine.ts, src/packages/ships/{lib/shipCombat.ts,tests/shipCombat.test.ts}, docs/dev/{21,outstanding,changelog}.md, AGENTS.md
 

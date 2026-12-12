@@ -28,6 +28,14 @@ buttons, admin panel, settings. Data flows through `src/hooks/useScenarios.ts`
 `useAuth` (synchronous `INITIAL_SESSION` hydration), user_profile/capabilities
 from `useProfile`.
 
+**Build identity.** The lobby header shows `build <short SHA>` in its lower-left
+corner (click to reload). `next.config.{mjs,ts}` inject
+`NEXT_PUBLIC_BUILD_ID` (first 7 chars of `VERCEL_GIT_COMMIT_SHA`),
+`NEXT_PUBLIC_BUILD_SHA` (full) and `NEXT_PUBLIC_BUILD_TIME`; locally the badge
+reads `build dev`. It identifies the bundle actually served, so it answers
+"is the latest deployment live?" — compare it with the Vercel deployment
+commit.
+
 ## Scenario Map (the big orchestrator)
 
 `src/components/ScenarioMap/ScenarioMap.tsx` owns the live session:
