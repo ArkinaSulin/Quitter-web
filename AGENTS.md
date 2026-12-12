@@ -49,6 +49,14 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Ship HP bar, ship occupancy layers, hidden tokens, ship fog sight (2026-12-11)**:
+  hull HP bar under the ship readouts; ship movement uses the ground/roof/air
+  stacking rule (boarded heroes excluded; hidden tokens do not interact); hidden
+  tokens no longer block/threaten, fogged tokens still occupy; crewed ships are
+  fog-of-war sight sources; `structureSurfaceAt` and the Ship Window tolerate a
+  null hex (undo crash fix). **Files:** `ScenarioMap.tsx`, `useCanvasDraw.ts`,
+  `placedShips.ts`, `mapGeometry.ts`, `flying.ts`, `mapStructures.ts`, docs.
+  No migration.
 - **Ship speed/MC readouts, spelljamming, clearer drops, hero-token layering
   (2026-12-11)**: sail maxing now writes a turn-scoped `speedBonus` (shared with
   the new atmosphere **Spelljamming** helm button, soft-tracked slots, once per

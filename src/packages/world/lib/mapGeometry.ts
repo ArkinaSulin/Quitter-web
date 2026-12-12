@@ -330,7 +330,7 @@ export function computeOccupiedHexes(allUnits: Unit[], excludeUnitId?: string, s
   // handled by `airOccupiedHexes` (one shared air layer).
   return new Set(
     allUnits
-      .filter(u => isUnitInteractable(u) && u.id !== excludeUnitId && (u.elevation ?? 0) === surface)
+      .filter(u => isUnitInteractable(u) && !u.hidden && u.id !== excludeUnitId && (u.elevation ?? 0) === surface)
       .map(u => `${u.hex.q},${u.hex.r}`),
   );
 }

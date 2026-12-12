@@ -201,6 +201,18 @@ function drawShipBackReadout(
     speedBonus !== 0 ? '#22c55e' : '#ffffff',
   );
   line(`${turns}/${mcLabel}`, y + lineGap / 2, canTurn ? '#22c55e' : '#ffffff');
+  // Hull HP bar under the two readouts.
+  if (ship.shipHp != null && ship.shipHpMax != null && ship.shipHpMax > 0) {
+    const ratio = Math.max(0, Math.min(1, ship.shipHp / ship.shipHpMax));
+    const barW = Math.max(28, fontSize * 4);
+    const barH = Math.max(4, fontSize * 0.24);
+    const bx = x - barW / 2;
+    const by = y + lineGap * 0.95;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+    ctx.fillStyle = ratio > 0.6 ? '#22c55e' : ratio > 0.3 ? '#f59e0b' : '#ef4444';
+    ctx.fillRect(bx, by, barW * ratio, barH);
+  }
   if ((ship.elevation ?? 0) > 0) {
     ctx.font = `500 ${Math.max(8, fontSize * 0.62)}px system-ui, sans-serif`;
     line(`${Math.round(ship.elevation!)} ft`, y - lineGap * 1.55, '#ffffff');

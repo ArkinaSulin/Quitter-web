@@ -572,6 +572,37 @@ function canActOnShipCard(
   return !!actorTeam && allianceOf(actorTeam, alliances) === currentTurnAlliance;
 }
 
+/**
+ * Occupied hexes for a ship's movement layer, using the SAME ground/roof/air
+ * stacking rule as units: a grounded or roofed ship is blocked only by tokens
+ * standing on that same surface; an airborne ship shares the single air slot
+ * with every airborne unit/ship. Hidden tokens never block.
+ */
+function shipOccupiedHexes(
+  ship: ShipRuntime,
+  ships: ShipRuntime[],
+  units: Unit[],
+  structures: MapStructures,
+  templates: Record<string, StructureTemplate>,
+): Set<string> {
+  const elevation = Math.max(0, Math.round(ship.elevation ?? 0));
+  const surface = structureSurfaceAt(ship.hex, structures, templates);
+  const airborne = elevation > surface;
+  const occupied = airborne
+    ? airOccupiedHexes(units)
+    : computeOccupiedHexes(units, undefined, elevation);
+  for (const other of ships) {
+    if (other.id === ship.id || !other.hex || other.isDeleted || other.hidden) continue;
+    const otherElevation = Math.max(0, Math.round(other.elevation ?? 0));
+    const otherSurface = structureSurfaceAt(other.hex, structures, templates);
+    const otherAirborne = otherElevation > otherSurface;
+    if (airborne ? otherAirborne : (!otherAirborne && otherElevation === elevation)) {
+      occupied.add(`${other.hex.q},${other.hex.r}`);
+    }
+  }
+  return occupied;
+}
+
 function shipCardDestroyed(ship: ShipRuntime, cardKey: string): boolean {
   const build = ship.snapshot?.build;
   if (!build) return false;
@@ -1199,6 +1230,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         movementRemaining,
         speedThisTurn,
         speedBonus: Math.trunc(s.speedBonus ?? 0),
+        shipHp: s.shipHp,
+        shipHpMax: s.shipHpMax,
         elevation: s.elevation ?? 0,
         airborne: shipMode === 'atmosphere' && (s.elevation ?? 0) > 0,
         elevationOffset: shipAtmosphereOffset,
@@ -1214,7 +1247,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   // Grounded claw ships for unit movement ZoC (threat ships are not units).
   const threatShips: ThreatShip[] = useMemo(() => shipRuntime
-    .filter(s => !!s.hex && !s.isDeleted)
+    .filter(s => !!s.hex && !s.isDeleted && !s.hidden)
     .map(s => ({
       team: shipControlTeam(s, units, alliances),
       hex: s.hex!,
@@ -1230,7 +1263,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const air = new Set<string>();
     for (const ship of shipRuntime) {
       if (!ship.hex || ship.isDeleted) continue;
-      if (ship.hidden && !effectiveIsGM) continue;
+      if (ship.hidden) continue;
       const surface = structureSurfaceAt(ship.hex, structures ?? {}, structureTemplates);
       const key = `${ship.hex.q},${ship.hex.r}`;
       if ((ship.elevation ?? 0) <= surface) ground.add(key);
@@ -1335,6 +1368,18 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   // Display state: live units/alliances in play mode, replay cursor state in replay mode.
   const displayUnits = inReplay ? replay.replayUnits : units;
+  // A crewed ship is a sight source too: its operating side sees from the hull,
+  // with the best boarded hero's darkvision (else the scenario base sight).
+  // Hidden, destroyed or unpiloted ships reveal nothing.
+  const shipSightUnits = useMemo(() => shipRuntime.flatMap(s => {
+    if (!s.hex || s.isDeleted || s.hidden || s.shipHp <= 0) return [];
+    const helm = shipHelmOwner(s, units);
+    if (!helm.team) return [];
+    const aboard = units.filter(u => !u.isDeleted && u.attachedToShipId === s.id);
+    const darkvision = aboard.reduce((max, u) => Math.max(max, u.darkvision ?? 0), 0);
+    return [{ team: helm.team, hex: s.hex, isDeleted: false, hidden: false, currentUnitHp: s.shipHp, darkvision }];
+  }), [shipRuntime, units]);
+  const fogSightUnits = useMemo(() => [...displayUnits, ...shipSightUnits], [displayUnits, shipSightUnits]);
   const displayAlliances = inReplay ? replay.replayAlliances : alliances;
   const displayTurnNumber = inReplay ? replay.replayTurnNumber : turnNumber;
 
@@ -1349,8 +1394,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   })();
   const fog = useMemo(() => {
     if (!fogGroup) return null;
-    return computeFog(displayUnits, fogGroup, displayAlliances, sightRadius);
-  }, [fogGroup, displayUnits, displayAlliances, sightRadius]);
+    return computeFog(fogSightUnits, fogGroup, displayAlliances, sightRadius);
+  }, [fogGroup, fogSightUnits, displayAlliances, sightRadius]);
   const fogReveal = fog?.reveal ?? null;
   const fogDim = fog?.dim ?? null;
   const canSeeHex = useCallback((h: { q: number; r: number; s: number }): boolean => {
@@ -1365,8 +1410,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const canAttackInFog = useCallback((attacker: Unit, target: Unit): boolean => {
     if (!fogOfWar || attacker.isDeleted || target.isDeleted) return true;
     const group = displayAlliances[attacker.team] || 'friendly';
-    return computeVisibleHexes(displayUnits, group, displayAlliances, sightRadius).has(hexKey(target.hex));
-  }, [fogOfWar, displayUnits, displayAlliances, sightRadius]);
+    return computeVisibleHexes(fogSightUnits, group, displayAlliances, sightRadius).has(hexKey(target.hex));
+  }, [fogOfWar, fogSightUnits, displayAlliances, sightRadius]);
 
   // ---- GM map data (background + ground zones + structures + source map) ----
   // Whole-object writer: every save merges the CURRENT local state, so no writer
@@ -1660,13 +1705,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       if (!inst) return false;
       return structureSurfaceAt({ q, r }, structures ?? {}, structureTemplates) > shipElevation;
     };
-    const occupied = new Set<string>();
-    for (const u of units) {
-      if (!u.isDeleted && !u.attachedToUnitId) occupied.add(`${u.hex.q},${u.hex.r}`);
-    }
-    for (const s of shipRuntime) {
-      if (s.id !== shipId && s.hex && !s.isDeleted) occupied.add(`${s.hex.q},${s.hex.r}`);
-    }
+    const occupied = shipOccupiedHexes(ship, shipRuntime, units, structures ?? {}, structureTemplates);
     const start = { hex: ship.hex, facing: ship.facing, turnsSinceFacing: ship.turnsSinceFacing };
     const groundReach: Map<string, ShipReachEntry> = shipMode !== 'wildspace' && startGrounded && pools.mpRemaining > 0
       ? computeShipReachable(start, Math.floor(pools.mpRemaining), groundTurnDistance, { occupied, blocked })
@@ -3952,7 +3991,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     return true;
   }, [shipRamMode, shipRuntime, resolveShipRam, addError]);
 
-  const shipWindow = shipWindowId ? shipRuntime.find(s => s.id === shipWindowId && !s.isDeleted) ?? null : null;
+  const shipWindow = shipWindowId ? shipRuntime.find(s => s.id === shipWindowId && !s.isDeleted && !!s.hex) ?? null : null;
   const activeDryDockShip = shipRuntime.find(s => s.dryDockOpen && !!s.campaignId && !s.isDeleted) ?? null;
   // No local hide state: the window stays open while the session is active.
   const dryDockShip = activeDryDockShip;
@@ -7467,13 +7506,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           if (!inst) return false;
           return structureSurfaceAt({ q, r }, structures ?? {}, structureTemplates) > shipElevation;
         };
-        const occupied = new Set<string>();
-        for (const u of units) {
-          if (!u.isDeleted && !u.attachedToUnitId) occupied.add(`${u.hex.q},${u.hex.r}`);
-        }
-        for (const s of shipRuntime) {
-          if (s.id !== ship.id && s.hex && !s.isDeleted) occupied.add(`${s.hex.q},${s.hex.r}`);
-        }
+        const occupied = shipOccupiedHexes(ship, shipRuntime, units, structures ?? {}, structureTemplates);
         const start = { hex: ship.hex, facing: ship.facing, turnsSinceFacing: ship.turnsSinceFacing };
         const opts = { occupied, blocked };
         let legal: Map<string, ShipReachEntry>;

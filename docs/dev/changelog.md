@@ -1,5 +1,24 @@
 # QuiTTER Changelog
 
+## Ship HP bar, ground/roof/air ship occupancy, hidden-token rules, ship sight (2026-12-11)
+**Files:** src/components/ScenarioMap/{ScenarioMap.tsx,useCanvasDraw.ts}, src/packages/world/lib/{placedShips.ts,mapGeometry.ts}, src/packages/movement/lib/{flying.ts,mapStructures.ts}, docs/dev/{03,11,21,changelog}.md, AGENTS.md
+
+- **Ship hull HP bar** under the two readouts on the ship token (green > 60%,
+  amber 30-60%, red below), scaled with the token.
+- **Ship occupancy now follows the unit ground/roof/air rule** instead of
+  "any unit or ship blocks": a grounded/roofed ship is blocked only by tokens on
+  that same surface; an airborne ship shares the single air slot. Boarded heroes
+  no longer count (they were the invisible blocker).
+- **Hidden tokens do not interact at all** (no occupancy, collision, threat or
+  ship obstacles). Fogged tokens still occupy - fog masks sight, not presence.
+- **Crewed ships reveal fog of war**: a living, non-hidden ship whose Helm has a
+  pilot/crew is a sight source (operating alliance, base sight + best boarded
+  hero darkvision). Hidden/destroyed/unpiloted ships reveal nothing.
+- **Undo crash guard**: `structureSurfaceAt` accepts a null hex (returns 0) and
+  the open Ship Window requires a hex, fixing the `null.q` TypeError seen while
+  undoing a ship drop.
+- No migration.
+
 ## Ship speed/MC readouts, spelljamming, clearer drops, hero-token layering (2026-12-11)
 **Files:** supabase/migrations/208_ship_speed_bonus.sql, src/packages/ships/{lib/shipRuntime.ts,lib/shipGround.ts}, src/packages/world/lib/placedShips.ts, src/hooks/useGameEngine.ts, src/components/ScenarioMap/{ScenarioMap,ShipWindow,SpeedDeclarationPanel,useCanvasDraw}.tsx, src/components/ShipRenderer/ShipComponentCard.tsx, docs/dev/{02,21,changelog}.md, AGENTS.md
 

@@ -26,6 +26,9 @@ export interface PlacedShip {
   speedThisTurn?: number;
   /** Temporary speed bonus this turn (sail maxing / spelljamming). */
   speedBonus?: number;
+  /** Current / maximum hull HP, for the bar under the readout. */
+  shipHp?: number;
+  shipHpMax?: number;
   /** Ship altitude in feet (atmosphere). */
   elevation?: number;
   /** Render/hit-test with the flying-unit elevation offset (atmosphere only). */

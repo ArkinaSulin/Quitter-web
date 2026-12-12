@@ -583,6 +583,10 @@ passed through but not ended on; structures/obstacles can block entry.
   and the rest of the turn’s step budgets as **potential** (blue, `~movement-left` labels).
   Turns use the speed-band MC (`shipTurnDistance(..., 'wildspace', ...)`).
 - Front movement uses canonical `HEX_DIRS` (facing 0 = north-west/north-east).
+  Occupancy uses the same ground/roof/air stacking rule as units: a grounded or
+  roofed ship is blocked only by tokens standing on that same surface; an
+  airborne ship shares the single air slot with every airborne unit/ship. Hidden
+  tokens never block; fogged tokens still occupy (fog masks sight, not presence).
   Dropping on a potential-only hex is rejected; potential is for planning only.
   The refusal names the reason: occupied (pass-through but no stop), a blocking
   structure, or beyond this step / remaining movement.
@@ -601,6 +605,8 @@ Each ship draws two large, upright, centered numbers at the **center of its hex*
   (`turnsSinceFacing / effectiveTurnDistance`, where effective MC includes the
   rudder trim). The line turns **green** when the counter reaches the effective
   MC, i.e. when a turn is legal.
+- **Hull HP bar** - a thin bar under the two lines: dark track, fill = current /
+  max hull HP, green above 60%, amber 30-60%, red below 30%.
 
 An atmosphere ship with altitude also shows a small `X ft` altitude label above
 the two numbers. White text with a black outline; size scales with the ship

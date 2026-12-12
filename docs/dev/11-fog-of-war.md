@@ -11,6 +11,10 @@ map draw layer. Migrations: 071 (fog columns/settings), 072 (rename
   `sight_radius` defaults 2 (`DEFAULT_SIGHT_RADIUS`). `darkvision` is authored
   on unit_races → templates → spawned units (the map stack keeps it at all three
   levels so nothing is lost; unit_races are the authored source).
+- **Crewed ships are sight sources too**: a living, non-hidden ship whose
+  functional Helm has a pilot/crew reveals from its hull with the operating
+  team's alliance, using the scenario base sight and the best boarded hero's
+  darkvision. A hidden, destroyed or unpiloted ship reveals nothing.
 - The unit's **own hex is always visible** (it stands there); the radius counts
   hexes beyond it.
 

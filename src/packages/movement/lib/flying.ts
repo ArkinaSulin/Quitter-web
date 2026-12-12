@@ -106,7 +106,7 @@ export function airOccupiedHexes(
 ): Set<string> {
   return new Set(
     allUnits
-      .filter(u => isUnitInteractable(u) && u.id !== excludeUnitId
+      .filter(u => isUnitInteractable(u) && !u.hidden && u.id !== excludeUnitId
         && isAirborne(u.elevation, surfaceOf ? surfaceOf(u.hex) : 0))
       .map(u => `${u.hex.q},${u.hex.r}`),
   );

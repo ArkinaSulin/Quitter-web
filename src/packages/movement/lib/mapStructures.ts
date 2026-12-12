@@ -37,10 +37,11 @@ export function isHexStructureKey(key: string): boolean {
  * LANDED (moves on the ground pool); higher = flying.
  */
 export function structureSurfaceAt(
-  hex: { q: number; r: number },
+  hex: { q: number; r: number } | null | undefined,
   structures: MapStructures | undefined,
   templates: Record<string, StructureTemplate> | undefined,
 ): number {
+  if (!hex) return 0;
   if (!structures) return 0;
   const inst = structures[`${hex.q},${hex.r}`];
   if (!inst) return 0;

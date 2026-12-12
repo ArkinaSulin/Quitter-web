@@ -96,9 +96,11 @@ The GM always bypasses (via `permRef`/`canActOnUnit`).
 
 Only the GM sees hidden tokens. Hidden units: no hover/tooltip, no context
 menu, no double-click edit (for non-GM), **cannot be attached to**, cannot be
-attack targets, cannot be reaction targets/movers. They still block movement
-(they occupy their hex). Non-GM players can't select them as targets at all
-(guards across `useCombatActions`/`useReactionActions`).
+attack targets, cannot be reaction targets/movers. Hidden tokens **do not
+interact with play at all**: they do not block movement, occupancy, ship
+obstacles or threat. Non-GM players can't select them as targets at all (guards
+across `useCombatActions`/`useReactionActions`). Fog is different: a unit hidden
+by fog still physically occupies its hex - only its visibility is masked.
 
 ### `units` row access (migration 204)
 
