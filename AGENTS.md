@@ -49,6 +49,16 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Ship speed/MC readouts, spelljamming, clearer drops, hero-token layering
+  (2026-12-11)**: sail maxing now writes a turn-scoped `speedBonus` (shared with
+  the new atmosphere **Spelljamming** helm button, soft-tracked slots, once per
+  turn), the Ship Window and token show the effective speed/MC with green
+  `+1`/`-N` markers, the token's second line is `hexes since facing / effective
+  MC`, ship-drop refusals name the reason (occupied/structure/out of range), and
+  card action rows sit above hero tokens. **Apply 208 in Supabase.** **Files:**
+  migration 208, `shipRuntime.ts`, `shipGround.ts`, `useGameEngine.ts`,
+  `ScenarioMap.tsx`, `ShipWindow.tsx`, `useCanvasDraw.ts`,
+  `ShipComponentCard.tsx`, docs.
 - **Ship card actions without a hero, rule-based turn gate, per-side pool refill
   (2026-12-11)**: the effective GM may use any ship card action with no hero
   (fire/load/auto/sail/trim/repair/ram), spending no hero action; crew, skills,

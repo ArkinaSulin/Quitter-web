@@ -141,6 +141,10 @@ export interface ShipRuntime {
   crewTeam: string | null;
   /** Temporary MC reduction for the current turn (rudder trim). */
   mcReduction: number;
+  /** Temporary speed bonus for the current turn (sail maxing / spelljamming). */
+  speedBonus: number;
+  /** Turn number a spelljamming cast was used (0 = none). */
+  spelljamTurn: number;
   /** MC-0 free-turn window: the turn/step/hex of the last paid turn. */
   helmTurnState: ShipHelmTurnWindow;
   /** Turn number a sail speed adjustment succeeded (0 = none). */
@@ -389,6 +393,8 @@ export function mapShipRuntimeRow(row: any): ShipRuntime {
     crewState: obj(row.crew_state),
     crewTeam: row.crew_team || 'blue',
     mcReduction: num(row.mc_reduction),
+    speedBonus: num(row.speed_bonus),
+    spelljamTurn: num(row.spelljam_turn),
     helmTurnState: parseHelmTurnWindow(row.helm_turn_state),
     sailMaxStep: num(row.sail_max_step),
     sailTrimStep: num(row.sail_trim_step),
@@ -515,6 +521,8 @@ export function shipRowFromParts(args: {
     stations: {},
     crewTeam: 'blue',
     mcReduction: 0,
+    speedBonus: 0,
+    spelljamTurn: 0,
     helmTurnState: { ...EMPTY_HELM_TURN_WINDOW },
     sailMaxStep: 0,
     sailTrimStep: 0,

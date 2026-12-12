@@ -24,6 +24,8 @@ export interface PlacedShip {
   movementRemaining?: number;
   /** Declared wildspace speed, or atmospheric speed. */
   speedThisTurn?: number;
+  /** Temporary speed bonus this turn (sail maxing / spelljamming). */
+  speedBonus?: number;
   /** Ship altitude in feet (atmosphere). */
   elevation?: number;
   /** Render/hit-test with the flying-unit elevation offset (atmosphere only). */

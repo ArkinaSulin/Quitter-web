@@ -120,6 +120,10 @@ export function SpeedDeclarationPanel({
             <span className="text-gray-400">Declared speed</span>
             <span className={`font-mono text-lg font-bold ${declaredSpeed < minDeclaredSpeed ? 'text-red-300' : 'text-amber-300'}`}>{declaredSpeed}</span>
           </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-gray-400">Spell slots</span>
+            <span className="font-mono text-amber-300">{spellSlots}</span>
+          </div>
           {spentThisTurn > 0 && (
             <div className="flex items-center justify-between gap-2 text-[10px] text-amber-200">
               <span>Minimum</span>

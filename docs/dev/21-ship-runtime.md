@@ -164,7 +164,9 @@ MP and FP **drain together**: spending one also drains the other by
 refill when the **ship's own alliance turn begins**, the same mechanic as unit
 and hero pools — not at the round boundary (which is always the first
 alliance's turn). A ship with no operating side falls back to the round
-boundary. Display floors fractions to integers.
+boundary. Display floors fractions to integers. A turn speed bonus
+(`speedBonus`: sail maxing / spelljamming) raises the atmosphere pool max and
+the displayed speed until the turn number advances.
 
 Movement uses **MP only when it starts and ends grounded** (on the hex surface,
 including structure tops). Any takeoff/landing move that touches the air uses
@@ -581,8 +583,9 @@ passed through but not ended on; structures/obstacles can block entry.
   and the rest of the turn’s step budgets as **potential** (blue, `~movement-left` labels).
   Turns use the speed-band MC (`shipTurnDistance(..., 'wildspace', ...)`).
 - Front movement uses canonical `HEX_DIRS` (facing 0 = north-west/north-east).
-  Dropping on a potential-only hex is rejected with an error; potential is for
-  planning only.
+  Dropping on a potential-only hex is rejected; potential is for planning only.
+  The refusal names the reason: occupied (pass-through but no stop), a blocking
+  structure, or beyond this step / remaining movement.
 - **Free play:** whole-grid placement preview.
 
 ### Back readout
@@ -592,9 +595,12 @@ Each ship draws two large, upright, centered numbers at the **center of its hex*
 - **Line 1** - `whole-turn remaining FP / speed this turn`:
   - wildspace: current-step remainder + later step budgets / declared speed;
   - atmosphere: remaining atmospheric FP / atmospheric speed.
-- **Line 2** - hexes travelled since the last facing change
-  (`turnsSinceFacing`). The number turns **green** when it reaches the effective
-  MC after rudder trim (`effectiveTurnDistance`), i.e. when a turn is legal.
+  When a turn speed bonus is active (`speedBonus`, sail maxing or spelljamming)
+  the line turns **green** and the speed reads the effective value (base + bonus).
+- **Line 2** - `hexes travelled since the last facing change / effective MC`
+  (`turnsSinceFacing / effectiveTurnDistance`, where effective MC includes the
+  rudder trim). The line turns **green** when the counter reaches the effective
+  MC, i.e. when a turn is legal.
 
 An atmosphere ship with altitude also shows a small `X ft` altitude label above
 the two numbers. White text with a black outline; size scales with the ship
@@ -798,16 +804,29 @@ nobody to pay, the attempt is blocked. The check uses the best occupant's bonus
 already applied this turn). A failed check still spends the action/card step and
 is logged/messaged. **Each can succeed only once per turn** (both Speed +/− for
 sail maxing, Trim MC for trimming); a success locks that card function until the
-ship's next turn, and the effect lasts until end of turn — `mcReduction` survives
-wildspace step changes and clears only when the turn number advances.
+ship's next turn, and the effect lasts until end of turn — `mcReduction` and
+`speedBonus` survive wildspace step changes and clear only when the turn number
+advances.
 The same permission gate as repair applies (a player with a hero on the card, the
 captain, a helmsman when no captain exists, or the DM). A successful sail maxing
-adjusts the current step budget by ±1 with a **soft lower clamp at 0** and no
-upper clamp; above 13 shows a warning. Rudder trim stores `mcReduction = 1` for
-the turn.
+adds ±1 to the turn's **`speedBonus`** (the displayed/effective speed, the MC
+band and, in atmosphere, the FP pool max) **and** shifts the current wildspace
+step budget by the same amount (soft lower clamp at 0, no upper clamp; above 13
+shows a warning). In atmosphere only the bonus applies (the pool grows); the
+step budget is a wildspace concept. Rudder trim stores `mcReduction = 1` for the
+turn and the Ship Window MC reads the effective value with a green `-1` marker.
 In verbose mode both sail checks name the action (`Sail maxing +1 speed`,
 `Sail trimming`) and show the `D20` face, bonus and **DC** (skill checks use a
 Difficulty Class, never Armour Class).
+
+**Spelljamming.** In atmosphere the helmsman may channel spell slots into the
+Helm any time during a turn, **once per game turn** (`spelljamTurn`); wildspace
+speed is still bought only at the speed declaration. The dialog takes any ±
+number of speed hexes and shows the live slot cost, `|hexes| × max(1,
+round(totalMass/10))` (`spellSlotCostForHexes`, the same formula the declaration
+uses). Casting adds the same `speedBonus` channel and is **soft-tracked**: the
+command message names the slots spent and the table deducts them on the sheet.
+It needs a hero spellcaster on the Helm; the DM cannot cast it without one.
 
 Repair is the Hull card's card function. It needs **3 heroes/crew on the Hull
 card** and **one Ship repair kit**. The first **HP-healing** repair of the turn

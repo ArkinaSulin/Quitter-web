@@ -67,6 +67,7 @@ import {
   clearCardCommandBonus,
   shipCaptainHero,
   shipHelmsmanHero,
+  spellSlotCostForHexes,
   shipCaptainBridgeAutoload,
   shipCardStepsRemaining,
   batchShipWeaponLoad,
@@ -1176,7 +1177,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         : stats ? 0 : undefined;
       const speedThisTurn = stats
         ? shipMode === 'wildspace'
-          ? (s.declaredRound === turnNumber ? s.declaredSpeed : (s.lastSpeed ?? 5))
+          ? Math.max(0, (s.declaredRound === turnNumber ? s.declaredSpeed : (s.lastSpeed ?? 5)) + Math.trunc(s.speedBonus ?? 0))
           : Math.max(0, Math.floor(grounded ? (atmosPools?.mpMax ?? 0) : (atmosPools?.fpMax ?? 0)))
         : undefined;
       const turnDistance = stats && speedThisTurn != null
@@ -1197,6 +1198,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         facing: s.facing,
         movementRemaining,
         speedThisTurn,
+        speedBonus: Math.trunc(s.speedBonus ?? 0),
         elevation: s.elevation ?? 0,
         airborne: shipMode === 'atmosphere' && (s.elevation ?? 0) > 0,
         elevationOffset: shipAtmosphereOffset,
@@ -1648,7 +1650,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     const speedForMC = shipMode === 'wildspace'
-      ? (ship.declaredRound === turnNumber ? ship.declaredSpeed : (ship.lastSpeed ?? 5))
+      ? (ship.declaredRound === turnNumber ? ship.declaredSpeed : (ship.lastSpeed ?? 5)) + Math.trunc(ship.speedBonus ?? 0)
       : (stats.atmosphericSpeed ?? 5);
     const airTurnDistance = shipTurnDistance(stats, speedForMC, shipMode, ship.mcReduction ?? 0);
     const groundTurnDistance = startGrounded && pools.mcZero ? 0 : airTurnDistance;
@@ -1682,9 +1684,18 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     let entry: ShipReachEntry | undefined = reach.get(`${targetHex.q},${targetHex.r}`);
     if (!entry || !entry.endable) {
-      addError(shipMode === 'wildspace'
-        ? 'That hex is beyond this step\'s legal movement; turn-potential previews are not moveable until a later step.'
-        : 'That hex is not a legal ship destination.');
+      const targetKey = `${targetHex.q},${targetHex.r}`;
+      if (occupied.has(targetKey)) {
+        addError('That hex is occupied by a unit or ship; you can pass through but not stop there.');
+      } else if (blocked(targetHex.q, targetHex.r)) {
+        addError('A structure blocks that hex for this ship.');
+      } else if (!entry) {
+        addError(shipMode === 'wildspace'
+          ? 'That hex is beyond this step\'s legal movement; turn-potential previews are not moveable until a later step.'
+          : 'That hex is not reachable with the remaining movement.');
+      } else {
+        addError('That hex cannot be a destination for this ship.');
+      }
       return;
     }
     const currentElevation = ship.elevation ?? 0;
@@ -1913,7 +1924,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     const speedForMC = shipMode === 'wildspace'
-      ? (ship.declaredRound === turnNumber ? ship.declaredSpeed : (ship.lastSpeed ?? 5))
+      ? (ship.declaredRound === turnNumber ? ship.declaredSpeed : (ship.lastSpeed ?? 5)) + Math.trunc(ship.speedBonus ?? 0)
       : (stats.atmosphericSpeed ?? 5);
     const startSurface = structureSurfaceAt(ship.hex!, structures ?? {}, structureTemplates);
     const grounded = shipIsGrounded(ship.elevation, startSurface);
@@ -3010,18 +3021,28 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const commandNote = commandBonus != null
       ? ` (command ${commandBonus > 0 ? '+' : ''}${commandBonus})`
       : '';
-    const speed = ship.declaredSpeed || ship.lastSpeed || 0;
+    const statsForSpeed = effectiveShipStats(ship, units);
+    const baseSpeed = shipMode === 'atmosphere'
+      ? (statsForSpeed?.atmosphericSpeed ?? 0)
+      : (ship.declaredSpeed || ship.lastSpeed || 0);
+    const speed = baseSpeed + Math.trunc(ship.speedBonus ?? 0);
     const dc = speed + 10;
     const roll = 1 + Math.floor(Math.random() * 20);
     const total = roll + actor.bonus + (commandBonus ?? 0);
     const success = total >= dc;
     const subSteps: SubStep[] = [];
     const changes: { field: string; from: unknown; to: unknown }[] = [];
-    const stepBudget = success ? adjustStepBudget(ship.stepBudget, shipStep, delta) : null;
+    const nextSpeedBonus = success ? Math.trunc(ship.speedBonus ?? 0) + delta : ship.speedBonus ?? 0;
+    // Wildspace also shifts this step's budget (the movement the +1 buys now);
+    // atmosphere reads the bonus through the FP pool max instead.
+    const stepBudget = success && shipMode === 'wildspace'
+      ? adjustStepBudget(ship.stepBudget, shipStep, delta)
+      : null;
     const stepValue = stepBudget ? stepBudget[Math.max(0, Math.min(4, shipStep - 1))] : 0;
     const warning = success && stepValue > 13 ? ` Warning: step speed ${stepValue} exceeds 13.` : '';
-    if (success && stepBudget) {
-      changes.push({ field: 'stepBudget', from: ship.stepBudget, to: stepBudget });
+    if (success) {
+      changes.push({ field: 'speedBonus', from: ship.speedBonus ?? 0, to: nextSpeedBonus });
+      if (stepBudget) changes.push({ field: 'stepBudget', from: ship.stepBudget, to: stepBudget });
       changes.push({ field: 'sailMaxStep', from: ship.sailMaxStep ?? 0, to: turnNumber });
     }
     const nextCardState = commandBonus != null
@@ -3049,7 +3070,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       }
     }
     const summary = success
-      ? `${shipDisplayName(ship)}: Sail maxing ${delta > 0 ? '+1 speed' : '-1 speed'} - ${actor.name} ${total} vs DC ${dc}, step speed ${delta > 0 ? '+1' : '-1'}.${warning}`
+      ? `${shipDisplayName(ship)}: Sail maxing ${delta > 0 ? '+1 speed' : '-1 speed'} - ${actor.name} ${total} vs DC ${dc}, speed now ${baseSpeed + nextSpeedBonus}.${warning}`
       : `${shipDisplayName(ship)}: Sail maxing failed - ${actor.name} ${total} vs DC ${dc} (1 card step spent).`;
     const verbose = `${shipDisplayName(ship)}: Sail maxing ${delta > 0 ? '+1 speed' : '-1 speed'} - ${actor.name}: ${formatShipCheckDetail([roll], actor.bonus + (commandBonus ?? 0), dc)}${commandNote} = ${total} ${success ? '(success)' : '(failed)'}`;
     await execute('SHIP', subSteps, `${shipDisplayName(ship)} sail check`, { message: summary, verboseMessage: verbose });
@@ -3088,7 +3109,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const stats = effectiveShipStats(ship, units);
     if (!stats) { addError('This ship has no stats.'); return; }
     const speed = shipMode === 'wildspace'
-      ? (ship.declaredSpeed || ship.lastSpeed || 0)
+      ? (ship.declaredSpeed || ship.lastSpeed || 0) + Math.trunc(ship.speedBonus ?? 0)
       : (stats.atmosphericSpeed ?? 0);
     const mc = shipTurnDistance(stats, speed, shipMode, ship.mcReduction ?? 0);
     const dc = 20 - mc;
@@ -3134,6 +3155,44 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     await execute('SHIP', subSteps, `${shipDisplayName(ship)} sail trim check`, { message: summary, verboseMessage: verbose });
     if (approvedNegative) await logNegativeActions(`${shipDisplayName(ship)} sail trim check`, payers);
   }, [shipRuntime, units, myTeam, effectiveIsGM, shipStep, turnNumber, shipMode, execute, addError, addMessage, logNegativeActions, structures, structureTemplates]);
+
+  /**
+   * Helmsman spelljamming (atmosphere, once per turn): spend spell slots for a
+   * +/- speed change through the same `speedBonus` channel as sail maxing.
+   * Spell slots are soft-tracked - the command message names the cost.
+   */
+  const handleSpelljam = useCallback(async (shipId: string, cardKey: string, extraHexes: number) => {
+    const ship = shipRuntime.find(s => s.id === shipId);
+    if (!ship) return;
+    if (shipMode !== 'atmosphere') {
+      addError('Spelljamming speed is bought during the wildspace speed declaration.');
+      return;
+    }
+    if (turnNumber > 0 && ship.spelljamTurn === turnNumber) {
+      addError('Spelljamming was already used this turn.');
+      return;
+    }
+    const caster = shipHelmsmanHero(ship, units);
+    if (!caster) {
+      addError('A spellcaster on the Helm is required.');
+      return;
+    }
+    const amount = Math.trunc(extraHexes);
+    if (amount === 0) return;
+    const stats = effectiveShipStats(ship, units);
+    const slots = spellSlotCostForHexes(amount, stats?.totalMass ?? 0);
+    const change = `${amount > 0 ? '+' : ''}${amount}`;
+    const text = `${shipDisplayName(ship)}: Spelljamming ${change} speed - ${caster.unitName} spends ${slots} spell slot${slots === 1 ? '' : 's'}.`;
+    await execute('SHIP', [{
+      type: 'SHIP',
+      unitId: ship.id,
+      description: `${shipDisplayName(ship)}: Spelljamming ${change} speed`,
+      changes: [
+        { field: 'speedBonus', from: ship.speedBonus ?? 0, to: Math.trunc(ship.speedBonus ?? 0) + amount },
+        { field: 'spelljamTurn', from: ship.spelljamTurn ?? 0, to: turnNumber },
+      ],
+    }], text, { message: text });
+  }, [shipRuntime, shipMode, turnNumber, units, execute, addError]);
 
   const handleRepair = useCallback(async (shipId: string, cardKey: string, targetCardKey?: string | null, approvedNegative = false) => {
     const ship = shipRuntime.find(s => s.id === shipId);
@@ -7398,7 +7457,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           ? shipStepRemaining({ stepBudget: ship.stepBudget, step: shipStep, speedSpent }, shipStep)
           : Math.max(0, Math.floor(startGrounded ? pools.mpRemaining : pools.fpRemaining));
         const speedForMC = shipMode === 'wildspace'
-          ? (ship.declaredRound === turnNumber ? ship.declaredSpeed : (ship.lastSpeed ?? 5))
+          ? (ship.declaredRound === turnNumber ? ship.declaredSpeed : (ship.lastSpeed ?? 5)) + Math.trunc(ship.speedBonus ?? 0)
           : (stats.atmosphericSpeed ?? 5);
         const airTurnDistance = shipTurnDistance(stats, speedForMC, shipMode, ship.mcReduction ?? 0);
         const groundTurnDistance = startGrounded && pools.mcZero ? 0 : airTurnDistance;
@@ -10071,6 +10130,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             : undefined}
           onSailSpeed={(cardKey, delta, approvedNegative) => void handleSailSpeed(shipWindow.id, cardKey, delta, approvedNegative)}
           onRudderTrim={(cardKey, approvedNegative) => void handleRudderTrim(shipWindow.id, cardKey, approvedNegative)}
+          onSpelljam={(cardKey, extraHexes) => void handleSpelljam(shipWindow.id, cardKey, extraHexes)}
           onRepair={(cardKey, targetKey, approvedNegative) => void handleRepair(shipWindow.id, cardKey, targetKey, approvedNegative)}
           onRam={cardKey => beginShipRam(shipWindow.id, cardKey)}
           canEditRoster={effectiveIsGM}

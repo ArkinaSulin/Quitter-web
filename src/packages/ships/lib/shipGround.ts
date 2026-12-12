@@ -55,7 +55,8 @@ export function shipAtmospherePools(
   ship: ShipRuntime,
   stats: ShipDerivedStats | null | undefined,
 ): ShipAtmospherePools {
-  const fpMax = Math.max(0, stats?.atmosphericSpeed ?? 0);
+  const bonus = Math.trunc(ship.speedBonus ?? 0);
+  const fpMax = Math.max(0, (stats?.atmosphericSpeed ?? 0) + bonus);
   const cap = shipGroundCapability(ship);
   const mpMax = Number.isFinite(cap.mp)
     ? cap.mp > 0 ? cap.mp : (cap.mcZero ? 0 : 0)

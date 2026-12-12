@@ -1,5 +1,30 @@
 # QuiTTER Changelog
 
+## Ship speed/MC readouts, spelljamming, clearer drops, hero-token layering (2026-12-11)
+**Files:** supabase/migrations/208_ship_speed_bonus.sql, src/packages/ships/{lib/shipRuntime.ts,lib/shipGround.ts}, src/packages/world/lib/placedShips.ts, src/hooks/useGameEngine.ts, src/components/ScenarioMap/{ScenarioMap,ShipWindow,SpeedDeclarationPanel,useCanvasDraw}.tsx, src/components/ShipRenderer/ShipComponentCard.tsx, docs/dev/{02,21,changelog}.md, AGENTS.md
+
+- **Sail maxing now really changes speed.** Success adds ±1 to a new turn-scoped
+  `speedBonus` (the same pattern as `mcReduction`) and still shifts the current
+  wildspace step budget. The Ship Window speed reads `base +1` in green; the
+  atmospheric FP pool max grows; the MC band uses the effective speed. Cleared
+  when the turn number advances.
+- **Spelljamming button (atmosphere, once per turn).** The Helm card gains
+  **Spelljamming** with a ± hex dialog and the live slot cost
+  (`spellSlotCostForHexes`, the same formula as the declaration, now also shown
+  in the declaration panel). It writes the same `speedBonus` channel and logs
+  "spends N spell slots" - soft-tracked, no new resource field. Wildspace keeps
+  the declaration path.
+- **MC and token readout.** The Ship Window MC row shows the effective MC (after
+  rudder trim) with a green `-N`; the ship token's second line is now
+  `hexes travelled since facing / effective MC`, green when a turn is legal. The
+  speed line turns green while a speed bonus is active.
+- **Ship drop refusals name the reason** instead of the generic "not a legal
+  destination": occupied (pass-through but no stop), blocking structure, or
+  beyond the step/remaining movement.
+- **Card action buttons stay above hero tokens** (`relative z-30` on the action
+  rows), so a Large hero no longer covers them; no token-size change.
+- **Apply 208 in Supabase.**
+
 ## Ship card actions without a hero, rule-based turn gate, per-side pool refill (2026-12-11)
 **Files:** src/components/ScenarioMap/{ShipWindow,ScenarioMap}.tsx, src/hooks/useGameEngine.ts, docs/dev/{21,changelog}.md, AGENTS.md
 

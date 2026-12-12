@@ -25,7 +25,8 @@ import {
   shipCanSpendCardStep,
   shipCardStepsRemaining,
   cardCommandBonus,
-  shipMC,
+  shipTurnDistance,
+  spellSlotCostForHexes,
   shipHullCardKey,
   shipIsDestroyed,
   shipHullDestroyed,
@@ -116,6 +117,8 @@ export interface ShipWindowProps {
   onHeroContextMenu?: (heroId: string, clientX: number, clientY: number) => void;
   onSailSpeed: (cardKey: string, delta: 1 | -1, approvedNegative?: boolean) => void;
   onRudderTrim: (cardKey: string, approvedNegative?: boolean) => void;
+  /** Helmsman spelljamming: spend spell slots for +/- speed (atmosphere, once per turn). */
+  onSpelljam: (cardKey: string, extraHexes: number) => void;
   onRepair: (cardKey: string, targetCardKey?: string | null, approvedNegative?: boolean) => void;
   onRam: (cardKey: string) => void;
   canEditRoster: boolean;
@@ -173,6 +176,7 @@ export function ShipWindow({
   onHeroContextMenu,
   onSailSpeed,
   onRudderTrim,
+  onSpelljam,
   onRepair,
   onRam,
   canEditRoster,
@@ -250,6 +254,8 @@ export function ShipWindow({
     names: string[];
     noCardSteps?: boolean;
   } | null>(null);
+  /** Helm spelljamming: pick +/- hexes; the slot cost follows the mass. */
+  const [spelljamMode, setSpelljamMode] = useState<{ cardKey: string; amount: number } | null>(null);
 
   useEffect(() => {
     if (!cardMenu) return;
@@ -785,12 +791,28 @@ export function ShipWindow({
           },
         ];
       } else if (component.name === 'Helm') {
+        const spelljamUsed = turnNumber > 0 && ship.spelljamTurn === turnNumber;
+        const spelljamTitle = readOnly
+          ? undefined
+          : shipMode !== 'atmosphere'
+            ? 'Spelljamming speed is bought during the wildspace speed declaration.'
+            : !helmHero
+              ? 'A spellcaster on the Helm is required.'
+              : spelljamUsed
+                ? 'Spelljamming was already used this turn.'
+                : 'Spend spell slots for +/- speed (once per turn).';
         cardFunctions[key] = [
           {
             label: 'Dodge',
             enabled: false,
             title: 'Dodge is not implemented yet.',
             onClick: () => {},
+          },
+          {
+            label: 'Spelljamming',
+            enabled: !readOnly && shipMode === 'atmosphere' && !!helmHero && !spelljamUsed,
+            title: spelljamTitle,
+            onClick: () => setSpelljamMode({ cardKey: key, amount: 1 }),
           },
         ];
       } else if (component.name === 'Command bridge' || component.name === 'Bridge') {
@@ -893,16 +915,25 @@ export function ShipWindow({
                 <div className="flex justify-between pl-3 text-[10px]"><span className="text-gray-500">Min</span><span className="text-gray-300">{stats.minCrew}</span></div>
                 <div className="flex justify-between pl-3 text-[10px]"><span className="text-gray-500">Full</span><span className="text-gray-300">{stats.fullCrew}</span></div>
                 <div className="flex justify-between"><span className="text-gray-400">Acceleration</span><span>{Math.max(0, Math.floor(stats.accel))}</span></div>
-                <div className="flex justify-between"><span className="text-gray-400">MC</span><span>{shipMode === 'atmosphere'
-                  ? (() => {
-                      const mc = shipMC(stats, stats.atmosphericSpeed, 'atmosphere');
-                      return Number.isFinite(mc) ? mc : '-';
-                    })()
-                  : stats.mcBands.map((b, i) => {
-                      const band = i === stats.mcBands.length - 1 ? `${b.speedMin}+` : `${b.speedMin}-${b.speedMax}`;
-                      const value = Number.isFinite(b.mc) ? `(${Math.ceil(b.mc)})` : '-';
-                      return `${band}: ${value}`;
-                    }).join(' / ')}</span></div>
+                <div className="flex justify-between"><span className="text-gray-400">MC</span><span title={shipMode === 'wildspace' ? stats.mcBands.map(b => `${b.speedMin}-${b.speedMax}: ${Number.isFinite(b.mc) ? Math.ceil(b.mc) : '-'}`).join(' / ') : 'Base MC'}>
+                  {(() => {
+                    const speedBonus = Math.trunc(ship.speedBonus ?? 0);
+                    const baseSpeed = shipMode === 'atmosphere'
+                      ? stats.atmosphericSpeed
+                      : (ship.declaredRound === turnNumber ? ship.declaredSpeed : ship.lastSpeed);
+                    const effectiveSpeed = Math.max(0, baseSpeed + speedBonus);
+                    const mc = shipTurnDistance(stats, effectiveSpeed, shipMode, ship.mcReduction ?? 0);
+                    const trim = Math.max(0, Math.floor(ship.mcReduction ?? 0));
+                    return (
+                      <>
+                        <span className={trim > 0 ? 'text-emerald-300' : undefined}>
+                          {Number.isFinite(mc) ? mc : '-'}
+                        </span>
+                        {trim > 0 && <span className="ml-1 text-emerald-300">-{trim}</span>}
+                      </>
+                    );
+                  })()}
+                </span></div>
                 {manning?.undermanned && (
                   <div className="rounded border border-amber-700/60 bg-amber-950/30 px-1.5 py-1 text-[10px] text-amber-200">
                     Undermanned - sails {manning.effectiveSails}/{manning.survivingSails}, rudders {manning.effectiveRudders}/{manning.survivingRudders}
@@ -912,7 +943,12 @@ export function ShipWindow({
                   const pools = shipAtmospherePools(ship, stats);
                   return (
                     <>
-                      <div className="flex justify-between"><span className="text-gray-400">Speed</span><span>{stats.atmosphericSpeed}</span></div>
+                      <div className="flex justify-between"><span className="text-gray-400">Speed</span><span>
+                        {stats.atmosphericSpeed}
+                        {Math.trunc(ship.speedBonus ?? 0) !== 0 && (
+                          <span className="ml-1 text-emerald-300">{signedBonus(Math.trunc(ship.speedBonus ?? 0))}</span>
+                        )}
+                      </span></div>
                       <div className="flex justify-between"><span className="text-gray-400">MP</span><span>{Math.floor(pools.mpRemaining)}/{Math.floor(pools.mpMax)}</span></div>
                       <div className="flex justify-between"><span className="text-gray-400">FP</span><span>{Math.floor(pools.fpRemaining)}/{Math.floor(pools.fpMax)}</span></div>
                     </>
@@ -920,6 +956,7 @@ export function ShipWindow({
                 })() : (() => {
                   const declared = ship.declaredRound === turnNumber;
                   const label = declared ? ship.declaredSpeed : 'Not declared';
+                  const speedBonus = Math.trunc(ship.speedBonus ?? 0);
                   const title = declared
                     ? `Declared speed ${ship.declaredSpeed} (previous ${ship.lastSpeed})`
                     : `Not declared this round (previous ${ship.lastSpeed}). Click to declare.`;
@@ -934,9 +971,14 @@ export function ShipWindow({
                           className="underline decoration-dotted underline-offset-2 text-amber-300 hover:text-amber-200"
                         >
                           {label}
+                          {declared && speedBonus !== 0 && (
+                            <span className="ml-1 text-emerald-300">{signedBonus(speedBonus)}</span>
+                          )}
                         </button>
                       ) : (
-                        <span title={title}>{label}</span>
+                        <span title={title}>{label}{declared && speedBonus !== 0 && (
+                          <span className="ml-1 text-emerald-300">{signedBonus(speedBonus)}</span>
+                        )}</span>
                       )}
                     </div>
                   );
@@ -1153,6 +1195,69 @@ export function ShipWindow({
         </div>
       </div>
     )}
+    {spelljamMode && (() => {
+      const amount = spelljamMode.amount;
+      const slots = spellSlotCostForHexes(amount, stats?.totalMass ?? 0);
+      return (
+        <div
+          className="fixed inset-0 z-[260] grid place-items-center bg-black/60 p-4"
+          onMouseDown={() => setSpelljamMode(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-lg border border-gray-600 bg-gray-800 p-3 shadow-xl"
+            onMouseDown={e => e.stopPropagation()}
+          >
+            <div className="mb-1 text-sm font-semibold text-amber-200">Spelljamming</div>
+            <p className="mb-2 text-[11px] text-gray-300">
+              The helmsman channels spell slots into the helm. Each hex costs
+              <span className="text-amber-200"> max(1, round(mass/10)) </span> slots and the ship's speed changes for this turn.
+            </p>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-gray-400">Speed change</span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSpelljamMode(mode => mode ? { ...mode, amount: Math.max(-12, mode.amount - 1) } : mode)}
+                  className="h-6 w-6 rounded border border-gray-600 bg-gray-700 text-sm text-gray-200"
+                >-</button>
+                <span className="w-8 text-center text-sm font-bold text-amber-200">{amount > 0 ? `+${amount}` : amount}</span>
+                <button
+                  type="button"
+                  onClick={() => setSpelljamMode(mode => mode ? { ...mode, amount: Math.min(12, mode.amount + 1) } : mode)}
+                  className="h-6 w-6 rounded border border-gray-600 bg-gray-700 text-sm text-gray-200"
+                >+</button>
+              </div>
+            </div>
+            <div className="mb-2 flex justify-between text-[11px]">
+              <span className="text-gray-400">Spell slots</span>
+              <span className="text-amber-200">{slots}</span>
+            </div>
+            <p className="mb-2 text-[10px] text-gray-500">Soft-tracked: the command message logs the slots spent.</p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSpelljamMode(null)}
+                className="rounded border border-gray-600 px-2 py-1 text-xs text-gray-300 hover:bg-gray-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={amount === 0}
+                onClick={() => {
+                  const mode = spelljamMode;
+                  setSpelljamMode(null);
+                  onSpelljam(mode.cardKey, mode.amount);
+                }}
+                className="rounded border border-amber-600 px-2 py-1 text-xs text-amber-200 hover:bg-amber-700/30 disabled:opacity-40"
+              >
+                Cast
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    })()}
     </>
   );
 }

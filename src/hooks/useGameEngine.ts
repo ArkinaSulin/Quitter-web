@@ -1282,6 +1282,8 @@ export function useGameEngine({
         if (shipTurnBegins && ship.mpSpent) changes.push({ field: 'mpSpent', from: ship.mpSpent, to: 0 });
         if (shipTurnBegins && ship.fpSpent) changes.push({ field: 'fpSpent', from: ship.fpSpent, to: 0 });
         if (turnAdvanced && ship.mcReduction) changes.push({ field: 'mcReduction', from: ship.mcReduction, to: 0 });
+        if (turnAdvanced && ship.speedBonus) changes.push({ field: 'speedBonus', from: ship.speedBonus, to: 0 });
+        if (turnAdvanced && ship.spelljamTurn) changes.push({ field: 'spelljamTurn', from: ship.spelljamTurn, to: 0 });
         // turnsSinceFacing is a pure "hexes since the last facing change"
         // counter. It persists across steps/turns; only a real turn resets it.
         // Advance the previous-round speed only at the round boundary. Within a

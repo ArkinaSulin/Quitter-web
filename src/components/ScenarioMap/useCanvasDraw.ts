@@ -178,6 +178,10 @@ function drawShipBackReadout(
   const turns = Math.max(0, Math.floor(ship.turnsSinceFacing ?? 0));
   const canTurn = ship.turnDistance != null
     && (ship.turnDistance <= 0 || turns >= ship.turnDistance);
+  const speedBonus = Math.trunc(ship.speedBonus ?? 0);
+  const mcLabel = ship.turnDistance == null
+    ? '-'
+    : Number.isFinite(ship.turnDistance) ? String(Math.max(0, Math.floor(ship.turnDistance))) : '-';
   const lineGap = fontSize * 1.25;
   ctx.save();
   ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
@@ -194,9 +198,9 @@ function drawShipBackReadout(
   line(
     `${Math.max(0, Math.floor(ship.movementRemaining))}/${Math.max(0, Math.floor(ship.speedThisTurn))}`,
     y - lineGap / 2,
-    '#ffffff',
+    speedBonus !== 0 ? '#22c55e' : '#ffffff',
   );
-  line(String(turns), y + lineGap / 2, canTurn ? '#22c55e' : '#ffffff');
+  line(`${turns}/${mcLabel}`, y + lineGap / 2, canTurn ? '#22c55e' : '#ffffff');
   if ((ship.elevation ?? 0) > 0) {
     ctx.font = `500 ${Math.max(8, fontSize * 0.62)}px system-ui, sans-serif`;
     line(`${Math.round(ship.elevation!)} ft`, y - lineGap * 1.55, '#ffffff');
