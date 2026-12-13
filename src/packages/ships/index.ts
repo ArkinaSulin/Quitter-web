@@ -23,3 +23,4 @@ export * from './lib/shipAccess';
 export * from './lib/cargoManifest';
 export * from './lib/shipRefit';
 export * from './lib/shipDeclaration';
+export * from './lib/shipLocks';

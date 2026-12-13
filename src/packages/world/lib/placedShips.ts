@@ -26,6 +26,8 @@ export interface PlacedShip {
   speedThisTurn?: number;
   /** Wildspace step 0 declaration: show "-/{last speed}", hide unspent movement. */
   declarationStep?: boolean;
+  /** Ship is in a ram/grapple lock (draw the anchor). */
+  locked?: boolean;
   /** Temporary speed bonus this turn (sail maxing / spelljamming). */
   speedBonus?: number;
   /** Current / maximum hull HP, for the bar under the readout. */

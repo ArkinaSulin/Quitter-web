@@ -468,9 +468,10 @@ Fields:
   **Ground MP** (legs grant MP and MC 0 while grounded).
 - Weapons: Name, read-only Weapon type, **Ram type** (No ram / Ram - Piercing /
   Ram - Bludgeoning), Mass, Min Crew, Cost, Damage, **# Attacks**, **Grapple**
-  (stored for a later feature), **Max crew targets**, **Melee threat** (claws use
-  10 each; only grounded ships project it), Min Range / Range / Max Range, AC,
-  DT, area dimension/shape/save.
+  (normal weapon: Helm/Bridge load and fire, no crew, fixed damage, locks a ship
+  on a damage-threshold-penetrating hit), **Max crew targets**, **Melee threat**
+  (claws use 10 each; only grounded ships project it), Min Range / Range / Max
+  Range, AC, DT, area dimension/shape/save.
   Weapons are always hittable. Every ship weapon uses its authored **Damage**
   string; the old mass-scaled formula field was removed (migration 181).
   **# Attacks** (`ship_weapons.number_of_attacks`, default 1) rolls and resolves

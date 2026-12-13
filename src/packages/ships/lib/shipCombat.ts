@@ -82,10 +82,10 @@ export function shipAttackMode(
     : { mode: 'normal', reason: '' };
 }
 
-/** Ram/collision damage dice: min(floor(ton/10), 16)d(speed), die faces >= 1. */
+/** Ram/collision damage dice: min(floor(ton/5), 16)d(min(speed x 2, 10)). */
 export function shipRamDamage(ton: number, speed: number): { count: number; faces: number } {
-  const count = Math.max(1, Math.min(16, Math.floor(Math.max(0, ton) / 10)));
-  const faces = Math.max(1, Math.floor(speed));
+  const count = Math.max(1, Math.min(16, Math.floor(Math.max(0, ton) / 5)));
+  const faces = Math.max(1, Math.min(10, Math.floor(Math.max(0, speed) * 2)));
   return { count, faces };
 }
 

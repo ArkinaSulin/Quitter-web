@@ -701,7 +701,7 @@ New `SHIP` sub-step (migration 157):
 | Step helper | `src/packages/world/lib/turnState.ts` (`advanceShipStep`) |
 | Turn refresh | `src/hooks/useGameEngine.ts` (`endTurn`) |
 | Placement + mode settings | `src/components/ScenarioMap/ScenarioMap.tsx`, `TopBar.tsx` |
-| Migrations | `151` (stats/saves), `152` (mode/step), `153` (reload + AoE), `154` (ram/hull crew), `155` (instance columns), `156` (RLS), `157` (`SHIP` log), `158` (place insert fix), `159` (realtime/default/declared round), `160` (boarding fields), `161` (crew team), `162` (replica identity), `163` (Deck + hull split), `169` (card_state / universal card-step ledger), `209` (step-0 declaration: `ship_step` 0..5) |
+| Migrations | `151` (stats/saves), `152` (mode/step), `153` (reload + AoE), `154` (ram/hull crew), `155` (instance columns), `156` (RLS), `157` (`SHIP` log), `158` (place insert fix), `159` (realtime/default/declared round), `160` (boarding fields), `161` (crew team), `162` (replica identity), `163` (Deck + hull split), `169` (card_state / universal card-step ledger), `209` (step-0 declaration: `ship_step` 0..5), `210` (pair locks: `locks jsonb`) |
 
 ---
 
@@ -947,32 +947,85 @@ card step is consumed before the controlled card step, so one hero can take at
 most one ship-card action per step. Moving the ship and a Bridge crew redirect
 are free of actions/steps; movement still spends the ship's MP/FP/speed pool.
 
-**Ram.** A ship weapon whose **Ram type** is not *No ram* exposes a **Ram** card
-action (no reload/load step); the old ram component flag is gone. Only the
-ship’s **helmsman/controller** may order it (hero helm, or a same-alliance
-captain/DM through an NPC helm); weapon card heroes and crew do not authorize it.
-The button is enabled only when the helm/bridge hero has an action available,
-the payer's home card (Helm for the helmsman, Bridge for the captain through an
-NPC helm) still has a step this step, **and** a hostile ship is in one of the two
-forward hexes (range 1). A ram spends **1 hero action** from that helm/bridge
-hero plus the **home-card step and the Ram card step**, and has **no
-once-per-turn limit**. A captain who already spent the Bridge step (for example
-on a command bonus) therefore cannot also ram in that step. The chosen target must stay hostile and in the two forward
-hexes at resolution. Contest
-attacker Wis+PB(+CS) vs defender Wis+PB+8. Damage is
-`min(floor(effectiveMass/10),16)d(traveled distance without turning)`, with the
-faces clamped 1–12 (effective mass is the manning/cargo-adjusted performance
-mass; the distance is `turnsSinceFacing`). With a ram weapon the target takes full
-and the attacker half; without one both take half. Random per-card box damage;
-movement forfeited; both shift along the heading according to the ram type
-(piercing shifts both, bludgeoning shifts only the target).
+**Ram.** A ship weapon whose **Ram type** is *Piercing* or *Blunt* exposes a
+**Ram** card action (no reload/load step). Ram cards have **no Fire, Load,
+Command Fire, Helm Fire or crew buttons** — only **Ram**. Only the ship’s
+**helmsman/controller** may order it (hero helm, or a same-alliance captain/DM
+through an NPC helm); weapon card heroes and crew do not authorize it. The
+button requires an available helm/bridge action, a step on the payer’s home card
+(Helm for the helmsman, Bridge for the captain through an NPC helm), and a
+hostile ship in one of the two forward hexes (range 1). It spends **1 hero
+action + the home-card step + the Ram card step**; a captain who already spent
+the Bridge step (for example on a command bonus) cannot also ram that step.
 
-On a hit the target’s **speed becomes 0 for the rest of the round**: wildspace
-zeroes all remaining `stepBudget`s and sets `declaredSpeed`/`lastSpeed` to 0;
-atmosphere spends the whole atmospheric pool. The next round starts from 0.
-Clicking **Ram** enters target mode (the cursor becomes the amber target rings);
-click a ship in the two forward hexes to resolve, or Escape/right-click to cancel.
-The Helm card shows a disabled **Dodge** placeholder instead (not implemented).
+Contest: attacker `Wis + PB (+ CrewSkill)` vs defender `Wis + PB + 8`. Damage:
+`min(floor(effectiveMass / 5), authored max dice) d (min(turnsSinceFacing x 2,
+authored max faces))`. The authored **Damage** field on a ram weapon is the cap
+(currently `16d10`, so at most 16 dice of 10 faces). The target takes the full
+roll and the attacker half. *Example:* an 80-ton ship that travelled 5 hexes
+without turning rolls `16d10` (80 / 5 = 16 dice, 5 x 2 = 10 faces). Random
+per-card box damage.
+
+- **Piercing hit:** both ships **lock** (pair lock), both **shift 1 hex in the
+  attacker’s direction**, and both have **movement set to 0 for the ramming
+  round**. Gold anchor on both. The pair lock persists until disengaged.
+- **Blunt hit:** the attacker has **movement set to 0 for the ramming round**
+  and then moves **one more hex forward** in its last-move direction (it stops
+  if blocked). The target is pushed **2 hexes away** from the attacker if the
+  attacker’s effective mass is lower than the target’s, **3 hexes** if equal or
+  higher. A push from the target’s **front** reduces its declared speed by the
+  pushed distance; a push from the **rear** adds it (clamp 0–12, current round,
+  rebuilding the remaining step budgets while preserving spent movement). Blunt
+  does **not** lock.
+- **Collision:** if a shifted/pushed ship reaches another ship, structure, unit,
+  hero or area effect, it stops at the last free hex and both the moving ship and
+  the obstacle take collision damage. The collision speed is the shift/push
+  distance (1 for piercing, 2 or 3 for blunt) or, when pushed from the rear, the
+  pushed ship’s effective speed at the time. The damage uses the same capped
+  formula with the pushed ship’s effective mass and `speed x 2` faces. Units,
+  heroes and area effects take it per troop; structures use their normal
+  structure damage.
+- **Miss:** no damage, no lock, no push and no speed loss on either side; only
+  the action, home-card step and Ram card step are spent.
+
+**Locked ships.** A lock stores an outgoing pair edge on the locker’s ship
+(`locks: [{ targetShipId, kind: "piercing" | "grapple" }]`); the target’s
+incoming lock is derived by scanning the other ships. A ship can have several
+outgoing and incoming locks. The ShipWindow summary lists every lock (other ship
+and type). A locked ship cannot move, turn or start a ram, but can still be
+targeted by another ram and can still fire/load/repair. If a locked ship is
+destroyed or deleted, every lock involving it is cleared.
+
+- **Ramming round:** the ships stopped by the ram have their movement set to 0
+  (wildspace step budgets zeroed; atmosphere pools spent). Their declared speed
+  is kept for the next round.
+- **Following rounds:** at the next step-0 declaration a locked ship can declare
+  a new speed. While locked it cannot move; in space the step’s speed allocation
+  is lost each step (the speed left shrinks as the step advances), and at the end
+  of step 5 the leftover is lost as normal. In atmosphere the full atmospheric
+  speed/pool is shown and not deducted while locked; as soon as the lock is
+  broken the ship can use the full pool that turn.
+- **Disengage:** the Helm card shows **Disengage** while locked and hides the
+  Dodge placeholder. A target (or a piercing lock creator releasing its own
+  lock) makes one pilot check: **1 action + Helm card step** (a failed attempt is
+  still spent), `max(Wis, Int) + PB + CrewSkill` vs `8 + the highest helm check
+  among every ship it is locked to (incoming and outgoing)`. Success removes all
+  **incoming** locks plus the ship’s own **outgoing non-grapple** locks; outgoing
+  **grapple** locks are kept. Other locks are unaffected. A **grapple** lock
+  creator may release its outgoing grapple for free at any time (the summary
+  Release button or Disengage). The DM may remove any outgoing lock for free.
+  The lock summary is read-only for the target.
+- All ram, push, collision, lock, disengage and release events are described in
+  messages; verbose messages add the dice and check details.
+
+**Grapple weapon (not a Ram type).** The `grapple` flag on a **normal ship
+weapon** makes it a grapple weapon. It keeps normal range/arcs and reload steps,
+but only **Command Load/Fire** and **Helm Load/Fire** are shown; there are no
+Local or Crew buttons and no crew is required on its card. It deals its authored
+**fixed damage** (currently `4d10`) to the target only (no self-damage). On a
+**ship** hit that **penetrates the target’s damage threshold**, both ships lock
+(both movement set to 0 for the ramming round, anchors) and follow the same lock
+and locked-speed rules. The Ram type list stays **None / Piercing / Blunt**.
 
 **Weapon/Ram targeting cursor.** While a ship weapon or ram is waiting for a
 target, the map cursor is the same amber concentric-ring marker used for the
@@ -1342,13 +1395,19 @@ hex on the movement path.
 
 **Ram / collision.**
 
-- Collision (no ram): `floor(50%)` of `min(floor(ton/10), 16)d(distance)` to both.
-- Ram: full `min(floor(ton/10), 16)d(distance)` to the target; attacker takes
-  `floor(50%)`.
-- Piercing: both lose remaining speed + both shift one hex.
-- Bludgeoning: attacker loses speed; target shifts and keeps movement.
-- Ram is a charge-like explicit action (≥ 2 hexes, no facing change); a miss
-  passes through; one ram per turn.
+- Ram damage: `min(floor(effectiveMass / 5), authored max dice) d
+  (min(turnsSinceFacing x 2, authored max faces))`; target full, attacker half.
+  The authored Damage string (currently `16d10`) is the cap.
+- Piercing: both ships lock, both shift one hex in the attacker’s direction, and
+  both have movement 0 for the ramming round; anchors both.
+- Blunt: attacker movement 0 and one hex forward momentum; target pushed 2 hexes
+  (attacker lighter) or 3 (attacker equal/heavier) away, with front/rear speed
+  adjustment; no lock.
+- Collision: the moving ship and the obstacle both take collision damage at the
+  shift/push speed (1 piercing, 2/3 blunt; pushed-from-rear uses the pushed
+  ship’s effective speed). Units/heroes/areas take it per troop; structures use
+  their normal structure damage.
+- A miss loses nothing except the action, home-card step and Ram card step.
 
 **Stations / crew.** Card crew capacity = catalog `crew`; the PC counts as crew
 and bumps the last crew to reserve. Leader = PC else highest level. Intelligence

@@ -59,7 +59,7 @@ export interface ShipWeapon {
   reloadSteps: number;
   /** Shots fired per fire action (default 1). */
   numberOfAttacks: number;
-  /** Inactive grapple flag stored for a later feature. */
+  /** Grapple weapon: Helm/Bridge load/fire, fixed damage, locks a ship on a DT-penetrating hit. */
   grapple: boolean;
   /** Ram type; 'none' = ordinary weapon. */
   ramType: ShipRamType;

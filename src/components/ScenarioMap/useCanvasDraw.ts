@@ -209,6 +209,23 @@ function drawShipBackReadout(
     speedBonus !== 0 ? '#22c55e' : '#ffffff',
   );
   line(`${turns}/${mcLabel}`, y + lineGap / 2, canTurn ? '#22c55e' : '#ffffff');
+  if (ship.locked) {
+    // Gold anchor: locked by/with another ship.
+    const ax = x - Math.max(18, fontSize * 1.7);
+    const ay = y - lineGap * 0.6;
+    const r = Math.max(4, fontSize * 0.35);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = Math.max(1.5, fontSize * 0.16);
+    ctx.beginPath();
+    ctx.arc(ax, ay - r * 0.7, r * 0.45, 0, Math.PI * 2);
+    ctx.moveTo(ax, ay - r * 0.25);
+    ctx.lineTo(ax, ay + r * 1.1);
+    ctx.moveTo(ax - r * 0.8, ay + r * 0.45);
+    ctx.lineTo(ax + r * 0.8, ay + r * 0.45);
+    ctx.moveTo(ax - r, ay + r);
+    ctx.quadraticCurveTo(ax, ay + r * 1.8, ax + r, ay + r);
+    ctx.stroke();
+  }
   // Hull HP bar under the two readouts.
   if (ship.shipHp != null && ship.shipHpMax != null && ship.shipHpMax > 0) {
     const ratio = Math.max(0, Math.min(1, ship.shipHp / ship.shipHpMax));

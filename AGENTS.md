@@ -49,6 +49,27 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Ram consequences, pair locks, grapple weapons, new ram damage (2026-12-13)**:
+  ram damage is `min(effectiveMass/5, authored dice)d(min(turnsSinceFacing*2,
+  authored faces))` with the authored `16d10` as cap (target full/attacker half;
+  an 80 t, 5-hex ram = 16d10). Piercing locks both ships, shifts both one hex and
+  zeros movement for the round; Blunt zeroes the attacker, moves it one hex
+  forward and pushes the target 2/3 hexes away with a front speed reduction or
+  rear speed increase; shifted/pushed ships and obstacles take collision damage.
+  Locks are outgoing pair edges (`ship_spelljammer.locks`, migration 210) with
+  incoming derived; multiple locks per ship; a locked ship cannot move/turn/start
+  a ram but can be targeted; the Helm card Disengage replaces Dodge (target or
+  piercing locker: 1 action + Helm step, check vs 8 + highest engaged helm;
+  success removes incoming + own non-grapple, keeps outgoing grapple; grappler
+  free release; DM free removal; chain rules). The active `grapple` flag on a
+  normal weapon is Command/Helm load/fire, no crew, fixed 4d10 target-only, locks
+  both on a DT-penetrating ship hit. Ram cards no longer show Fire/Load/
+  Command/Helm. Locked speed: ramming round 0 movement; next declaration allowed
+  but no movement; space loses each step’s allocation, atmosphere keeps the full
+  pool and uses it on disengage; leftover lost at step 5. **Apply 210 in
+  Supabase.** **Files:** migration 210, `shipRuntime.ts`, `shipLocks.ts`,
+  `shipDamage.ts`, `shipCombat.ts`, `ScenarioMap.tsx`, `ShipWindow.tsx`,
+  `useCanvasDraw.ts`, `placedShips.ts`, `ship.ts`, `ComponentFields.tsx`, docs.
 - **Ram payer/home-card step, one ship action per hero per step, uncapped facing
   distance (2026-12-12)**: `shipRamPayer` uses the living helm hero first, then a
   captain through a living NPC helm; the ram charges the payer's home-card step

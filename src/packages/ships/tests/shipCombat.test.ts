@@ -113,14 +113,14 @@ describe('firing arcs', () => {
 
 describe('damage formulas', () => {
   it('uses min(floor(ton/10),16)d(speed)', () => {
-    expect(shipRamDamage(80, 7)).toEqual({ count: 8, faces: 7 });
-    expect(shipRamDamage(400, 9)).toEqual({ count: 16, faces: 9 });
-    expect(shipRamDamage(4, 5)).toEqual({ count: 1, faces: 5 });
+    expect(shipRamDamage(80, 7)).toEqual({ count: 16, faces: 10 });
+    expect(shipRamDamage(400, 9)).toEqual({ count: 16, faces: 10 });
+    expect(shipRamDamage(4, 5)).toEqual({ count: 1, faces: 10 });
   });
 
   it('collision is half the ram dice count (min 1)', () => {
-    expect(shipCollisionDamage(80, 7)).toEqual({ count: 4, faces: 7 });
-    expect(shipCollisionDamage(4, 5)).toEqual({ count: 1, faces: 5 });
+    expect(shipCollisionDamage(80, 7)).toEqual({ count: 8, faces: 10 });
+    expect(shipCollisionDamage(4, 5)).toEqual({ count: 1, faces: 10 });
   });
 
   it('rolls deterministic dice', () => {

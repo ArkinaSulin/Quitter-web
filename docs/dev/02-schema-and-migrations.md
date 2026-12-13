@@ -261,6 +261,7 @@ as applied in the notes — check the live DB before relying on it).
 | 185 | Deployed war machine 5-step state: `units.war_machine_state` jsonb + field mapping | pending |
 | 189 | Unit war-machine crew targets: `unit_weapons.max_targets` (default 0, `>= 0`; 0 = ship HP/components only) | applied |
 | 190 | Drop derived `unit_weapons.max_targets`; ship weapon `number_of_attacks` (default 1), `grapple` (default false), `ram_type` (`none`/`piercing`/`bludgeoning`), `max_targets` default 0 and all rows reset to 0; drop `ship_components.is_ram` | pending |
+| 210 | Ship pair locks: `ship_spelljammer.locks jsonb` (`[{ targetShipId, kind }]` outgoing edges) | pending |
 | 191 | Move DM heartbeat to `scenario_heartbeat_tracker` (tiny polled table); drop `scenarios.dm_heartbeat_at` | pending |
 | 192 | Move `scenarios.map_data` to `scenario_runtime_map_data`; add `scenarios.map_data_version` and fetch-on-version-change | pending |
 | 193 | Ship runtime mirror tables (`ship_spelljammer_runtime`, `ship_campaign_runtime`); base snapshot rows leave the Realtime publication | pending |

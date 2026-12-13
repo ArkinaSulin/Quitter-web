@@ -263,7 +263,7 @@ export function ComponentFields({
           </div>
           <p className="text-[10px] text-gray-500">
             Reload steps: 0 = fire every step, 4 = load four steps then fire on the fifth.
-            Max crew targets: 0 = ship HP/component damage only. Grapple is stored for a later feature.
+            Max crew targets: 0 = ship HP/component damage only. Grapple weapons load and fire from the Helm or Bridge and lock a ship on a damage-threshold-penetrating hit.
           </p>
         </>
       )}

@@ -74,6 +74,14 @@ import {
   shipCaptainHero,
   shipHelmsmanHero,
   shipRamPayer,
+  shipIsLocked,
+  shipLockPartners,
+  shipIncomingLocks,
+  addShipLock,
+  withoutPiercingLocks,
+  withoutGrappleLocks,
+  withoutLocksTargeting,
+  type ShipLockEdge,
   spellSlotCostForHexes,
   shipCardStepsRemaining,
   helmTurnWindowActive,
@@ -842,6 +850,54 @@ function homeStepBlocked(
   return `No ${shipStationLabel(ship, homeKey)} card step left for this action this step.`;
 }
 
+/** Set a ship's remaining movement to 0 for the current round (ram stop). */
+function stoppedShipChanges(
+  ship: ShipRuntime,
+  mode: 'atmosphere' | 'wildspace',
+  units: Unit[],
+): { field: string; from: unknown; to: unknown }[] {
+  if (mode === 'wildspace') {
+    return [
+      { field: 'stepBudget', from: ship.stepBudget ?? [0, 0, 0, 0, 0], to: [0, 0, 0, 0, 0] },
+      { field: 'speedSpent', from: ship.speedSpent ?? 0, to: 0 },
+    ];
+  }
+  const stats = effectiveShipStats(ship, units);
+  const pools = shipAtmospherePools(ship, stats);
+  return [
+    { field: 'mpSpent', from: ship.mpSpent ?? 0, to: pools.mpMax },
+    { field: 'fpSpent', from: ship.fpSpent ?? 0, to: pools.fpMax },
+  ];
+}
+
+/** Clear every lock involving a destroyed/deleted ship (pair edges). */
+function lockClearStepsForDestroyed(
+  victim: ShipRuntime,
+  ships: ShipRuntime[],
+): SubStep[] {
+  const steps: SubStep[] = [];
+  for (const other of ships) {
+    if (other.id === victim.id || other.isDeleted) continue;
+    const next = withoutLocksTargeting(other, victim.id);
+    if (next.length === (other.locks ?? []).length) continue;
+    steps.push({
+      type: 'SHIP',
+      unitId: other.id,
+      description: `${shipDisplayName(other)} released its lock on destroyed ${shipDisplayName(victim)}`,
+      changes: [{ field: 'locks', from: other.locks ?? [], to: next }],
+    });
+  }
+  if ((victim.locks ?? []).length > 0) {
+    steps.push({
+      type: 'SHIP',
+      unitId: victim.id,
+      description: `${shipDisplayName(victim)} locks cleared (destroyed)`,
+      changes: [{ field: 'locks', from: victim.locks ?? [], to: [] }],
+    });
+  }
+  return steps;
+}
+
 /** Heroes who pay for a weapon action by payer kind. Crew has no hero payer. */
 function shipPayerHeroes(
   ship: ShipRuntime,
@@ -1301,6 +1357,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         movementRemaining,
         speedThisTurn,
         declarationStep,
+        locked: shipIsLocked(s, shipRuntime),
         speedBonus: Math.trunc(s.speedBonus ?? 0),
         shipHp: s.shipHp,
         shipHpMax: s.shipHpMax,
@@ -1686,6 +1743,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Ships cannot move during the declaration phase.');
       return;
     }
+    if (shipIsLocked(ship, shipRuntime)) {
+      addError('A locked ship cannot move. Disengage first.');
+      return;
+    }
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
       addError('Only the helm hero\'s player, the captain of a same-alliance helm crew, or the DM can move this ship during its alliance turn.');
       return;
@@ -2046,6 +2107,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Ships cannot turn during the declaration phase.');
       return;
     }
+    if (shipIsLocked(ship, shipRuntime)) {
+      addError('A locked ship cannot turn. Disengage first.');
+      return;
+    }
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
       addError('Only the helm hero\'s player, the captain of a same-alliance helm crew, or the DM can turn this ship.');
       return;
@@ -2203,12 +2268,24 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError(`Cannot delete ${shipDisplayName(ship)} - hero${heroes.length === 1 ? '' : 'es'} aboard: ${heroes.map(u => u.unitName).join(', ')}.`);
       return;
     }
-    await execute('SHIP', [{
+    const subSteps: SubStep[] = [{
       type: 'SHIP',
       unitId: ship.id,
       description: `${shipDisplayName(ship)} deleted`,
       changes: [{ field: 'isDeleted', from: ship.isDeleted, to: true }],
-    }], `${shipDisplayName(ship)} deleted`);
+    }];
+    for (const other of shipRuntime) {
+      if (other.id === ship.id || other.isDeleted) continue;
+      const next = withoutLocksTargeting(other, ship.id);
+      if (next.length === (other.locks ?? []).length) continue;
+      subSteps.push({
+        type: 'SHIP',
+        unitId: other.id,
+        description: `${shipDisplayName(other)} released its lock on ${shipDisplayName(ship)}`,
+        changes: [{ field: 'locks', from: other.locks ?? [], to: next }],
+      });
+    }
+    await execute('SHIP', subSteps, `${shipDisplayName(ship)} deleted`);
   }, [shipRuntime, units, effectiveIsGM, execute, addError]);
 
   const handleMakeCampaignShip = useCallback(async (shipId: string, name: string) => {
@@ -3880,6 +3957,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const beginShipRam = useCallback((shipId: string, cardKey: string) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship?.hex || !ship.snapshot) return;
+    if (shipIsLocked(ship, shipRuntime)) {
+      addError('A locked ship cannot start a ram. Disengage first.');
+      return;
+    }
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
       addError('Only the ship\'s helmsman or controller can ram.');
       return;
@@ -3910,6 +3991,136 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     addMessage(`Select a hostile ship in ${shipDisplayName(ship)}'s forward hexes to ram.`);
   }, [shipRuntime, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance, turnNumber, shipStep, shipMode, addError, addMessage]);
 
+  /** Free release of one outgoing grapple lock (grappler side or DM). */
+  const handleReleaseLock = useCallback(async (shipId: string, partnerShipId: string, kind: 'piercing' | 'grapple') => {
+    const ship = shipRuntime.find(s => s.id === shipId && !s.isDeleted);
+    const partner = shipRuntime.find(s => s.id === partnerShipId && !s.isDeleted);
+    if (!ship || !partner) return;
+    const edge = (ship.locks ?? []).find(e => e.targetShipId === partnerShipId && e.kind === kind);
+    if (!edge) return;
+    const grappler = shipRamPayer(ship, units);
+    const isGrapplerSide = !!grappler && !!myTeam && grappler.team === myTeam;
+    if (!effectiveIsGM && !(kind === 'grapple' && isGrapplerSide)) {
+      addError(kind === 'grapple'
+        ? 'Only the grappler side or the DM can release this grapple.'
+        : 'A piercing lock must be broken with the Helm Disengage action.');
+      return;
+    }
+    const nextLocks = (ship.locks ?? []).filter(e => !(e.targetShipId === partnerShipId && e.kind === kind));
+    const text = `${shipDisplayName(ship)} released the ${kind} lock on ${shipDisplayName(partner)}`;
+    await execute('SHIP', [{
+      type: 'SHIP',
+      unitId: ship.id,
+      description: text,
+      changes: [{ field: 'locks', from: ship.locks ?? [], to: nextLocks }],
+    }], text, { message: text });
+  }, [shipRuntime, units, myTeam, effectiveIsGM, execute, addError]);
+
+  /**
+   * Helm Disengage / Break lock. Target or piercing locker uses a pilot check;
+   * a grappler with only outgoing grapple locks releases for free. One roll
+   * against the highest helm check among all ships it is locked to; success
+   * removes all incoming locks and the ship's own non-grapple outgoing locks,
+   * keeping outgoing grapple locks.
+   */
+  const handleShipDisengage = useCallback(async (shipId: string) => {
+    const ship = shipRuntime.find(s => s.id === shipId && !s.isDeleted);
+    if (!ship) return;
+    const partners = shipLockPartners(ship, shipRuntime);
+    if (partners.length === 0) return;
+    const incoming = shipIncomingLocks(ship, shipRuntime);
+    const outgoing = ship.locks ?? [];
+
+    // Pure grappler: cancel outgoing grapple locks for free.
+    if (incoming.length === 0 && outgoing.length > 0 && outgoing.every(e => e.kind === 'grapple')) {
+      const nextLocks = withoutGrappleLocks(ship);
+      const names = partners.map(p => shipDisplayName(p.ship)).join(', ');
+      const text = `${shipDisplayName(ship)} released the grapple lock${partners.length === 1 ? '' : 's'} on ${names}`;
+      await execute('SHIP', [{
+        type: 'SHIP',
+        unitId: ship.id,
+        description: text,
+        changes: [{ field: 'locks', from: ship.locks ?? [], to: nextLocks }],
+      }], text, { message: text });
+      return;
+    }
+
+    const actor = bestHelmActorBonus(ship, units);
+    if (!actor) { addError('No crew or hero is manning the helm.'); return; }
+    const payer = shipRamPayer(ship, units);
+    if (!effectiveIsGM && !payer) {
+      addError('No helm or bridge hero can perform the disengage.');
+      return;
+    }
+    if (!effectiveIsGM && (!payer || (payer.actionsAvailable ?? 0) < 1)) {
+      addError('No helm or bridge hero has an action available to disengage.');
+      return;
+    }
+    const helmKey = shipHelmOwner(ship, units).cardKey;
+    if (!helmKey) { addError('No functional Helm card to disengage from.'); return; }
+    const helmUse = beginCardUse(ship, helmKey, turnNumber, shipStep, shipMode, false);
+    if (!helmUse) { addError('No Helm card step left to disengage this step.'); return; }
+    const partnerBonus = partners.reduce((max, partner) => {
+      const bonus = bestHelmActorBonus(partner.ship, units)?.bonus ?? 0;
+      return Math.max(max, bonus);
+    }, 0);
+    const dc = 8 + partnerBonus;
+    const roll = 1 + Math.floor(Math.random() * 20);
+    const total = roll + actor.bonus;
+    const success = total >= dc;
+    const subSteps: SubStep[] = [];
+    const shipChanges: { field: string; from: unknown; to: unknown }[] = [
+      { field: 'cardState', from: ship.cardState ?? {}, to: helmUse.next },
+    ];
+    const released: string[] = [];
+    if (success) {
+      const incomingIds = new Set(incoming.map(i => i.ship.id));
+      for (const other of shipRuntime) {
+        if (!incomingIds.has(other.id) || other.isDeleted) continue;
+        const next = withoutLocksTargeting(other, ship.id);
+        if (next.length === (other.locks ?? []).length) continue;
+        released.push(`${shipDisplayName(other)} (incoming)`);
+        subSteps.push({
+          type: 'SHIP',
+          unitId: other.id,
+          description: `${shipDisplayName(other)} released its lock on ${shipDisplayName(ship)}`,
+          changes: [{ field: 'locks', from: other.locks ?? [], to: next }],
+        });
+      }
+      const nextOwn = withoutPiercingLocks(ship);
+      if (nextOwn.length !== outgoing.length) {
+        for (const edge of outgoing) {
+          if (edge.kind === 'piercing') {
+            const target = shipRuntime.find(s => s.id === edge.targetShipId);
+            released.push(`${shipDisplayName(ship)} -> ${target ? shipDisplayName(target) : 'target'} (outgoing piercing)`);
+          }
+        }
+        shipChanges.push({ field: 'locks', from: ship.locks ?? [], to: nextOwn });
+      }
+    }
+    subSteps.push({
+      type: 'SHIP',
+      unitId: ship.id,
+      description: success
+        ? `${shipDisplayName(ship)} disengaged locks`
+        : `${shipDisplayName(ship)} failed to disengage`,
+      changes: shipChanges,
+    });
+    if (payer) {
+      subSteps.push({
+        type: 'OTHER_ACTION',
+        unitId: payer.id,
+        description: `${payer.unitName} spent an action disengaging`,
+        changes: [{ field: 'actionsAvailable', from: payer.actionsAvailable, to: payer.actionsAvailable - 1 }],
+      });
+    }
+    const text = success
+      ? `${shipDisplayName(ship)} disengaged: helm ${roll}${signedBonus(actor.bonus)} vs DC ${dc} - released ${released.length > 0 ? released.join(', ') : 'the lock'}`
+      : `${shipDisplayName(ship)} disengage failed: helm ${roll}${signedBonus(actor.bonus)} vs DC ${dc} - locks remain`;
+    const verbose = `${shipDisplayName(ship)} disengage: ${formatShipCheckDetail([roll], actor.bonus, dc)} (highest engaged helm DC); ${success ? 'success' : 'failure'}; ${released.length > 0 ? `released ${released.join(', ')}` : 'no locks removed'}; outgoing grapple locks are kept.`;
+    await execute('SHIP', subSteps, text, { message: text, verboseMessage: verbose });
+  }, [shipRuntime, units, effectiveIsGM, turnNumber, shipStep, shipMode, execute, addError]);
+
   const resolveShipRam = useCallback(async (shipId: string, cardKey: string, targetShipId: string) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     const target = shipRuntime.find(s => s.id === targetShipId && !s.isDeleted);
@@ -3918,6 +4129,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const shipBuild = ship.snapshot.build;
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
       addError('Only the ship\'s helmsman or controller can ram.');
+      return;
+    }
+    if (shipIsLocked(ship, shipRuntime)) {
+      addError('A locked ship cannot start a ram. Disengage first.');
       return;
     }
     if (!isHostileRamTarget(ship, target, units, alliances)) {
@@ -3953,20 +4168,50 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const dir = facingToward(ship.hex, target.hex!);
     const attackerStats = effectiveShipStats(ship, units);
     const attackerMass = attackerStats?.performanceMass ?? ship.snapshot.stats?.performanceMass ?? ship.snapshot.stats?.totalMass ?? 0;
-    const ramDice = ramDamageDice(attackerMass, ship.turnsSinceFacing ?? 0);
-    const ramRoll = rollDamageDetailed(ramDice.dice, Math.random);
-    const baseRoll = ramRoll.total;
+    const targetStats = effectiveShipStats(target, units);
+    const targetMass = targetStats?.performanceMass ?? target.snapshot?.stats?.performanceMass ?? target.snapshot?.stats?.totalMass ?? 0;
     const ramWeapon = (shipBuild.templateWeapons ?? [])
       .filter(tw => tw.count > 0)
       .map(tw => weaponById(shipBuild.weaponsCatalog, tw.weaponId))
       .find(w => !!w && w.ramType !== 'none');
+    const ramType = ramWeapon?.ramType ?? 'none';
+    const ramDice = ramDamageDice(attackerMass, ship.turnsSinceFacing ?? 0, ramWeapon?.damage);
+    const ramRoll = rollDamageDetailed(ramDice.dice, Math.random);
+    const baseRoll = ramRoll.total;
     const hasRam = !!ramWeapon;
-    const piercing = ramWeapon?.ramType === 'piercing';
     const targetDamage = hasRam ? baseRoll : Math.floor(baseRoll / 2);
     const selfDamage = Math.floor(baseRoll / 2);
+    const piercing = ramType === 'piercing';
+    const bludgeoning = ramType === 'bludgeoning';
 
-    const applyShipDamage = (victim: ShipRuntime, amount: number) => {
-      const boxState = { ...(victim.boxState ?? {}) };
+    const subSteps: SubStep[] = [];
+    if (payer) {
+      subSteps.push({
+        type: 'OTHER_ACTION',
+        unitId: payer.id,
+        description: `${payer.unitName} spent an action ramming`,
+        changes: [{ field: 'actionsAvailable', from: payer.actionsAvailable, to: payer.actionsAvailable - 1 }],
+      });
+    }
+
+    if (!hit) {
+      subSteps.push({
+        type: 'SHIP', unitId: ship.id, description: `${shipDisplayName(ship)} ram missed`,
+        changes: [
+          ...(cardUse.spent || commandBonus != null
+            ? [{ field: 'cardState', from: ship.cardState ?? {}, to: nextCardState }]
+            : []),
+        ],
+      });
+      const ramText = `${shipDisplayName(ship)} ram missed ${shipDisplayName(target)}`;
+      const ramVerbose = `${shipDisplayName(ship)} ram missed ${shipDisplayName(target)}: ram contest ${formatShipCheckDetail([roll], actor.bonus + (commandBonus ?? 0), dc)}${commandNote}`;
+      await execute('ATTACK', subSteps, `${shipDisplayName(ship)} ram`, { message: ramText, verboseMessage: ramVerbose });
+      return;
+    }
+
+    type ShipDamageState = { hp: number; boxState: Record<string, unknown>; destroyedKey: string | null };
+    const damageState = (victim: ShipRuntime, state: ShipDamageState, amount: number): ShipDamageState => {
+      const boxState = { ...state.boxState };
       const cards = victim.snapshot?.build
         ? shipHitCards(victim.snapshot.build)
             .map(c => ({ ...c, tons: Math.max(0, c.tons - Number(boxState[c.key] ?? 0)) }))
@@ -3980,21 +4225,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       }
       const hp = shipHullDestroyed(victim.snapshot, boxState)
         ? 0
-        : Math.max(0, (victim.shipHp || 0) - amount);
-      return { boxState, hp, destroyedKey };
+        : Math.max(0, state.hp - amount);
+      return { hp, boxState, destroyedKey };
     };
-
     const clearDestroyed = (victim: ShipRuntime, destroyedKey: string | null) => {
       if (!destroyedKey) return;
       const nextStations = { ...(victim.stations ?? {}) };
       const nextCrewState = { ...(victim.crewState ?? {}) };
-      const heroSteps = clearDestroyedCardOccupants(
-        victim,
-        destroyedKey,
-        units,
-        nextStations,
-        nextCrewState,
-      );
+      const heroSteps = clearDestroyedCardOccupants(victim, destroyedKey, units, nextStations, nextCrewState);
       subSteps.push({
         type: 'SHIP',
         unitId: victim.id,
@@ -4007,101 +4245,200 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       subSteps.push(...heroSteps);
     };
 
-    const subSteps: SubStep[] = payer ? [{
-      type: 'OTHER_ACTION',
-      unitId: payer.id,
-      description: `${payer.unitName} spent an action ramming`,
-      changes: [{ field: 'actionsAvailable', from: payer.actionsAvailable, to: payer.actionsAvailable - 1 }],
-    }] : [];
-    if (hit) {
-      const t = applyShipDamage(target, targetDamage);
-      const a = applyShipDamage(ship, selfDamage);
-      clearDestroyed(target, t.destroyedKey);
-      clearDestroyed(ship, a.destroyedKey);
-      const dest = (h: Hex) => {
-        const dirHex = HEX_DIRS[dir];
-        return { q: h.q + dirHex.q, r: h.r + dirHex.r, s: -h.q - dirHex.q - h.r - dirHex.r };
-      };
-      const occupied = new Set(shipRuntime.filter(s => s.id !== ship.id && s.id !== target.id && s.hex).map(s => `${s.hex!.q},${s.hex!.r}`));
-      const targetDest = dest(target.hex!);
-      const attackerDest = dest(ship.hex);
-      const targetShift = !occupied.has(`${targetDest.q},${targetDest.r}`);
-      const attackerShift = piercing && !occupied.has(`${attackerDest.q},${attackerDest.r}`);
-      const tStats = target.snapshot?.stats;
-      const stoppedChanges: { field: string; from: unknown; to: unknown }[] = shipMode === 'wildspace'
-        ? [
-            { field: 'declaredSpeed', from: target.declaredSpeed, to: 0 },
-            { field: 'lastSpeed', from: target.lastSpeed, to: 0 },
-            { field: 'stepBudget', from: target.stepBudget ?? [0, 0, 0, 0, 0], to: [0, 0, 0, 0, 0] },
-          ]
-        : [
-            {
-              field: 'speedSpent',
-              from: target.speedSpent ?? 0,
-              to: Math.max(target.speedSpent ?? 0, tStats?.atmosphericSpeed ?? 0),
-            },
-          ];
-      subSteps.push({
-        type: 'SHIP', unitId: target.id, description: `${target.name} rammed for ${targetDamage}`,
-        changes: [
-          { field: 'shipHp', from: target.shipHp, to: t.hp },
-          {
-            field: 'minHpAttained',
-            from: target.minHpAttained,
-            to: minHpAfterDamage(target.minHpAttained, t.hp),
-          },
-          { field: 'boxState', from: target.boxState ?? {}, to: t.boxState },
-          ...stoppedChanges,
-          ...(targetShift
-            ? [
-                { field: 'hex', from: target.hex, to: targetDest },
-                ...(target.helmTurnState?.hex
-                  ? [{ field: 'helmTurnState', from: target.helmTurnState, to: { ...EMPTY_HELM_TURN_WINDOW } }]
-                  : []),
-              ]
-            : []),
-        ],
-      });
-      subSteps.push({
-        type: 'SHIP', unitId: ship.id, description: `${shipDisplayName(ship)} ram damage ${selfDamage}`,
-        changes: [
-          { field: 'shipHp', from: ship.shipHp, to: a.hp },
-          {
-            field: 'minHpAttained',
-            from: ship.minHpAttained,
-            to: minHpAfterDamage(ship.minHpAttained, a.hp),
-          },
-          { field: 'boxState', from: ship.boxState ?? {}, to: a.boxState },
-          { field: 'speedSpent', from: ship.speedSpent ?? 0, to: (ship.stepBudget ?? [])[shipStep - 1] ?? 0 },
-          ...(cardUse.spent || commandBonus != null
-            ? [{ field: 'cardState', from: ship.cardState ?? {}, to: nextCardState }]
-            : []),
-          ...(attackerShift
-            ? [
-                { field: 'hex', from: ship.hex, to: attackerDest },
-                ...(ship.helmTurnState?.hex
-                  ? [{ field: 'helmTurnState', from: ship.helmTurnState, to: { ...EMPTY_HELM_TURN_WINDOW } }]
-                  : []),
-              ]
-            : []),
-        ],
-      });
+    let targetState: ShipDamageState = damageState(target, {
+      hp: target.shipHp,
+      boxState: { ...(target.boxState ?? {}) },
+      destroyedKey: null,
+    }, targetDamage);
+    let attackerState: ShipDamageState = damageState(ship, {
+      hp: ship.shipHp,
+      boxState: { ...(ship.boxState ?? {}) },
+      destroyedKey: null,
+    }, selfDamage);
+    // Clear the first ram hit's destroyed card before any collision overwrites it.
+    clearDestroyed(target, targetState.destroyedKey);
+    clearDestroyed(ship, attackerState.destroyedKey);
+    targetState = { ...targetState, destroyedKey: null };
+    attackerState = { ...attackerState, destroyedKey: null };
+
+    const targetChanges: { field: string; from: unknown; to: unknown }[] = [];
+    const attackerChanges: { field: string; from: unknown; to: unknown }[] = [];
+    const collisionNotes: string[] = [];
+    const collisionVerbose: string[] = [];
+
+    const blockedAt = (hex: Hex, exclude: Set<string>) => {
+      if (!isHexOnGrid(hex, backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS)) return { kind: 'offgrid' as const };
+      const otherShip = shipRuntime.find(s => s.id !== ship.id && !s.isDeleted && s.hex
+        && s.hex.q === hex.q && s.hex.r === hex.r && !exclude.has(s.id));
+      if (otherShip) return { kind: 'ship' as const, ship: otherShip };
+      const otherUnit = units.find(u => !u.isDeleted && u.hex && !u.attachedToShipId && !u.attachedToUnitId
+        && u.hex.q === hex.q && u.hex.r === hex.r);
+      if (otherUnit) return { kind: 'unit' as const, unit: otherUnit };
+      const key = `${hex.q},${hex.r}`;
+      const inst = structures?.[key];
+      if (inst) {
+        const surface = structureSurfaceAt(hex, structures ?? {}, structureTemplates);
+        if (surface > (ship.elevation ?? 0)) return { kind: 'structure' as const, key, inst };
+      }
+      return null;
+    };
+
+    const collisionDamage = (speed: number): { amount: number; dice: string; faces: number[] } => {
+      const dice = ramDamageDice(targetMass, speed);
+      const rolled = rollDamageDetailed(dice.dice, Math.random);
+      return { amount: Math.max(1, Math.floor(rolled.total / 2)), dice: dice.dice, faces: rolled.faces };
+    };
+
+    const applyCollision = (obstacle: NonNullable<ReturnType<typeof blockedAt>>, speed: number, where: string) => {
+      const damage = collisionDamage(speed);
+      const collide = damageState(target, targetState, damage.amount);
+      targetState = collide;
+      clearDestroyed(target, collide.destroyedKey);
+      collisionNotes.push(`${shipDisplayName(target)} collided with ${where} (${damage.amount} collision damage, speed ${speed})`);
+      collisionVerbose.push(`collision ${damage.dice}: ${damage.faces.join(',')} = ${damage.amount * 2} -> ${damage.amount} to ${shipDisplayName(target)} and ${where}`);
+      if (obstacle.kind === 'ship' && obstacle.ship) {
+        const other = obstacle.ship;
+        const next = damageState(other, { hp: other.shipHp, boxState: { ...(other.boxState ?? {}) }, destroyedKey: null }, damage.amount);
+        subSteps.push({
+          type: 'SHIP', unitId: other.id, description: `${shipDisplayName(other)}: collision damage ${damage.amount}`,
+          changes: [
+            { field: 'shipHp', from: other.shipHp, to: next.hp },
+            { field: 'minHpAttained', from: other.minHpAttained, to: minHpAfterDamage(other.minHpAttained, next.hp) },
+            { field: 'boxState', from: other.boxState ?? {}, to: next.boxState },
+          ],
+        });
+        clearDestroyed(other, next.destroyedKey);
+        if (next.hp <= 0) subSteps.push(...lockClearStepsForDestroyed(other, shipRuntime));
+      } else if (obstacle.kind === 'structure' && obstacle.key && obstacle.inst) {
+        const inst = obstacle.inst as { hp?: number; templateId?: string };
+        const tpl = inst.templateId ? structureTemplates[inst.templateId] : undefined;
+        const hpNow = inst.hp ?? tpl?.maxHp ?? 0;
+        subSteps.push({
+          type: 'STRUCTURE', unitId: scenarioId,
+          description: `Structure at ${obstacle.key} took ${damage.amount} collision damage`,
+          changes: [{ field: 'structures', key: obstacle.key, from: inst, to: { ...inst, hp: Math.max(0, hpNow - damage.amount) } }],
+        });
+      } else if (obstacle.kind === 'unit' && obstacle.unit) {
+        const unit = obstacle.unit;
+        const nextHp = Math.max(0, (unit.currentUnitHp ?? 0) - damage.amount);
+        const changes: { field: string; from: unknown; to: unknown }[] = [
+          { field: 'currentUnitHp', from: unit.currentUnitHp, to: nextHp },
+        ];
+        if (!unit.isHero) {
+          changes.push({
+            field: 'currentTroopCount',
+            from: unit.currentTroopCount,
+            to: Math.ceil(nextHp / Math.max(1, unit.troopHp)),
+          });
+        }
+        subSteps.push({
+          type: 'OTHER_ACTION', unitId: unit.id,
+          description: `${unit.unitName} took ${damage.amount} collision damage`,
+          changes,
+        });
+      }
+    };
+
+    const arrowDir = HEX_DIRS[dir];
+    const step = (hex: Hex) => ({ q: hex.q + arrowDir.q, r: hex.r + arrowDir.r, s: -hex.q - arrowDir.q - hex.r - arrowDir.r });
+
+    if (piercing) {
+      const targetDest = step(target.hex!);
+      const blocked = blockedAt(targetDest, new Set([target.id, ship.id]));
+      if (blocked) {
+        applyCollision(blocked, 1, blocked.kind === 'ship' && blocked.ship ? shipDisplayName(blocked.ship) : blocked.kind);
+      } else {
+        targetChanges.push({ field: 'hex', from: target.hex, to: targetDest });
+      }
+      const attackerDest = step(ship.hex);
+      const attackerBlocked = blockedAt(attackerDest, new Set([ship.id]));
+      if (!attackerBlocked) attackerChanges.push({ field: 'hex', from: ship.hex, to: attackerDest });
+      if (targetState.hp > 0) {
+        attackerChanges.push({ field: 'locks', from: ship.locks ?? [], to: addShipLock(ship, target.id, 'piercing') });
+      }
+      targetChanges.push(...stoppedShipChanges(target, shipMode, units));
+      attackerChanges.push(...stoppedShipChanges(ship, shipMode, units));
+    } else if (bludgeoning) {
+      const pushDistance = attackerMass < targetMass ? 2 : 3;
+      const rel = ((dir - target.facing) % 6 + 6) % 6;
+      const pushedFromFront = rel === 4 || rel === 5;
+      const pushedFromRear = rel === 1 || rel === 2;
+      const collisionSpeed = pushedFromRear
+        ? Math.max(1, target.declaredSpeed + Math.trunc(target.speedBonus ?? 0))
+        : pushDistance;
+      let pushed = 0;
+      let finalHex = target.hex!;
+      for (let i = 0; i < pushDistance; i += 1) {
+        const next = step(finalHex);
+        const blocked = blockedAt(next, new Set([target.id, ship.id]));
+        if (blocked) {
+          applyCollision(blocked, collisionSpeed, blocked.kind === 'ship' && blocked.ship ? shipDisplayName(blocked.ship) : blocked.kind);
+          break;
+        }
+        finalHex = next;
+        pushed += 1;
+      }
+      if (pushed > 0) {
+        targetChanges.push({ field: 'hex', from: target.hex, to: finalHex });
+        collisionNotes.push(`${shipDisplayName(target)} pushed ${pushed} hex${pushed === 1 ? '' : 'es'} away`);
+      }
+      const speedDelta = pushedFromRear ? pushed : pushedFromFront ? -pushed : 0;
+      if (speedDelta !== 0) {
+        const newSpeed = Math.max(0, Math.min(12, target.declaredSpeed + speedDelta));
+        const budget = rebuildStepBudgetPreservingMoved({ newSpeed, ship: target, step: shipStep });
+        targetChanges.push({ field: 'declaredSpeed', from: target.declaredSpeed, to: newSpeed });
+        targetChanges.push({ field: 'stepBudget', from: target.stepBudget, to: budget });
+        collisionNotes.push(`${shipDisplayName(target)} speed ${speedDelta > 0 ? '+' : ''}${speedDelta} (${pushedFromRear ? 'rear' : 'front'} push) -> ${newSpeed}`);
+      }
+      const attackerDest = step(ship.hex);
+      const attackerBlocked = blockedAt(attackerDest, new Set([ship.id]));
+      if (!attackerBlocked) attackerChanges.push({ field: 'hex', from: ship.hex, to: attackerDest });
+      attackerChanges.push(...stoppedShipChanges(ship, shipMode, units));
     } else {
-      subSteps.push({
-        type: 'SHIP', unitId: ship.id, description: `${shipDisplayName(ship)} ram missed`,
-        changes: [
-          ...(cardUse.spent || commandBonus != null
-            ? [{ field: 'cardState', from: ship.cardState ?? {}, to: nextCardState }]
-            : []),
-        ],
-      });
+      targetChanges.push(...stoppedShipChanges(target, shipMode, units));
+      attackerChanges.push(...stoppedShipChanges(ship, shipMode, units));
     }
-    const ramText = hit
-      ? `${shipDisplayName(ship)} rammed ${shipDisplayName(target)} for ${targetDamage}, self ${selfDamage}`
-      : `${shipDisplayName(ship)} ram missed ${shipDisplayName(target)}`;
-    const ramVerbose = `${shipDisplayName(ship)} ram ${hit ? 'hit' : 'missed'} ${shipDisplayName(target)}: ram contest ${formatShipCheckDetail([roll], actor.bonus + (commandBonus ?? 0), dc)}${commandNote}${hit ? `; ${ramDice.dice}: ${ramRoll.faces.join(',')} = ${baseRoll}; target ${targetDamage}, self ${selfDamage}` : ''}`;
+
+    clearDestroyed(target, targetState.destroyedKey);
+    clearDestroyed(ship, attackerState.destroyedKey);
+
+    const targetRamChanges: { field: string; from: unknown; to: unknown }[] = [
+      { field: 'shipHp', from: target.shipHp, to: targetState.hp },
+      { field: 'minHpAttained', from: target.minHpAttained, to: minHpAfterDamage(target.minHpAttained, targetState.hp) },
+      { field: 'boxState', from: target.boxState ?? {}, to: targetState.boxState },
+      ...targetChanges,
+    ];
+    subSteps.push({
+      type: 'SHIP', unitId: target.id,
+      description: `${shipDisplayName(target)} ram damage ${targetDamage}`,
+      changes: targetRamChanges,
+    });
+    const attackerRamChanges: { field: string; from: unknown; to: unknown }[] = [
+      { field: 'shipHp', from: ship.shipHp, to: attackerState.hp },
+      { field: 'minHpAttained', from: ship.minHpAttained, to: minHpAfterDamage(ship.minHpAttained, attackerState.hp) },
+      { field: 'boxState', from: ship.boxState ?? {}, to: attackerState.boxState },
+      ...attackerChanges,
+      ...(cardUse.spent || commandBonus != null
+        ? [{ field: 'cardState', from: ship.cardState ?? {}, to: nextCardState }]
+        : []),
+    ];
+    subSteps.push({
+      type: 'SHIP', unitId: ship.id,
+      description: `${shipDisplayName(ship)} ram damage ${selfDamage}`,
+      changes: attackerRamChanges,
+    });
+    if (targetState.hp <= 0) subSteps.push(...lockClearStepsForDestroyed(target, shipRuntime));
+    if (attackerState.hp <= 0) subSteps.push(...lockClearStepsForDestroyed(ship, shipRuntime));
+
+    const lockNote = piercing ? '; both ships locked (anchor)' : '';
+    const shiftNote = piercing ? '; both shifted 1 hex' : '';
+    const stopNote = piercing
+      ? '; both ships movement set to 0 for the round'
+      : bludgeoning ? '; attacker movement set to 0 for the round' : '';
+    const ramText = `${shipDisplayName(ship)} rammed ${shipDisplayName(target)} (${piercing ? 'piercing' : bludgeoning ? 'blunt' : 'ram'}) for ${targetDamage}, self ${selfDamage}${shiftNote}${lockNote}${stopNote}${collisionNotes.length ? `; ${collisionNotes.join('; ')}` : ''}`;
+    const ramVerbose = `${shipDisplayName(ship)} ram ${shipDisplayName(target)}: ram contest ${formatShipCheckDetail([roll], actor.bonus + (commandBonus ?? 0), dc)}${commandNote}; ${ramDice.dice}: ${ramRoll.faces.join(',')} = ${baseRoll}; target ${targetDamage}, self ${selfDamage}${piercing ? '; both ships locked and shifted 1 hex; movement set to 0' : bludgeoning ? '; attacker movement set to 0' : ''}${collisionVerbose.length ? `; ${collisionVerbose.join('; ')}` : ''}`;
     await execute('ATTACK', subSteps, `${shipDisplayName(ship)} ram`, { message: ramText, verboseMessage: ramVerbose });
-  }, [shipRuntime, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance, execute, addError, turnNumber, shipStep, shipMode]);
+  }, [shipRuntime, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance, execute, addError, turnNumber, shipStep, shipMode, structures, structureTemplates, backgroundConfig, scenarioId]);
 
   const tryShipRam = useCallback((hex: Hex): boolean => {
     if (!shipRamMode) return false;
@@ -4163,9 +4500,40 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     && (currentTurnAlliance === null
       || (!!shipOperatingAlliance && shipOperatingAlliance === currentTurnAlliance));
   const shipCanRam = !!shipWindow && !controlsLocked && !declarationPhase
+    && !shipIsLocked(shipWindow, shipRuntime)
     && canControlShip(shipWindow, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance);
   const shipRamTargetAvailable = !!shipWindow
     && hasHostileRamTarget(shipWindow, shipRuntime, units, alliances);
+  const shipWindowLockPartners = shipWindow ? shipLockPartners(shipWindow, shipRuntime) : [];
+  const shipWindowLocked = shipWindowLockPartners.length > 0;
+  const shipWindowDisengagePayer = shipWindow ? shipRamPayer(shipWindow, units) : null;
+  const shipWindowCanDisengage = !!shipWindow && !shipWindowReadOnly
+    && (effectiveIsGM || (!!myTeam && !!shipWindowDisengagePayer && shipWindowDisengagePayer.team === myTeam));
+  const shipWindowLockRows = shipWindow
+    ? shipWindowLockPartners.map(partner => {
+        const outgoing = (shipWindow.locks ?? []).find(edge =>
+          edge.targetShipId === partner.ship.id && edge.kind === partner.kind);
+        const grappler = shipRamPayer(shipWindow, units);
+        const isGrapplerSide = !!grappler && !!myTeam && grappler.team === myTeam;
+        return {
+          partnerShipId: partner.ship.id,
+          partnerName: shipDisplayName(partner.ship),
+          kind: partner.kind,
+          direction: (outgoing ? 'outgoing' : 'incoming') as 'outgoing' | 'incoming',
+          canRelease: effectiveIsGM || (!!outgoing && partner.kind === 'grapple' && isGrapplerSide),
+        };
+      })
+    : [];
+  const shipWindowHasIncoming = !!shipWindow && shipIncomingLocks(shipWindow, shipRuntime).length > 0;
+  const shipWindowHasOutgoingPiercing = !!shipWindow
+    && (shipWindow.locks ?? []).some(edge => edge.kind === 'piercing');
+  const shipWindowDisengageTitle = !shipWindowCanDisengage
+    ? 'Only the helmsman, captain, or DM can disengage.'
+    : shipWindowHasIncoming
+      ? 'Pilot check against the highest engaged helm; success releases every incoming lock and your own piercing locks.'
+      : shipWindowHasOutgoingPiercing
+        ? 'Pilot check against the target; success releases your piercing lock. Grapple locks are released from the summary.'
+        : 'Release the grapple lock for free.';
   const shipCanEditSpeed = !!shipWindow && shipMode === 'wildspace' && (
     declarationPhase
       ? (effectiveIsGM
@@ -4283,7 +4651,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('That weapon is not loaded yet.');
       return;
     }
-    if (shipCardCrewCount(ship, units, cardKey) <= 0) {
+    if (!card.weapon.grapple && shipCardCrewCount(ship, units, cardKey) <= 0) {
       addError('No crew is manning that weapon.');
       return;
     }
@@ -4408,7 +4776,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const heroes = shipHeroesOnCard(ship, units, cardKey);
     const captain = shipCaptainHero(ship, units);
-    const fullCrew = shipCardCrewCount(ship, units, cardKey) >= Math.ceil(card.weapon.crew);
+    const fullCrew = card.weapon.grapple
+      || shipCardCrewCount(ship, units, cardKey) >= Math.ceil(card.weapon.crew);
     const reload = ship.reload?.[cardKey] ?? { progress: 0, armed: false };
     const captainCardKey = captain?.shipStationKey ?? null;
     if (!captain || !captainCardKey) {
@@ -4419,7 +4788,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError(`Only ${captain.unitName}'s player or the DM can spend the captain's action.`);
       return;
     }
-    if (heroes.some(hero => hero.team === captain.team)) {
+    if (!card.weapon.grapple && heroes.some(hero => hero.team === captain.team)) {
       addError('A same-team hero on the weapon card controls this weapon; use Load instead.');
       return;
     }
@@ -4524,7 +4893,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('You can only load or fire ship weapons during your alliance\'s turn.');
       return;
     }
-    if (shipCardCrewCount(ship, units, cardKey) < Math.ceil(card.weapon.crew)) {
+    if (!card.weapon.grapple && shipCardCrewCount(ship, units, cardKey) < Math.ceil(card.weapon.crew)) {
       addError('The weapon needs its full crew to load.');
       return;
     }
@@ -4757,9 +5126,18 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       setShipFireMode(null);
       return;
     }
-    const bonus = shipWeaponBestAttacker(attacker, cardKey, units);
+    // A grapple weapon is operated from the Helm/Bridge (no weapon-card crew):
+    // its attack uses the best Dex actor on the controlling Helm card.
+    const helmKeyForGrapple = card.weapon.grapple ? shipHelmOwner(attacker, units).cardKey : null;
+    const bonus = card.weapon.grapple
+      ? (helmKeyForGrapple
+        ? bestShipActorBonus(attacker, helmKeyForGrapple, 'dex', units)?.bonus ?? null
+        : null)
+      : shipWeaponBestAttacker(attacker, cardKey, units);
     if (bonus == null) {
-      addError('No PC or crew is manning that weapon.');
+      addError(card.weapon.grapple
+        ? 'No crew or hero is manning the Helm for the grapple.'
+        : 'No PC or crew is manning that weapon.');
       setShipFireMode(null);
       return;
     }
@@ -4919,6 +5297,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
 
     let shipDeflected = !!targetShip && volleyHit && penetratingShots.length === 0;
+    let grappleLocked = false;
     let damageDetails = '';
     const verboseExtra: string[] = [];
     if (penetratingShots.length > 0 && targetShip) {
@@ -5171,6 +5550,28 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       });
     }
 
+    // A grapple weapon locks both ships only when the hit penetrates DT and the
+    // target survives. (Piercing/blunt ram locks are handled by the ram resolver.)
+    if (card.weapon.grapple && targetShip && penetratingShots.length > 0
+      && targetShip.shipHp - damage > 0) {
+      grappleLocked = true;
+      subSteps.push({
+        type: 'SHIP',
+        unitId: targetShip.id,
+        description: `${shipDisplayName(targetShip)} locked by a grapple`,
+        changes: stoppedShipChanges(targetShip, shipMode, units),
+      });
+      subSteps.push({
+        type: 'SHIP',
+        unitId: attacker.id,
+        description: `${shipDisplayName(attacker)} grapple lock`,
+        changes: [
+          { field: 'locks', from: attacker.locks ?? [], to: addShipLock(attacker, targetShip.id, 'grapple') },
+          ...stoppedShipChanges(attacker, shipMode, units),
+        ],
+      });
+    }
+
     const targetName = targetShip
       ? shipDisplayName(targetShip)
       : (targetUnit?.unitName ?? 'target');
@@ -5178,11 +5579,15 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       ? ` (${targetHitCard?.name ?? 'no component'})`
       : '';
     const shotWord = hitShots > 1 ? ` ${hitShots} times` : '';
-    const text = volleyHit
+    if (targetShip && targetShip.shipHp - damage <= 0) {
+      subSteps.push(...lockClearStepsForDestroyed(targetShip, shipRuntime));
+    }
+    const lockNote = grappleLocked ? '; both ships locked (grapple, anchor) and movement set to 0' : '';
+    const text = (volleyHit
       ? targetShip && shipDeflected
         ? `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name}${shotWord} for ${lastDamage}${hitComponent} deflected, no damage`
         : `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name}${shotWord} for ${damage}${hitComponent}${damageDetails}`
-      : `${shipDisplayName(attacker)} missed ${targetName} with ${card.weapon.name}`;
+      : `${shipDisplayName(attacker)} missed ${targetName} with ${card.weapon.name}`) + lockNote;
     const verboseHeader = volleyHit && targetShip
       ? shipDeflected
         ? `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name} hit ${targetHitCard?.name ?? 'no component'} - deflected`
@@ -5214,6 +5619,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     } else {
       verboseLines.push('outcome: miss');
     }
+    if (grappleLocked) verboseLines.push('grapple lock: both ships movement set to 0 (anchor)');
     const verbose = verboseLines.join('\n');
     await execute('ATTACK', subSteps, text, { message: text, verboseMessage: verbose });
     if (approvedNegative) await logNegativeActions(text, payers);
@@ -7346,6 +7752,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       if (controlsLocked || swoopActive || declarationPhase) return false;
       const ship = shipRuntime.find(s => s.id === grabbable.id);
       if (!ship) return false;
+      if (shipIsLocked(ship, shipRuntime)) return false;
       // A destroyed wreck is DM-drag only (free reposition); players cannot move it.
       if (shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp)) return effectiveIsGM;
       return canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance);
@@ -9034,7 +9441,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           x={contextMenuPos.x}
           y={contextMenuPos.y}
           canManage={effectiveIsGM}
-          canRotate={!declarationPhase && !shipIsDestroyed(contextMenuShip.snapshot, contextMenuShip.boxState, contextMenuShip.shipHp) && canControlShip(contextMenuShip, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)}
+          canRotate={!declarationPhase && !shipIsLocked(contextMenuShip, shipRuntime) && !shipIsDestroyed(contextMenuShip.snapshot, contextMenuShip.boxState, contextMenuShip.shipHp) && canControlShip(contextMenuShip, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)}
           onRotate={direction => void handleRotateShip(contextMenuShip.id, direction)}
           onToggleHide={() => void handleToggleShipHidden(contextMenuShip.id)}
           onDelete={() => void handleDeleteShip(contextMenuShip.id)}
@@ -10469,6 +10876,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           shipLayoutRotates={shipLayoutRotates}
           onHoverWeaponCard={cardKey => setShipHoverWeapon(cardKey ? { shipId: shipWindow.id, cardKey } : null)}
           canRam={shipCanRam}
+          locked={shipWindowLocked}
+          lockRows={shipWindowLockRows}
+          canDisengage={shipWindowCanDisengage}
+          disengageTitle={shipWindowDisengageTitle}
+          onDisengage={() => void handleShipDisengage(shipWindow.id)}
+          onReleaseLock={(partnerShipId, kind) => void handleReleaseLock(shipWindow.id, partnerShipId, kind)}
           ramTargetAvailable={shipRamTargetAvailable}
           canEditSpeed={shipCanEditSpeed}
           onOpenSpeedPanel={() => openSpeedPanel(shipWindow.id)}

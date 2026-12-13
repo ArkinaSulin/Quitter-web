@@ -90,6 +90,22 @@ export interface ShipWindowProps {
   onHoverWeaponCard?: (cardKey: string | null) => void;
   /** True when the viewer controls this ship (helmsman/captain/DM). */
   canRam: boolean;
+  /** True when the ship currently has an incoming or outgoing lock. */
+  locked?: boolean;
+  /** Lock summary rows (outgoing and incoming). */
+  lockRows?: {
+    partnerShipId: string;
+    partnerName: string;
+    kind: 'piercing' | 'grapple';
+    direction: 'outgoing' | 'incoming';
+    canRelease: boolean;
+  }[];
+  /** Helm-card Disengage / Break lock action. */
+  onDisengage?: () => void;
+  canDisengage?: boolean;
+  disengageTitle?: string;
+  /** Free release of one outgoing grapple lock (grappler/DM). */
+  onReleaseLock?: (partnerShipId: string, kind: 'piercing' | 'grapple') => void;
   /** True when a hostile ship is in the two forward hexes. */
   ramTargetAvailable: boolean;
   /** DM/controller may open the speed declaration panel from the summary. */
@@ -156,6 +172,12 @@ export function ShipWindow({
   shipLayoutRotates = true,
   onHoverWeaponCard,
   canRam,
+  locked = false,
+  lockRows = [],
+  onDisengage,
+  canDisengage = false,
+  disengageTitle,
+  onReleaseLock,
   ramTargetAvailable,
   canEditSpeed,
   onOpenSpeedPanel,
@@ -454,6 +476,8 @@ export function ShipWindow({
     const armed = !!reload.armed || card.weapon.reloadSteps === 0;
     const destroyed = Number((ship.boxState as Record<string, number> | undefined)?.[card.key] ?? 0);
     const remainingTons = Math.max(0, card.tons - destroyed);
+    const grappleWeapon = !!card.weapon.grapple;
+    const isRamWeapon = card.weapon.ramType !== 'none';
     const heroes = shipHeroesOnCard(ship, boardedUnits, card.key);
     const crewCount = shipCardCrewCount(ship, boardedUnits, card.key);
     const fullCrew = crewCount >= Math.ceil(card.weapon.crew);
@@ -548,14 +572,15 @@ export function ShipWindow({
           'Command Fire',
           'command',
           !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
-            && crewCount > 0 && viewerCanSpendCaptain && !sameTeamCardHeroForCommand
+            && (grappleWeapon || crewCount > 0) && viewerCanSpendCaptain
+            && (grappleWeapon || !sameTeamCardHeroForCommand)
             && bridgeSteps && stepGate,
           baseTitle
-            ?? (sameTeamCardHeroForCommand
+            ?? (sameTeamCardHeroForCommand && !grappleWeapon
               ? 'A same-team hero on the card controls this weapon; use Fire.'
               : !viewerCanSpendCaptain
                 ? 'Only the captain\'s player or the DM can spend the captain\'s action.'
-                : crewCount <= 0
+                : !grappleWeapon && crewCount <= 0
                   ? 'No crew is manning that weapon.'
                   : !bridgeSteps
                     ? 'No Bridge card step left to order this shot.'
@@ -569,14 +594,15 @@ export function ShipWindow({
           'Helm Fire',
           'helm',
           !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
-            && crewCount > 0 && viewerCanSpendHelm && !sameTeamCardHeroForHelm
+            && (grappleWeapon || crewCount > 0) && viewerCanSpendHelm
+            && (grappleWeapon || !sameTeamCardHeroForHelm)
             && helmSteps && stepGate,
           baseTitle
-            ?? (sameTeamCardHeroForHelm
+            ?? (sameTeamCardHeroForHelm && !grappleWeapon
               ? 'A same-team hero on the card controls this weapon; use Fire.'
               : !viewerCanSpendHelm
                 ? 'Only the helmsman\'s player or the DM can spend the helmsman\'s action.'
-                : crewCount <= 0
+                : !grappleWeapon && crewCount <= 0
                   ? 'No crew is manning that weapon.'
                   : !helmSteps
                     ? 'No Helm card step left to order this shot.'
@@ -637,12 +663,13 @@ export function ShipWindow({
           'Command Load',
           'command',
           !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
-            && fullCrew && viewerCanSpendCaptain && !sameTeamCardHeroForCommand
+            && (grappleWeapon || fullCrew) && viewerCanSpendCaptain
+            && (grappleWeapon || !sameTeamCardHeroForCommand)
             && remainingReload > 0 && stepGate,
           baseTitle
-            ?? (sameTeamCardHeroForCommand
+            ?? (sameTeamCardHeroForCommand && !grappleWeapon
               ? 'A same-team hero on the card controls this weapon; use Load.'
-              : !fullCrew
+              : !grappleWeapon && !fullCrew
                 ? 'The weapon needs its full crew to load.'
                 : !viewerCanSpendCaptain
                   ? 'Only the captain\'s player or the DM can spend the captain\'s action.'
@@ -657,12 +684,13 @@ export function ShipWindow({
           'Helm Load',
           'helm',
           !readOnly && authorized && weaponActionsAllowed && remainingTons > 0
-            && fullCrew && viewerCanSpendHelm && !sameTeamCardHeroForHelm
+            && (grappleWeapon || fullCrew) && viewerCanSpendHelm
+            && (grappleWeapon || !sameTeamCardHeroForHelm)
             && remainingReload > 0 && helmSteps && stepGate,
           baseTitle
-            ?? (sameTeamCardHeroForHelm
+            ?? (sameTeamCardHeroForHelm && !grappleWeapon
               ? 'A same-team hero on the card controls this weapon; use Load.'
-              : !fullCrew
+              : !grappleWeapon && !fullCrew
                 ? 'The weapon needs its full crew to load.'
                 : !viewerCanSpendHelm
                   ? 'Only the helmsman\'s player or the DM can spend the helmsman\'s action.'
@@ -687,6 +715,15 @@ export function ShipWindow({
                 : stepTitle),
           onUse: () => onLoadWeapon(card.key, 'crew'),
         });
+      }
+    }
+    // Ram weapons only expose the Ram card action; a grapple weapon is a normal
+    // weapon operated from the Helm or Bridge (no local/crew buttons).
+    if (isRamWeapon) actions.length = 0;
+    else if (grappleWeapon) {
+      for (let i = actions.length - 1; i >= 0; i -= 1) {
+        const label = actions[i].label;
+        if (!label.startsWith('Command') && !label.startsWith('Helm')) actions.splice(i, 1);
       }
     }
     weaponInfoByCard[card.key] = {
@@ -895,12 +932,19 @@ export function ShipWindow({
                 ? 'Spelljamming was already used this turn.'
                 : 'Spend spell slots for +/- speed (once per turn).';
         cardFunctions[key] = [
-          {
-            label: 'Dodge',
-            enabled: false,
-            title: 'Dodge is not implemented yet.',
-            onClick: () => {},
-          },
+          locked
+            ? {
+                label: 'Disengage',
+                enabled: !readOnly && canDisengage,
+                title: disengageTitle,
+                onClick: () => onDisengage?.(),
+              }
+            : {
+                label: 'Dodge',
+                enabled: false,
+                title: 'Dodge is not implemented yet.',
+                onClick: () => {},
+              },
           {
             label: 'Spelljamming',
             enabled: !readOnly && shipMode === 'atmosphere' && !!helmHero && !spelljamUsed,
@@ -1093,6 +1137,28 @@ export function ShipWindow({
                     </div>
                   );
                 })()}
+                {lockRows.length > 0 && (
+                  <div className="mt-1 rounded border border-amber-700/60 bg-amber-950/20 px-1.5 py-1 text-[10px] text-amber-200">
+                    <div className="mb-0.5 font-semibold">Locks</div>
+                    {lockRows.map(row => (
+                      <div key={`${row.partnerShipId}-${row.kind}-${row.direction}`} className="flex items-center justify-between gap-1">
+                        <span className="truncate">
+                          {row.direction === 'outgoing' ? 'Locking' : 'Locked by'} {row.partnerName} ({row.kind === 'grapple' ? 'grapple' : 'piercing'})
+                        </span>
+                        {row.canRelease && onReleaseLock && (
+                          <button
+                            type="button"
+                            onClick={() => onReleaseLock(row.partnerShipId, row.kind)}
+                            className="shrink-0 text-emerald-300 hover:text-emerald-200"
+                          >
+                            Release
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <div className="mt-0.5 text-gray-400">Use Disengage on the Helm card to break a lock.</div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="text-[11px] text-gray-500">No frozen snapshot on this ship.</div>

@@ -1,5 +1,57 @@
 # QuiTTER Changelog
 
+## Ram consequences, pair locks, grapple weapons, new ram damage (2026-12-13)
+**Files:** supabase/migrations/210_ship_locks.sql, src/packages/ships/lib/{shipRuntime.ts,shipLocks.ts,shipDamage.ts,shipCombat.ts,index.ts}, src/packages/ships/tests/{shipLocks.test.ts,shipDamage.test.ts,shipCombat.test.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx,useCanvasDraw.ts}, src/packages/world/lib/placedShips.ts, src/types/ship.ts, src/components/ComponentEditor/ComponentFields.tsx, docs/dev/{02,16,21,changelog}.md, AGENTS.md
+
+- **Ram damage rebalanced.** Piercing/Blunt now roll
+  `min(floor(effectiveMass / 5), authored max dice) d
+  (min(turnsSinceFacing x 2, authored max faces))`. The authored Damage field on
+  a ram weapon is the cap (currently `16d10`). Target takes full, attacker half.
+  *Example:* an 80-ton ship that travelled 5 hexes without turning rolls
+  **16d10** (16 dice, 10 faces).
+- **Piercing:** hit locks both ships (pair lock), both shift one hex in the
+  attacker’s direction, and both have movement 0 for the ramming round. Gold
+  anchor on both.
+- **Blunt:** attacker movement 0 and moves one hex forward; the target is pushed
+  2 hexes away (attacker lighter) or 3 (attacker equal/heavier). A front push
+  reduces the target’s speed by the pushed distance, a rear push adds it
+  (0–12, current round, step budgets rebuilt). No lock.
+- **Collision:** a shifted/pushed ship stops at the first blocked hex; both it
+  and the obstacle take collision damage at the shift/push speed (1 piercing,
+  2/3 blunt; rear-pushed collisions use the pushed ship’s effective speed).
+  Units/heroes/areas take it per troop; structures use their structure damage.
+- **Miss:** no damage/push/speed loss; only the action, home-card step and Ram
+  card step.
+- **Pair locks.** `ship_spelljammer.locks` (migration 210) stores outgoing
+  `{ targetShipId, kind: 'piercing' | 'grapple' }` edges; the target’s incoming
+  locks are derived. A ship can have several. Locks persist until broken; a
+  destroyed/deleted ship clears every lock involving it. A locked ship cannot
+  move, turn or start a ram, but can be targeted by another ram and can still
+  fire/load/repair.
+- **Locked speed.** The ramming round sets the stopped ships’ movement to 0. In
+  the next declaration they may declare a new speed; while locked they cannot
+  move. In space each step’s allocation is lost as the step advances; in
+  atmosphere the full pool is shown with no deduction and can be used as soon as
+  the lock is broken. End of step 5 loses the leftover as normal.
+- **Disengage.** The Helm card replaces Dodge with **Disengage**. A target or a
+  piercing locker releasing its own lock spends 1 action + Helm card step (failed
+  still spent), rolls `max(Wis, Int) + PB + CrewSkill` vs `8 + the highest helm
+  check among all ships it is locked to`, and on success removes all incoming
+  locks plus its own non-grapple outgoing locks (outgoing grapple locks are
+  kept; other locks unaffected). A grappler can release its outgoing grapple
+  free; the DM can remove any outgoing lock free.
+- **Grapple weapon (not a Ram type).** The existing `grapple` flag on a normal
+  ship weapon is active: Command/Helm load and fire only, no crew on the card,
+  authored fixed damage (currently `4d10`) to the target only. On a ship hit that
+  penetrates the target’s damage threshold, both ships lock (same locked-speed
+  rules, anchors). The Ram type list stays None / Piercing / Blunt.
+- **Ram cards no longer show Fire/Load/Command/Helm**; only the Ram action.
+  Grapple weapon cards show Command/Helm Fire/Load only.
+- **Messages** describe the ram contest, damage, self-damage, lock, shift/push,
+  collisions, speed/pool changes, disengage rolls and releases; verbose adds the
+  dice.
+- **Apply 210 in Supabase.**
+
 ## Ram payer/home-card step, one ship action per hero per step, uncapped facing distance (2026-12-12)
 **Files:** src/packages/ships/lib/{shipAccess.ts,shipMoveCost.ts}, src/packages/ships/tests/{shipAccess.test.ts,shipMoveCost.test.ts}, src/components/ScenarioMap/{ScenarioMap,ShipWindow}.tsx, docs/dev/{21,changelog}.md, AGENTS.md
 

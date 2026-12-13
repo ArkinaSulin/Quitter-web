@@ -106,6 +106,14 @@ export function helmTurnWindowActive(
   return true;
 }
 
+export type ShipLockKind = 'piercing' | 'grapple';
+
+/** One outgoing lock: this ship created it and holds the target. */
+export interface ShipLockEdge {
+  targetShipId: string;
+  kind: ShipLockKind;
+}
+
 export interface ShipRuntime {
   id: string;
   scenarioId: string;
@@ -157,6 +165,8 @@ export interface ShipRuntime {
   componentRepairTurn: number;
   /** Turn number a ram was used (0 = none). */
   ramUsedTurn: number;
+  /** Outgoing lock edges (this ship is the grappler / piercing locker). */
+  locks: ShipLockEdge[];
   reload: Record<string, ShipReloadState>;
   /** Per-card function budget (turn/step + steps used). */
   cardState: ShipCardStepState;
@@ -197,6 +207,21 @@ export function parseShipHex(raw: unknown): Hex | null {
 
 export function shipHexText(hex: Hex | null | undefined): string | null {
   return hex ? `${hex.q},${hex.r}` : null;
+}
+
+/** Sanitize stored outgoing lock edges. */
+export function parseShipLocks(raw: unknown): ShipLockEdge[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ShipLockEdge[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const targetShipId = String((item as Record<string, unknown>).targetShipId ?? '');
+    const kind = (item as Record<string, unknown>).kind;
+    if (!targetShipId || (kind !== 'piercing' && kind !== 'grapple')) continue;
+    if (out.some(edge => edge.targetShipId === targetShipId && edge.kind === kind)) continue;
+    out.push({ targetShipId, kind });
+  }
+  return out;
 }
 
 export function parseStepBudget(raw: unknown): number[] {
@@ -403,6 +428,7 @@ export function mapShipRuntimeRow(row: any): ShipRuntime {
     repairBonusTurn: num(row.repair_bonus_turn),
     componentRepairTurn: num(row.component_repair_turn),
     ramUsedTurn: num(row.ram_used_turn),
+    locks: parseShipLocks(row.locks),
     reload: obj(row.reload),
     cardState: normalizeCardStepState(row.card_state ?? row.weapon_state),
     imageUrl: row.image_url || '',
@@ -531,6 +557,7 @@ export function shipRowFromParts(args: {
     repairBonusTurn: 0,
     componentRepairTurn: 0,
     ramUsedTurn: 0,
+    locks: [],
     reload: {},
     cardState: {},
     imageUrl: template.imageUrl,
