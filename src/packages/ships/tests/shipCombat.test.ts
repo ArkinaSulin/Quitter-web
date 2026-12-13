@@ -5,6 +5,7 @@ import {
   fireShipWeapon,
   manualShipWeaponLoad,
   pickShipComponent,
+  pickShipComponentWithRoll,
   rollShipDamage,
   shipArcAllowed,
   shipAttackMode,
@@ -139,6 +140,11 @@ describe('component selection', () => {
     expect(pickShipComponent(cards, () => 0)?.key).toBe('hull');
     expect(pickShipComponent(cards, () => 0.99)?.key).toBe('weapon');
     expect(pickShipComponent([{ key: 'armor', name: 'Armor', tons: 50, safe: true }])).toBeNull();
+    const rolled = pickShipComponentWithRoll(cards, () => 0.5);
+    expect(rolled.total).toBeGreaterThan(0);
+    expect(rolled.roll).toBeGreaterThanOrEqual(1);
+    expect(rolled.roll).toBeLessThanOrEqual(rolled.total);
+    expect(rolled.card).not.toBeNull();
   });
 });
 

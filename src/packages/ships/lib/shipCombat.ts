@@ -116,19 +116,29 @@ export interface ShipHitCard {
 }
 
 /**
- * Pick an eligible card weighted by tonnage. Weapons are always eligible;
- * safe/armour cards are excluded.
+ * Pick an eligible card weighted by tonnage, returning the `1..total` component
+ * roll and the eligible box pool as well as the chosen card. Weapons are always
+ * eligible; safe/armour cards are excluded.
  */
-export function pickShipComponent(cards: ShipHitCard[], rng: () => number = Math.random): ShipHitCard | null {
+export function pickShipComponentWithRoll(
+  cards: ShipHitCard[],
+  rng: () => number = Math.random,
+): { card: ShipHitCard | null; roll: number; total: number } {
   const eligible = cards.filter(c => !c.safe && c.tons > 0);
   const total = eligible.reduce((sum, c) => sum + c.tons, 0);
-  if (total <= 0) return null;
-  let roll = rng() * total;
+  if (total <= 0) return { card: null, roll: 0, total: 0 };
+  const roll = 1 + Math.floor(rng() * total);
+  let remaining = roll;
   for (const card of eligible) {
-    roll -= card.tons;
-    if (roll < 0) return card;
+    if (remaining <= card.tons) return { card, roll, total };
+    remaining -= card.tons;
   }
-  return eligible[eligible.length - 1] ?? null;
+  return { card: eligible[eligible.length - 1] ?? null, roll, total };
+}
+
+/** Pick an eligible card weighted by tonnage. */
+export function pickShipComponent(cards: ShipHitCard[], rng: () => number = Math.random): ShipHitCard | null {
+  return pickShipComponentWithRoll(cards, rng).card;
 }
 
 /** One component ton per full 10 damage (14 -> 1, 21 -> 2, 49 -> 4). */

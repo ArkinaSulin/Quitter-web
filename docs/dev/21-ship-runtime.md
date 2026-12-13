@@ -1348,11 +1348,14 @@ Sail boxes destroyed; 1 crew hit (Deckhand killed)`. Each card draws one box per
 ton; destroyed boxes render as **hollow red** boxes and the card shows a
 `remaining/total` counter, so a penetrating hit is visible on the struck card
 even when the component still has boxes left. With **verbose messages** enabled, the
-same message additionally records the `D20` attack roll(s) (both dice for
-disadvantage), the damage faces and total, the `max_targets` roll and affected
-crew names, plus component tons and cargo lost. The verbose report is ordered:
-hit header, attack roll, damage roll, boxes destroyed, card destroyed, crew
-roll/hits/kills, cargo lost. While a weapon is selected for
+same message additionally records the component selection roll
+(`{1d<eligible boxes>: <roll>} -> <component> (<total boxes> boxes)`), the `D20`
+attack roll(s) (both dice for disadvantage), the damage faces and total, the
+`max_targets` roll and affected crew names, plus component tons and cargo lost.
+When the struck component has no living crew, no `max_targets` roll is made and
+the report says **no crew on target component**. The verbose report is ordered:
+hit header, component roll, attack roll, damage roll, boxes destroyed, card
+destroyed, crew roll/hits/kills, cargo lost. While a weapon is selected for
 firing, the map overlay previews the **free-fire area** using the ship's current
 facing and effective arcs: normal range/arcs are white, the disadvantage band is
 amber, and hexes below minimum range, outside the arc, or beyond maximum range are

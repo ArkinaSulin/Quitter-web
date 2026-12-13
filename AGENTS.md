@@ -49,6 +49,12 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Verbose ship fire: component roll and no-crew report (2026-12-13)**: verbose
+  ship fire now reports the component selection roll and total boxes
+  (`component roll {1dN: r} -> Component (T boxes)`), and the crew
+  `max_targets` roll is skipped with **no crew on target component** when the
+  struck component has no living crew. **Files:** `shipCombat.ts`,
+  `shipVerbose.ts`, `ScenarioMap.tsx`, tests, docs. No migration.
 - **Ram consequences, pair locks, grapple weapons, new ram damage (2026-12-13)**:
   ram damage is `min(effectiveMass/5, authored dice)d(min(turnsSinceFacing*2,
   authored faces))` with the authored `16d10` as cap (target full/attacker half;

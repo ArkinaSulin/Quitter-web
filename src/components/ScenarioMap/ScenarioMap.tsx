@@ -62,6 +62,7 @@ import {
   fireShipWeapon,
   shipAttackMode,
   pickShipComponent,
+  pickShipComponentWithRoll,
   shipHitCards,
   findCardKeyForComponent,
   findCardKeysForComponent,
@@ -5155,6 +5156,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     // higher of the ship value and the catalog value, so the targeted card can
     // raise the defence (e.g. a metal-cased helm on a wooden ship).
     let targetHitCard: ReturnType<typeof pickShipComponent> = null;
+    let targetHitRoll = 0;
+    let targetHitTotal = 0;
     let targetBoxState: Record<string, unknown> = {};
     if (targetShip) {
       targetBoxState = { ...(targetShip.boxState ?? {}) };
@@ -5162,7 +5165,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         const cards = shipHitCards(targetShip.snapshot.build)
           .map(c => ({ ...c, tons: Math.max(0, c.tons - Number(targetBoxState[c.key] ?? 0)) }))
           .filter(c => c.tons > 0);
-        targetHitCard = pickShipComponent(cards);
+        const picked = pickShipComponentWithRoll(cards);
+        targetHitCard = picked.card;
+        targetHitRoll = picked.roll;
+        targetHitTotal = picked.total;
       }
     }
     const targetAc = targetShip
@@ -5335,7 +5341,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
               : units.map(u => heroHp[u.id] != null ? { ...u, currentUnitHp: heroHp[u.id] } : u);
             const crewShip = { ...targetShip, crewState: nextCrewState, stations: nextStations };
             const targets = shipCardCrewTargets(crewShip, crewUnits, targetHitCard.key);
-            if (targets.length === 0) break;
+            if (targets.length === 0) {
+              crewRolls.push({ roll: 0, hits: 0, available: 0 });
+              break;
+            }
             const roll = rollMaxTargets(crewMaxTargets, Math.random);
             const count = Math.min(roll, targets.length);
             const picked = pickDistinct(targets, count, Math.random);
@@ -5595,6 +5604,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         : `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name} hit ${targetHitCard?.name ?? 'no component'}`
       : text;
     const verboseLines = [verboseHeader];
+    if (targetShip && targetHitCard) {
+      verboseLines.push(`component roll {1d${targetHitTotal}: ${targetHitRoll}} -> ${targetHitCard.name} (${targetHitCard.tons} box${targetHitCard.tons === 1 ? '' : 'es'})`);
+    }
     shotResults.forEach((shot, index) => {
       verboseLines.push(
         `shot ${index + 1}: ${formatShipAttackDetail(

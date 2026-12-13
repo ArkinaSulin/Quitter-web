@@ -42,8 +42,8 @@ describe('formatShipMaxTargetDetail', () => {
     expect(formatShipMaxTargetDetail(3, 2, 2, 5)).toBe('{1d3: 2} -> 2 crew hit');
   });
 
-  it('calls out an empty card', () => {
-    expect(formatShipMaxTargetDetail(1, 1, 0, 0))
-      .toBe('{1d1: 1} -> 0 crew hit (no crew available)');
+  it('calls out an empty card without a roll', () => {
+    expect(formatShipMaxTargetDetail(1, 0, 0, 0))
+      .toBe('no crew on target component');
   });
 });

@@ -42,13 +42,13 @@ export function formatShipDamageDetail(
   return `${total} damage {${dice}: ${faces.join(',')}}`;
 }
 
-/** `{1d3: 2} -> 2 crew hit`. */
+/** `{1d3: 2} -> 2 crew hit`; no roll is made when the component has no crew. */
 export function formatShipMaxTargetDetail(
   maxTargets: number,
   roll: number,
   hits: number,
   available: number,
 ): string {
-  const tail = available <= 0 ? ' (no crew available)' : '';
-  return `{1d${Math.max(1, Math.floor(maxTargets))}: ${roll}} -> ${hits} crew hit${tail}`;
+  if (available <= 0) return 'no crew on target component';
+  return `{1d${Math.max(1, Math.floor(maxTargets))}: ${roll}} -> ${hits} crew hit`;
 }

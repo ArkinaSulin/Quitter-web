@@ -1,5 +1,16 @@
 # QuiTTER Changelog
 
+## Verbose ship fire: component roll and no-crew report (2026-12-13)
+**Files:** src/packages/ships/lib/{shipCombat.ts,shipVerbose.ts}, src/packages/ships/tests/{shipCombat.test.ts,shipVerbose.test.ts}, src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21,changelog}.md, AGENTS.md
+
+- Verbose ship fire now includes the **component selection roll** and the struck
+  component’s total boxes: `component roll {1d<eligible boxes>: <roll>} ->
+  <component> (<total boxes> boxes)`.
+- The `max_targets` crew roll is no longer made when the struck component has no
+  living crew; the verbose report says **no crew on target component** instead.
+  When crew are present the `{1dN: roll} -> N crew hit` line is unchanged.
+- Plain messages are unchanged. No migration.
+
 ## Ram consequences, pair locks, grapple weapons, new ram damage (2026-12-13)
 **Files:** supabase/migrations/210_ship_locks.sql, src/packages/ships/lib/{shipRuntime.ts,shipLocks.ts,shipDamage.ts,shipCombat.ts,index.ts}, src/packages/ships/tests/{shipLocks.test.ts,shipDamage.test.ts,shipCombat.test.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx,useCanvasDraw.ts}, src/packages/world/lib/placedShips.ts, src/types/ship.ts, src/components/ComponentEditor/ComponentFields.tsx, docs/dev/{02,16,21,changelog}.md, AGENTS.md
 
