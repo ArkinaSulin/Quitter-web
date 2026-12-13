@@ -2511,6 +2511,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const autoHit = cls === 'magic-aoe';
     const attackCount = unitShipAttackCount(cls, weapon.numberOfAttacks);
     const attackRolls: number[] = [];
+    /** Per-hit damage rolls, so verbose mode can show the dice even when the
+     *  damage threshold deflects every hit. */
+    const damageRolls: { attack: number; faces: number[]; total: number; deflected: boolean }[] = [];
     let totalDamage = 0;
     let hitCount = 0;
     let penetrated = false;
@@ -2575,6 +2578,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       hitCount += 1;
       const damageRoll = rollDamageDetailed(upcastDice, Math.random);
       bestDamage = Math.max(bestDamage, damageRoll.total);
+      damageRolls.push({
+        attack: i + 1,
+        faces: damageRoll.faces,
+        total: damageRoll.total,
+        deflected: damageRoll.total < dt,
+      });
       if (damageRoll.total < dt) continue;
       penetrated = true;
       totalDamage += damageRoll.total;
@@ -2677,11 +2686,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       : hitCount > 0
         ? `${unit.unitName} hit ${shipDisplayName(ship)} with ${weapon.name}${attackNote}, but no hit beat damage threshold ${dt} (best ${bestDamage}).`
         : `${unit.unitName} missed ${shipDisplayName(ship)} with ${weapon.name}${attackNote}.`;
+    const damageLines = damageRolls.map(entry => {
+      const prefix = attackCount > 1 ? `attack ${entry.attack}: ` : '';
+      return `${prefix}${formatShipDamageDetail(upcastDice, entry.faces, entry.total)}${entry.deflected ? ` deflected by damage threshold ${dt}` : ''}`;
+    });
     const verbose = [
       text,
       autoHit
         ? '(area spell auto-hit)'
         : attackRolls.map(r => `{D20${weapon.attackBonus >= 0 ? '+' : ''}${weapon.attackBonus} vs AC ${ac}: ${r}}`).join(' '),
+      ...damageLines,
       penetrated ? `${totalDamage} total damage vs DT ${dt}` : '',
     ].filter(Boolean).join('\n');
     const shipSteps: SubStep[] = penetrated
@@ -5715,7 +5729,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       if (!shot.hit) {
         verboseLines.push(`shot ${index + 1}: miss`);
       } else if (targetShip && shot.damage < targetShipDt) {
-        verboseLines.push(`shot ${index + 1}: ${shot.damage} deflected by damage threshold ${targetShipDt}`);
+        verboseLines.push(`shot ${index + 1}: ${formatShipDamageDetail(dice, shot.faces, shot.damage)} deflected by damage threshold ${targetShipDt}`);
       } else {
         verboseLines.push(`shot ${index + 1}: ${formatShipDamageDetail(dice, shot.faces, shot.damage)}`);
       }

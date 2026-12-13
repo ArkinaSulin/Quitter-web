@@ -1397,9 +1397,10 @@ the turn/step start and no captain batch.
 **Volley.** Each fire action resolves `ship_weapons.number_of_attacks` shots
 (default 1), each with its own attack roll and damage. Command bonus applies to
 the first shot only. Crew rolls, component tons and cargo losses are resolved per
-penetrating shot; verbose output lists every shot. Area ship weapons firing at a
-unit still open one shared magic window and therefore resolve one blast, not a
-volley.
+penetrating shot; verbose output lists every shot, including the damage dice
+faces for a shot **deflected** by the damage threshold. Area ship weapons firing
+at a unit still open one shared magic window and therefore resolve one blast, not
+a volley.
 
 **Damage.** The struck card is selected **before the attack roll** (tonnage
 weighted; weapons are always hittable; armour is safe), because the card’s
@@ -1532,7 +1533,13 @@ independent d20 + damage attacks and sums the penetrating damage. Each attack
 resolves its own AC/DT check and class consequences (area magic always destroys
 at least one box per blast; component tons, crew rolls and cargo are per
 penetrating attack). The plain message appends `(x/N attacks)`; when every hit is
-below DT it reports the best damage rolled. Personal weapons resolve no attack.
+below DT it reports the best damage rolled. With **verbose messages** enabled,
+every hit also lists its damage dice faces (`7 damage {1d10: 7}`) and, when the
+hit is below the threshold, `deflected by damage threshold N`; a penetrating
+volley adds the summed `total damage vs DT N`. Personal weapons resolve no
+attack. *Example:* a Moonbeam area spell (auto-hit) rolling 7 against DT 15 keeps
+the plain `best 7` line and adds `7 damage {1d10: 7} deflected by damage
+threshold 15` in verbose.
 
 Ships are structure-like: they have no intrinsic alliance, and any hero (any
 alliance) may board any ship in reach within `hero_attach_max_size`. Boarding

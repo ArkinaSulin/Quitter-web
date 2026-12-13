@@ -49,6 +49,13 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Unit-vs-ship verbose damage dice (2026-12-13)**: verbose unit/hero attacks
+  against a ship now list each hit's damage dice faces, with
+  `deflected by damage threshold N` when a hit is below DT (previously only the
+  plain `best N` was shown; area-spell auto-hits showed only that note). A
+  shipped weapon's deflected verbose shot also shows its damage faces. Plain
+  messages and all damage mechanics are unchanged. **Files:**
+  `ScenarioMap.tsx`, docs/dev/21. No migration.
 - **Deck AoE window first draw, owner drag, portraits, overlap note (2026-12-13)**:
   the magic window now draws as soon as its portal-mounted canvas exists (a
   callback ref + `canvasReady`), fixing the black first frame that needed a Reset

@@ -1,5 +1,21 @@
 # QuiTTER Changelog
 
+## Unit-vs-ship verbose damage dice (2026-12-13)
+**Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21,changelog}.md, AGENTS.md
+
+- **Unit/hero weapon vs ship:** verbose mode now records each hit's damage dice
+  faces (not only the plain "best N" / total). A hit below the damage threshold
+  adds `7 damage {1d10: 7} deflected by damage threshold 15`; multi-attack
+  weapons label each hit (`attack 2: ...`). This covers area-spell auto-hits
+  (the old verbose output only said `(area spell auto-hit)`), single-target
+  magic, War Machine and multi-attack weapons.
+- **Ship weapon fire:** a **deflected** shot's verbose line now includes the
+  damage faces (`shot 1: 7 damage {2d6: 3,4} deflected by damage threshold 15`)
+  instead of only the total. Penetrating shots already listed the faces.
+- Structure and wall attacks already showed their damage faces through
+  `formatStructureAttackRolls`. Plain messages are unchanged. No rule change, no
+  migration.
+
 ## Deck AoE window first draw, owner drag, portraits, overlap note (2026-12-13)
 **Files:** src/components/ScenarioMap/{MagicCastModal.tsx,ScenarioMap.tsx,deckMagic.ts}, src/hooks/useMagicCast.ts, docs/dev/{08,21,changelog}.md, AGENTS.md
 
