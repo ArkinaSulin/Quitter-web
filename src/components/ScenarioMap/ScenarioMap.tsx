@@ -4170,10 +4170,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const attackerMass = attackerStats?.performanceMass ?? ship.snapshot.stats?.performanceMass ?? ship.snapshot.stats?.totalMass ?? 0;
     const targetStats = effectiveShipStats(target, units);
     const targetMass = targetStats?.performanceMass ?? target.snapshot?.stats?.performanceMass ?? target.snapshot?.stats?.totalMass ?? 0;
-    const ramWeapon = (shipBuild.templateWeapons ?? [])
-      .filter(tw => tw.count > 0)
-      .map(tw => weaponById(shipBuild.weaponsCatalog, tw.weaponId))
-      .find(w => !!w && w.ramType !== 'none');
+    const ramWeapon = shipWeaponCards(shipBuild).find(c => c.key === cardKey)?.weapon
+      ?? (shipBuild.templateWeapons ?? [])
+        .filter(tw => tw.count > 0)
+        .map(tw => weaponById(shipBuild.weaponsCatalog, tw.weaponId))
+        .find(w => !!w && w.ramType !== 'none');
     const ramType = ramWeapon?.ramType ?? 'none';
     const ramDice = ramDamageDice(attackerMass, ship.turnsSinceFacing ?? 0, ramWeapon?.damage);
     const ramRoll = rollDamageDetailed(ramDice.dice, Math.random);
