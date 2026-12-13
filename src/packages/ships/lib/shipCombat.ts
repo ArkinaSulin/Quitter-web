@@ -3,7 +3,8 @@
 // damage, ram/collision, weighted component selection, and reload progression.
 // The UI/engine slice wires these into commands later.
 
-import { Hex } from '@/types/gameProtocol';
+import { Hex, CargoHazard } from '@/types/gameProtocol';
+import { hexDirIndex } from '@/packages/primitives';
 import { ShipAreaShape, ShipDeckRegion, ShipSaveChoice, ShipWeapon, WeaponArc } from '@/types/ship';
 import { COMPONENT_NAMES, ShipBuild, componentById, componentByName, computeMassBreakdown, effectiveRuddersFromTons } from './shipStats';
 import { deckOrderedCardKeys, findCardSlot } from './deckLayout';
@@ -93,6 +94,34 @@ export function shipRamDamage(ton: number, speed: number): { count: number; face
 export function shipCollisionDamage(ton: number, speed: number): { count: number; faces: number } {
   const ram = shipRamDamage(ton, speed);
   return { count: Math.max(1, Math.floor(ram.count / 2)), faces: ram.faces };
+}
+
+/** The `HEX_DIRS` direction used for a ram shift/push. Never pass a facing
+ *  sector index here: `facingToward` returns a facing, not a direction. */
+export function ramShiftDirection(attacker: Hex, target: Hex): number {
+  return hexDirIndex(attacker, target);
+}
+
+/** A collision amount at or above the target's DT lands; below it is deflected. */
+export function damagePastThreshold(amount: number, dt: number): number {
+  return amount >= Math.max(0, dt) ? amount : 0;
+}
+
+/**
+ * Cargo-hazard damage spec. A normal floating-cargo barrel uses the no-ram
+ * collision roll (half the ram dice); a future space mine can use a fixed amount
+ * that bypasses the damage threshold.
+ */
+export function cargoHazardSpec(
+  hazard: CargoHazard | undefined,
+  ton: number,
+  speed: number,
+): { dice: string; fixed?: number; bypassDt: boolean } {
+  if (hazard?.kind === 'fixed') {
+    return { dice: '', fixed: Math.max(0, Math.floor(hazard.amount)), bypassDt: true };
+  }
+  const collision = shipCollisionDamage(ton, speed);
+  return { dice: `${collision.count}d${collision.faces}`, bypassDt: false };
 }
 
 export function rollShipDamage(count: number, faces: number, rng: () => number = Math.random): number {

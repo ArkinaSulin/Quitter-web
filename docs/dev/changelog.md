@@ -1,5 +1,45 @@
 # QuiTTER Changelog
 
+## Ram/collision rework: drop-only ram, DT gate, straight-line speed (2026-12-13)
+**Files:** src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx}, src/packages/ships/lib/shipCombat.ts, src/packages/ships/tests/shipCombat.test.ts, src/types/gameProtocol.ts, docs/dev/{21,changelog}.md, AGENTS.md
+
+- **Ram is a ship drop.** The Ship Window Ram button/`shipRamMode` targeting
+  flow is removed. Drag the attacking ship onto a hostile ship or a blocking
+  structure in one of its two forward hexes. The attacker must have movement;
+  the approach is spent. Cost: **1 helmsman action + Helm card step**, plus a
+  **captain action + Bridge card step** when the helm is an NPC. **No Ram card
+  step** is spent. Missing movement/action/step blocks with a clear message.
+  The Ram weapon still supplies the ram type and damage cap.
+- **Direction fixed.** Ram/push used `facingToward` (a facing index) as a
+  `HEX_DIRS` direction index. It now uses `hexDirIndex(attacker, target)`, so
+  `(-8,1)` ramming `(-9,2)` yields attacker `(-9,2)` and target `(-10,3)`.
+  *Justification/example:* the old code stepped `(0,-1)` instead of `(-1,+1)`,
+  shifting both ships the wrong way.
+- **Damage thresholds everywhere.** Every ram and collision amount is DT-gated
+  by the struck ship/structure (below DT = 0 damage and no destroyed box);
+  units/heroes have no DT. Ram dice use the post-approach **straight-line
+  distance since the last facing change**.
+- **No-Ram collision.** A ship without a Ram weapon that drops on a hostile ship
+  uses blunt-like geometry (attacker moves into the target's old hex, target
+  pushed 2/3) and **both ships take half the roll**, DT-gated, with no lock.
+  The same contest applies; a miss spends movement/action but deals no damage.
+- **Structure ram.** No contest. With a Ram weapon the structure takes the full
+  roll and the ship half; without one both take half. DT-gated. If the structure
+  survives, the ship stops in the approach hex; if destroyed, the ship enters the
+  structure hex. Structures never yield/push.
+- **Collision dice/DT.** Pushed/shifted collisions now use
+  `shipCollisionDamage` (half the ram dice count) instead of rolling full ram
+  dice and halving. A rear push uses the pushed ship's straight-line distance
+  since facing, not declared speed. Ships/structures gate by their DT;
+  units/heroes take it in full.
+- **Barrel collision.** Replaces `mass d speed` (80 t at speed 6 was `80d6`,
+  about full HP) with the no-Ram collision roll (`shipCollisionDamage`) at the
+  barrel hex using the ship's straight-line distance since facing. The ship's DT
+  gates the damage; the barrel is destroyed after contact. Centralised as a
+  cargo-hazard spec (`collision` now; a future space mine can use a `fixed`
+  amount that bypasses DT).
+- Tests: `shipCollisionDamage`/DT gate, cargo hazard spec. No migration.
+
 ## Unit-vs-ship verbose damage dice (2026-12-13)
 **Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21,changelog}.md, AGENTS.md
 

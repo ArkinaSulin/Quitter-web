@@ -49,6 +49,22 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Ram/collision rework: drop-only ram, DT gate, straight-line speed (2026-12-13)**:
+  ram is now a ship drop onto a hostile ship or blocking structure (the Ram
+  button/mode is gone). Requires movement; costs 1 helmsman action + Helm step
+  (captain + Bridge if the helm is an NPC); **no Ram card step**. The ram weapon
+  still supplies type/cap. All ram/collision damage is DT-gated by the struck
+  ship/structure. Ram dice use the post-approach straight-line distance since
+  facing; the direction bug (`facingToward` used as a hex direction) is fixed via
+  `hexDirIndex`. No-Ram drops use blunt geometry and both ships take half, no
+  lock. Structure rams have no contest; the ship enters the hex only if the
+  structure is destroyed, otherwise it stops before it. Collisions use
+  `shipCollisionDamage` (half dice count); rear pushes use the pushed ship's
+  distance since facing. Barrel collisions use the same no-Ram collision roll
+  (not `mass d speed`), DT-gated, barrel destroyed after contact; a cargo-hazard
+  spec prepares a future fixed-damage space mine. **Files:**
+  `ScenarioMap.tsx`, `ShipWindow.tsx`, `shipCombat.ts`, `gameProtocol.ts`,
+  tests, docs/dev/21. No migration.
 - **Unit-vs-ship verbose damage dice (2026-12-13)**: verbose unit/hero attacks
   against a ship now list each hit's damage dice faces, with
   `deflected by damage threshold N` when a hit is below DT (previously only the

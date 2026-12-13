@@ -20,7 +20,6 @@ import {
   shipHeroesOnCard,
   shipCardCrewCount,
   shipCaptainHero,
-  shipRamPayer,
   shipHelmsmanHero,
   shipCanSpendCardStep,
   shipCardStepsRemaining,
@@ -88,8 +87,6 @@ export interface ShipWindowProps {
   shipLayoutRotates?: boolean;
   /** Hover a weapon card to preview its firing area on the scenario map. */
   onHoverWeaponCard?: (cardKey: string | null) => void;
-  /** True when the viewer controls this ship (helmsman/captain/DM). */
-  canRam: boolean;
   /** True when the ship currently has an incoming or outgoing lock. */
   locked?: boolean;
   /** Lock summary rows (outgoing and incoming). */
@@ -106,8 +103,6 @@ export interface ShipWindowProps {
   disengageTitle?: string;
   /** Free release of one outgoing grapple lock (grappler/DM). */
   onReleaseLock?: (partnerShipId: string, kind: 'piercing' | 'grapple') => void;
-  /** True when a hostile ship is in the two forward hexes. */
-  ramTargetAvailable: boolean;
   /** DM/controller may open the speed declaration panel from the summary. */
   canEditSpeed: boolean;
   onOpenSpeedPanel: () => void;
@@ -138,7 +133,6 @@ export interface ShipWindowProps {
   /** Helmsman spelljamming: spend spell slots for +/- speed (atmosphere, once per turn). */
   onSpelljam: (cardKey: string, extraHexes: number) => void;
   onRepair: (cardKey: string, targetCardKey?: string | null, approvedNegative?: boolean) => void;
-  onRam: (cardKey: string) => void;
   canEditRoster: boolean;
   onAdjustCrew: (args: { ids: string[]; draft: CrewDraft; count: number }) => void;
   onReviveCrew: (ids: string[], hp: number) => void;
@@ -171,14 +165,12 @@ export function ShipWindow({
   weaponActionsAllowed,
   shipLayoutRotates = true,
   onHoverWeaponCard,
-  canRam,
   locked = false,
   lockRows = [],
   onDisengage,
   canDisengage = false,
   disengageTitle,
   onReleaseLock,
-  ramTargetAvailable,
   canEditSpeed,
   onOpenSpeedPanel,
   onClose,
@@ -201,7 +193,6 @@ export function ShipWindow({
   onRudderTrim,
   onSpelljam,
   onRepair,
-  onRam,
   canEditRoster,
   onAdjustCrew,
   onReviveCrew,
@@ -464,8 +455,6 @@ export function ShipWindow({
   };
 
   const weaponInfoByCard: Record<string, ShipCardWeaponInfo> = {};
-  const ramPayer = build ? shipRamPayer(ship, boardedUnits) : null;
-  const ramHomeKey = ramPayer?.shipStationKey ?? null;
   const bridgeCaptain = build ? shipCaptainHero(ship, boardedUnits) : null;
   const commandCaptain = build ? shipCaptainHero(ship, boardedUnits) : null;
   const commandCaptainHasAction = (commandCaptain?.actionsAvailable ?? 0) >= 1;
@@ -977,37 +966,6 @@ export function ShipWindow({
           },
         ];
       }
-    }
-    for (const key of ramCardKeys) {
-      const ramPayerReady = isGM || (ramPayer?.actionsAvailable ?? 0) >= 1;
-      const stepsAvailable = shipCanSpendCardStep(ship, key, turnNumber, shipStep, shipMode);
-      const ramHomeSteps = !ramHomeKey
-        || ramHomeKey === key
-        || shipCanSpendCardStep(ship, ramHomeKey, turnNumber, shipStep, shipMode);
-      const ramHomeLabel = ramHomeKey && build
-        ? (shipStationCards(build, { boxState: ship.boxState }).find(c => c.key === ramHomeKey)?.name ?? ramHomeKey)
-        : ramHomeKey ?? '';
-      const ramTitle = readOnly
-        ? undefined
-        : !canRam
-          ? 'Only the ship\'s helmsman or controller can ram.'
-          : !ramPayerReady
-            ? 'No helm or bridge hero has an action available.'
-            : !ramTargetAvailable
-              ? 'No hostile ship in the two forward hexes.'
-              : !stepsAvailable
-                ? 'No card steps left on that card this turn.'
-                : !ramHomeSteps
-                  ? `No ${ramHomeLabel} card step left for the ram this step.`
-                  : undefined;
-      cardFunctions[key] = [
-        {
-          label: 'Ram',
-          enabled: !readOnly && canRam && ramPayerReady && ramTargetAvailable && stepsAvailable && ramHomeSteps,
-          title: ramTitle,
-          onClick: () => onRam(key),
-        },
-      ];
     }
   }
 

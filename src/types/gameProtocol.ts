@@ -300,9 +300,15 @@ export interface UnitEffect {
  * membership UnitEffects); its dot deals damage to every unit standing there on
  * the caster's activation. Duration counts caster activations like UnitEffect.
  */
+/**
+ * What happens when a ship enters a floating-cargo marker. `collision` uses the
+ * normal half-ram collision roll; `fixed` is a future hazard (e.g. a space mine)
+ * that deals a set amount and bypasses the damage threshold.
+ */
+export type CargoHazard = { kind: 'collision' } | { kind: 'fixed'; amount: number };
+
 export interface GroundEffect {
-  key: string;
-  q: number;
+  key: string;  q: number;
   r: number;
   name: string;
   color: string;
@@ -342,6 +348,9 @@ export interface GroundEffect {
   salvageFraction?: number;
   /** `cargo_debris`: number of original boxes merged into this marker. */
   barrelCount?: number;
+  /** `cargo_debris`: hazard on contact (absent = normal collision). A future
+   *  space mine can use `{ kind: 'fixed', amount }` to bypass the DT gate. */
+  hazard?: CargoHazard;
 }
 
 // --- Scenario ---

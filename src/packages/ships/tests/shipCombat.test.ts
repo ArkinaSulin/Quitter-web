@@ -10,6 +10,9 @@ import {
   shipArcAllowed,
   shipAttackMode,
   shipCollisionDamage,
+  damagePastThreshold,
+  cargoHazardSpec,
+  ramShiftDirection,
   shipRamDamage,
   shipRangeBand,
   shipTargetArc,
@@ -122,6 +125,27 @@ describe('damage formulas', () => {
   it('collision is half the ram dice count (min 1)', () => {
     expect(shipCollisionDamage(80, 7)).toEqual({ count: 8, faces: 10 });
     expect(shipCollisionDamage(4, 5)).toEqual({ count: 1, faces: 10 });
+  });
+
+  it('uses the approach direction, not the facing sector, for ram shifts', () => {
+    // Attacker (-8,1) -> target (-9,2): direction HEX_DIRS[2] = (-1,+1).
+    expect(ramShiftDirection(
+      { q: -8, r: 1, s: 7 },
+      { q: -9, r: 2, s: 7 },
+    )).toBe(2);
+  });
+
+  it('gates collision damage by the damage threshold', () => {
+    expect(damagePastThreshold(14, 15)).toBe(0);
+    expect(damagePastThreshold(15, 15)).toBe(15);
+    expect(damagePastThreshold(16, 15)).toBe(16);
+    expect(damagePastThreshold(5, 0)).toBe(5);
+  });
+
+  it('uses half-ram collision dice for cargo and fixed damage for a future mine', () => {
+    expect(cargoHazardSpec(undefined, 80, 6)).toEqual({ dice: '8d10', bypassDt: false });
+    expect(cargoHazardSpec({ kind: 'collision' }, 80, 6)).toEqual({ dice: '8d10', bypassDt: false });
+    expect(cargoHazardSpec({ kind: 'fixed', amount: 40 }, 80, 6)).toEqual({ dice: '', fixed: 40, bypassDt: true });
   });
 
   it('rolls deterministic dice', () => {

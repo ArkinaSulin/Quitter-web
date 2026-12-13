@@ -1029,46 +1029,49 @@ card step is consumed before the controlled card step, so one hero can take at
 most one ship-card action per step. Moving the ship and a Bridge crew redirect
 are free of actions/steps; movement still spends the ship's MP/FP/speed pool.
 
-**Ram.** A ship weapon whose **Ram type** is *Piercing* or *Blunt* exposes a
-**Ram** card action (no reload/load step). Ram cards have **no Fire, Load,
-Command Fire, Helm Fire or crew buttons** — only **Ram**. Only the ship’s
+**Ram.** A ship weapon whose **Ram type** is *Piercing* or *Blunt* supplies the
+ram type and damage cap, but there is **no Ram card button**. A ram is a **ship
+drop** onto a hostile ship or a blocking structure in one of the two forward
+hexes; see **Ram / collision** below for the full rule. Ram cards therefore have
+no Fire, Load, Command Fire, Helm Fire, crew or Ram buttons. Only the ship’s
 **helmsman/controller** may order it (hero helm, or a same-alliance captain/DM
-through an NPC helm); weapon card heroes and crew do not authorize it. The
-button requires an available helm/bridge action, a step on the payer’s home card
-(Helm for the helmsman, Bridge for the captain through an NPC helm), and a
-hostile ship in one of the two forward hexes (range 1). It spends **1 hero
-action + the home-card step + the Ram card step**; a captain who already spent
-the Bridge step (for example on a command bonus) cannot also ram that step.
+through an NPC helm); weapon card heroes and crew do not authorize it. The drop
+requires an available helm/bridge action and the Helm card step; a captain
+through an NPC helm also spends the Bridge step. No Ram card step is spent.
+A missing movement, action or step blocks with a message.
 
-Contest: attacker `Wis + PB (+ CrewSkill)` vs defender `Wis + PB + 8`. Damage:
-`min(floor(effectiveMass / 5), authored max dice) d (min(turnsSinceFacing x 2,
-authored max faces))`. The authored **Damage** field on a ram weapon is the cap
-(currently `16d10`, so at most 16 dice of 10 faces). The target takes the full
-roll and the attacker half. *Example:* an 80-ton ship that travelled 5 hexes
-without turning rolls `16d10` (80 / 5 = 16 dice, 5 x 2 = 10 faces). Random
-per-card box damage.
+Damage: `min(floor(effectiveMass / 5), authored max dice) d
+(min(straightLineDistance x 2, authored max faces))`. The straight-line distance
+includes the drop’s approach step. The authored **Damage** field on a ram weapon
+is the cap (currently `16d10`). Every ram/collision amount is **DT-gated** by the
+struck ship/structure: below DT = 0 damage and no destroyed box. *Example:* an
+80-ton ship that has travelled 5 hexes without turning and drops one hex rolls
+`16d10` (80 / 5 = 16 dice, 5 x 2 = 10 faces); against a ship with DT 15, a roll
+of 12 is deflected.
 
 - **Piercing hit:** both ships **lock** (pair lock), both **shift 1 hex in the
-  attacker’s direction**, and both have **movement set to 0 for the ramming
-  round**. Gold anchor on both. The pair lock persists until disengaged.
-- **Blunt hit:** the attacker has **movement set to 0 for the ramming round**
-  and then moves **one more hex forward** in its last-move direction (it stops
-  if blocked). The target is pushed **2 hexes away** from the attacker if the
-  attacker’s effective mass is lower than the target’s, **3 hexes** if equal or
-  higher. A push from the target’s **front** reduces its declared speed by the
-  pushed distance; a push from the **rear** adds it (clamp 0–12, current round,
-  rebuilding the remaining step budgets while preserving spent movement). Blunt
-  does **not** lock.
+  approach direction** (`hexDirIndex(attacker, target)`), and both have
+  **movement set to 0 for the ramming round**. Gold anchor on both. The pair lock
+  persists until disengaged.
+- **Blunt / no-ram hit:** the attacker stops for the round and moves into the
+  target’s old hex when the target moves. The target is pushed **2 hexes** if the
+  attacker’s effective mass is lower, **3 hexes** if equal or higher. A front push
+  reduces its declared speed by the pushed distance; a rear push adds it. A ship
+  **without a Ram weapon** uses this geometry and both ships take **half the
+  roll** (DT-gated), with no lock.
 - **Collision:** if a shifted/pushed ship reaches another ship, structure, unit,
   hero or area effect, it stops at the last free hex and both the moving ship and
   the obstacle take collision damage. The collision speed is the shift/push
-  distance (1 for piercing, 2 or 3 for blunt) or, when pushed from the rear, the
-  pushed ship’s effective speed at the time. The damage uses the same capped
-  formula with the pushed ship’s effective mass and `speed x 2` faces. Units,
-  heroes and area effects take it per troop; structures use their normal
-  structure damage.
-- **Miss:** no damage, no lock, no push and no speed loss on either side; only
-  the action, home-card step and Ram card step are spent.
+  distance (1 piercing, 2 or 3 blunt); a rear push uses the pushed ship’s
+  straight-line distance since its last facing change. Collision damage is
+  `shipCollisionDamage` (half the ram dice count) and is DT-gated per ship or
+  structure; units/heroes have no DT and take it in full.
+- **Structure ram:** no contest. With a Ram weapon the structure takes the full
+  roll and the ship half; without one both take half. If the structure survives,
+  the ship stops in the approach hex; if destroyed, it enters the structure hex.
+  No lock, no push.
+- **Miss:** no damage, no lock, no push; the movement point and the helm/bridge
+  action and step are spent.
 
 **Locked ships.** A lock stores an outgoing pair edge on the locker’s ship
 (`locks: [{ targetShipId, kind: "piercing" | "grapple" }]`); the target’s
@@ -1472,28 +1475,60 @@ item units vary too widely). Barrels are permanent, display-only, and the DM can
 remove one from the hex-effects list; players then add recovered cargo manually.
 
 **Barrel collision.** A ship entering a hex containing a merged floating-cargo
-barrel rolls the Helm dodge: d20 + the best helm occupant's Dex check vs **DC 15**.
-Success passes through and leaves the barrel. Failure deals
-`current ship mass d current ship speed` damage (atmosphere speed in atmosphere,
-declared speed in wildspace; both at least 1) and destroys the merged barrel in
-that hex. The barrel is too small to stop the ship. One check is made per barrel
-hex on the movement path.
+barrel rolls the Helm dodge: d20 + the best helm occupant's Wis/Int check vs
+**DC 15**. Success passes through and leaves the barrel. Failure deals the
+**no-ram collision** damage: the half-ram `shipCollisionDamage` roll, using the
+ship's **straight-line distance since the last facing change** at that barrel
+hex (not its declared/atmospheric speed). The ship's own damage threshold gates
+the hit (below DT = no damage); the merged barrel is destroyed after contact
+either way. The barrel is too small to stop the ship. One check is made per
+barrel hex on the movement path. The damage is centralised as a cargo-hazard
+spec so a future **space mine** can use a `fixed` amount that bypasses the DT
+gate without changing the movement code.
 
 **Ram / collision.**
 
+Ram is a **ship drop**, not a card button: drag the attacking ship onto a
+hostile ship or a blocking structure in one of its two forward hexes. The ship
+must have movement; it spends the approach and the normal helm action/step.
+There is **no Ram card step** (the ram weapon still supplies the ram type and
+damage cap). Cost: **1 helmsman action + Helm card step**; when the helm is an
+NPC, also **1 captain action + Bridge card step**. A missing action/step blocks
+with a message.
+
 - Ram damage: `min(floor(effectiveMass / 5), authored max dice) d
-  (min(turnsSinceFacing x 2, authored max faces))`; target full, attacker half.
-  The authored Damage string (currently `16d10`) is the cap.
-- Piercing: both ships lock, both shift one hex in the attacker’s direction, and
-  both have movement 0 for the ramming round; anchors both.
-- Blunt: attacker movement 0 and one hex forward momentum; target pushed 2 hexes
-  (attacker lighter) or 3 (attacker equal/heavier) away, with front/rear speed
-  adjustment; no lock.
-- Collision: the moving ship and the obstacle both take collision damage at the
-  shift/push speed (1 piercing, 2/3 blunt; pushed-from-rear uses the pushed
-  ship’s effective speed). Units/heroes/areas take it per troop; structures use
-  their normal structure damage.
-- A miss loses nothing except the action, home-card step and Ram card step.
+  (min(straightLineDistance x 2, authored max faces))`; the straight-line
+  distance includes the approach step. **Every ram/collision damage amount is
+  DT-gated by the struck ship/structure**; below DT = 0 and no destroyed box.
+- Contest vs a ship: helmsman `Wis/Int + PB` vs the defender helm `Wis/Int + PB
+  + 8`. A miss spends the movement and action but deals no damage/push. A
+  structure ram has **no contest** (always lands).
+- **With a ram weapon vs ship:** target takes the full roll, attacker half.
+  Piercing locks both, shifts both one hex **in the approach direction**, and
+  stops both for the round; blunt pushes the target 2 hexes (attacker lighter)
+  or 3 (equal/heavier), with front/rear speed adjustment, and stops the attacker.
+  The attacker moves into the target's old hex when the target can move.
+- **With no ram weapon vs ship:** both take **half the roll** (DT-gated), blunt
+  geometry (target pushed 2/3, attacker moves into the target's old hex), no
+  lock.
+- **Structure:** the structure does not yield. With a ram weapon the structure
+  takes the full roll and the ship half; without one both take half. If the
+  structure survives, the ship stops in the approach hex; if destroyed, the ship
+  enters the structure hex. No lock.
+- A miss loses only the movement point and the helm/bridge action/step. The
+  approach direction is `hexDirIndex(attacker, target)` (never the facing
+  sector index); this fixes piercing/blunt shifts such as `(-8,1)` ramming
+  `(-9,2)`: attacker `(-9,2)`, target `(-10,3)`.
+
+**Collision (pushed/shifted ship).** If a shifted/pushed ship reaches another
+ship, structure, unit, hero or area effect, it stops at the last free hex and
+both the moving ship and the obstacle take collision damage.
+`shipCollisionDamage` (half the ram dice count) is rolled once. Speed is the
+shift/push distance (1 piercing, 2/3 blunt); a **rear push uses the pushed
+ship's straight-line distance since its last facing change**, not its declared
+speed. Each ship/structure target gates the damage by its own DT; units and
+heroes have no DT, so they take it in full. A hull hit that is deflected still
+stops/pushes the ships but deals no HP or box damage.
 
 **Stations / crew.** Card crew capacity = catalog `crew`; the PC counts as crew
 and bumps the last crew to reserve. Leader = PC else highest level. Intelligence
