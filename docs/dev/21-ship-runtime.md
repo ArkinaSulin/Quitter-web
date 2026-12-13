@@ -198,6 +198,8 @@ and a landed ship and an airborne ship may share a column. Neither can pass
 through the other. Heroes board a ship instead of occupying its hex; non-hero
 units cannot enter a ship hex. Airborne ships render with the flying-unit
 elevation offset and a ground shadow (atmosphere only; wildspace is centred).
+The oval shadow stays on the ground hex, turns with the ship facing, and is long
+along the keel (facing north = long north/south, short east/west).
 The GM can turn this off with the scenario **Spelljammer** setting **Show ship
 altitude offset in atmosphere** (`scenarios.ship_atmosphere_offset`): airborne
 ships then render centred on their hex (still drawn above ground units) and their

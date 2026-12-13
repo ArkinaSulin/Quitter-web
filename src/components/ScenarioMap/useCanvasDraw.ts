@@ -475,11 +475,15 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       const helmsmanColor = ship.alliance ? ALLIANCE_COLORS[ship.alliance] : null;
       const crewColor = ship.crewAlliance ? ALLIANCE_COLORS[ship.crewAlliance] : null;
       if (showOffset) {
+        // Ground shadow at the hex centre, aligned with the ship's keel: the
+        // ellipse turns with facing and is long along the ship length.
         ctx.save();
-        ctx.globalAlpha = 0.35;
+        ctx.globalAlpha = hidden ? 0.3 : 0.35;
         ctx.fillStyle = '#000';
+        ctx.translate(cx, cy);
+        ctx.rotate(shipFacingRadians(ship.facing));
         ctx.beginPath();
-        ctx.ellipse(cx, cy, width * 0.3, width * 0.12, 0, 0, 2 * Math.PI);
+        ctx.ellipse(0, 0, width * 0.3, height * 0.3, 0, 0, 2 * Math.PI);
         ctx.fill();
         ctx.restore();
       }
@@ -1582,6 +1586,17 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
         const height = shipImageHeightPx(ship.keelLength, HEX_SIZE) * fitZoom;
         const width = height * (img.naturalWidth / Math.max(1, img.naturalHeight));
         const offset = shipImageOffsetPx(ship.imageOffsetY, HEX_SIZE) * fitZoom;
+        if (ship.airborne && ship.elevationOffset !== false) {
+          ctx.save();
+          ctx.globalAlpha = hidden ? 0.3 : 0.35;
+          ctx.fillStyle = '#000';
+          ctx.translate(cx, cy);
+          ctx.rotate(shipFacingRadians(ship.facing));
+          ctx.beginPath();
+          ctx.ellipse(0, 0, width * 0.3, height * 0.3, 0, 0, 2 * Math.PI);
+          ctx.fill();
+          ctx.restore();
+        }
         ctx.save();
         if (hidden) ctx.globalAlpha = 0.3;
         ctx.save();

@@ -1,5 +1,15 @@
 # QuiTTER Changelog
 
+## Ship ground shadow turns with facing (2026-12-13)
+**Files:** src/components/ScenarioMap/useCanvasDraw.ts, docs/dev/{21,changelog}.md, AGENTS.md
+
+- The atmosphere elevation-offset ship shadow is now drawn in the ship's rotated
+  local frame at the ground hex: the ellipse is long along the keel and turns
+  with facing (facing north = long north/south, short east/west). Previously it
+  was a fixed east-west ellipse because it was drawn before the ship rotation
+  and used the image width for both radii.
+- The screenshot ship pass draws the same rotated shadow. No migration.
+
 ## DM-exit screenshot no longer double-draws tokens (2026-12-13)
 **Files:** src/components/ScenarioMap/useCanvasDraw.ts, docs/dev/{01,changelog}.md, AGENTS.md
 

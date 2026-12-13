@@ -49,6 +49,11 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Ship ground shadow turns with facing (2026-12-13)**: the atmosphere
+  elevation-offset shadow is drawn at the ground hex in the ship's rotated local
+  frame, long along the keel (facing north = long north/south, short
+  east/west). The screenshot ship pass uses the same shadow. **Files:**
+  `useCanvasDraw.ts`, docs/dev/21. No migration.
 - **DM-exit screenshot no longer double-draws tokens (2026-12-13)**: the
   screenshot draws on a dedicated offscreen canvas, not the live visible canvas.
   The old live-canvas path could be repainted during its async image loads, so
