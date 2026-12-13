@@ -140,9 +140,11 @@ panel auto-scrolls; rows can be copied (copies the displayed variant).
 
 ## Screenshot flow
 
-On GM exit (`ScenarioMap.tsx`), the map is zoomed to content, drawn to a
-canvas blob, and uploaded to the `scenario_screenshots` bucket under
-`scenario_{id}.png` (upsert). Lobby cards show the latest thumbnail.
+On GM exit (`ScenarioMap.tsx`), the map is zoomed to content and drawn to a
+**dedicated offscreen canvas** (never the live visible canvas, which keeps
+rendering during the async image loads), then uploaded to the
+`scenario_screenshots` bucket under `scenario_{id}.png` (upsert). Lobby cards
+show the latest thumbnail.
 
 ## Invariants worth knowing
 

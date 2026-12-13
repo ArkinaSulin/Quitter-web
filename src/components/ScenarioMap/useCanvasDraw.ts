@@ -1430,12 +1430,16 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
   }, [displayUnits, displayTurnNumber, displayAlliances, isGM, fogReveal, fogDim, fogUnseenAlpha, formationsMap, sizeCategories, activeHeroId, reactionOffers, reactionMode, bowBlinkOn, canReactToUnit, walls, structures, templates, ships, hoveredWallEdge, hoveredStructureHex, targetFilter, keepVisibleUnitIdRef, groundZones, mpZones, corpseCounts, aiOverlay, aiHoveredUnitId, invalidTargetHex, overlayLabels, imageTick, moraleMods]);
 
   const captureAndUploadScreenshot = useCallback(async () => {
-    const canvas = canvasRef.current;
-    if (!canvas) {
+    const liveCanvas = canvasRef.current;
+    if (!liveCanvas) {
       console.error('[Screenshot] Canvas not found');
       return;
     }
 
+    // Draw on a dedicated offscreen canvas: the live canvas keeps rendering while
+    // the screenshot awaits image loads, so sharing it produced a second token
+    // layer at the live zoom underneath the fit-zoom screenshot tokens.
+    const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       console.error('[Screenshot] Context not found');
@@ -1444,7 +1448,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
 
     try {
       const dpr = window.devicePixelRatio || 1;
-      const rect = canvas.getBoundingClientRect();
+      const rect = liveCanvas.getBoundingClientRect();
       const displayWidth = rect.width;
       const displayHeight = rect.height;
 
@@ -1502,8 +1506,6 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
 
       canvas.width = displayWidth * dpr;
       canvas.height = displayHeight * dpr;
-      canvas.style.width = `${displayWidth}px`;
-      canvas.style.height = `${displayHeight}px`;
       ctx.scale(dpr, dpr);
 
       ctx.clearRect(0, 0, displayWidth, displayHeight);
@@ -1658,12 +1660,6 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
 
       await updateScreenshot(scenarioId, file);
       console.log('[Screenshot] Uploaded successfully:', fileName);
-
-      canvas.width = displayWidth * dpr;
-      canvas.height = displayHeight * dpr;
-      canvas.style.width = `${displayWidth}px`;
-      canvas.style.height = `${displayHeight}px`;
-      ctx.scale(dpr, dpr);
     } catch (err) {
       console.error('[Screenshot] Error:', err);
     }

@@ -1,5 +1,16 @@
 # QuiTTER Changelog
 
+## DM-exit screenshot no longer double-draws tokens (2026-12-13)
+**Files:** src/components/ScenarioMap/useCanvasDraw.ts, docs/dev/{01,changelog}.md, AGENTS.md
+
+- The DM-exit screenshot now draws on a **dedicated offscreen canvas** instead
+  of the live visible canvas. The old path awaited image loads on the live
+  canvas; a live redraw during those awaits could repaint the current tokens at
+  the map zoom, then the screenshot drew its fit-zoom tokens on top, producing
+  two token layers at different scales.
+- The live canvas is no longer resized or reset by the screenshot, so it keeps
+  rendering normally. The fit-to-content framing is unchanged. No migration.
+
 ## Verbose ship fire: component roll and no-crew report (2026-12-13)
 **Files:** src/packages/ships/lib/{shipCombat.ts,shipVerbose.ts}, src/packages/ships/tests/{shipCombat.test.ts,shipVerbose.test.ts}, src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21,changelog}.md, AGENTS.md
 

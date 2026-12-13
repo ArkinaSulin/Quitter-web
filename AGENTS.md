@@ -49,6 +49,12 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **DM-exit screenshot no longer double-draws tokens (2026-12-13)**: the
+  screenshot draws on a dedicated offscreen canvas, not the live visible canvas.
+  The old live-canvas path could be repainted during its async image loads, so
+  the current tokens appeared once at the live zoom and again at the screenshot
+  fit zoom. The live canvas is untouched. **Files:** `useCanvasDraw.ts`,
+  docs/dev/01. No migration.
 - **Verbose ship fire: component roll and no-crew report (2026-12-13)**: verbose
   ship fire now reports the component selection roll and total boxes
   (`component roll {1dN: r} -> Component (T boxes)`), and the crew
