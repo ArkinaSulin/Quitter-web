@@ -723,11 +723,21 @@ can be targeted by land units, other ships and other deck heroes.
   one hero. *Example:* a 10-ft radius spell dropped on a deck with four exposed
   heroes covers two of them; only those two save and take damage.
 - The deck window draws each exposed hero as one **compact team-coloured marker**
-  with the name below, in a single stretched line (no per-hero token box), so all
-  heroes stay on the one screen. The **Game Master may drag the markers** before
-  the first blast; positions are broadcast to every client so the caster places
-  the same blast. **Reset positions** restores the automatic line. The positions
-  lock once the first blast marker is placed.
+  with its **hero portrait** (custom image, else race icon; the team shape is the
+  small badge and the no-image fallback) and the name below, in a single
+  stretched line (no per-hero token box), so all heroes stay on the one screen.
+  The canvas is drawn as soon as the window mounts (it no longer waits for a
+  hover or a Reset click). *Justification:* portraits make a deck full of heroes
+  readable at a glance, and the old blank first frame looked like a broken
+  window.
+- Before the first blast, the **Game Master may drag any marker**, and **each
+  exposed hero's owning team may drag that hero's marker**. Positions are
+  broadcast through the magic-cast channel so every client sees the same layout.
+  **Reset positions** (Game Master only) restores the automatic line; positions
+  lock once the first blast marker is placed. *Justification:* the GM may be
+  playing as a side (`gmAsPlayer`) and the old GM-only rule then left nobody able
+  to arrange the line; token ownership keeps each side in control of its own
+  heroes without letting a player move an opponent's marker.
 - A hero downed on deck stays aboard at 0 HP; it does not fall to the ground or
   flee the map.
 

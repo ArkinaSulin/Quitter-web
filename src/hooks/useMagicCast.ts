@@ -33,6 +33,8 @@ export interface MagicCircle {
 export interface MagicDeckTarget {
   unitId: string;
   name: string;
+  /** Hero portrait (custom image, else race icon); empty = draw the team shape. */
+  imageUrl?: string;
   snapshot: SpellCastTokenSnapshot;
   stats: UnitSaveStats;
 }

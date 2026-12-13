@@ -49,6 +49,16 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Deck AoE window first draw, owner drag, portraits, overlap note (2026-12-13)**:
+  the magic window now draws as soon as its portal-mounted canvas exists (a
+  callback ref + `canvasReady`), fixing the black first frame that needed a Reset
+  click. Before the first blast the **Game Master may drag any deck marker** and
+  **each exposed hero's owning team may drag that hero's marker** (synced;
+  Reset is GM-only); deck markers show the hero portrait with the team shape as
+  the no-image fallback/team badge. Documented that overlapping shapes stack: one
+  marker = one attack/hit, so a target under two markers takes both. **Files:**
+  `MagicCastModal.tsx`, `ScenarioMap.tsx`, `deckMagic.ts`, `useMagicCast.ts`,
+  docs/dev/{08,21}. No migration.
 - **Deck AoE window, single ship-deck picker, GM marker drag (2026-12-13)**:
   dragging a hero/unit onto an enemy ship opens one prompt (weapon + upcast
   Damage + `Attack ship` / one `Attack <hero>` per exposed deck hero); clicking a

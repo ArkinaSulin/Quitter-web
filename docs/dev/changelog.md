@@ -1,5 +1,34 @@
 # QuiTTER Changelog
 
+## Deck AoE window first draw, owner drag, portraits, overlap note (2026-12-13)
+**Files:** src/components/ScenarioMap/{MagicCastModal.tsx,ScenarioMap.tsx,deckMagic.ts}, src/hooks/useMagicCast.ts, docs/dev/{08,21,changelog}.md, AGENTS.md
+
+- **First draw fixed.** The magic window is rendered through `WindowFrame`, which
+  returns `null` until its measured rect exists; the canvas therefore mounts on a
+  later render while `MagicCastModal`'s draw effect had already run with a null
+  ref. A stable callback ref plus a `canvasReady` flag now triggers the first draw
+  when the canvas mounts. This fixes the deck window showing black until
+  **Reset positions**, and the same latent bug in the single-target area window.
+  No rule change.
+- **Token-owner drag.** Before the first blast, the **Game Master may drag any
+  deck marker**, and **each exposed hero's owning team may drag that hero's
+  marker**. Positions stay synced through the magic-cast channel; **Reset
+  positions** is Game Master only and positions lock after the first blast.
+  *Justification:* when the DM plays as a side (`gmAsPlayer`) the old GM-only rule
+  left the DM unable to arrange the line. *Example:* the blue player drags the
+  blue deck hero's marker; the GM drags any marker; neither can move an
+  opponent's marker.
+- **Hero portraits.** Each compact deck marker now shows the hero's portrait
+  (custom image, else race icon) inside the team ring with the team shape as a
+  badge; the team shape remains the fallback when there is no image. Portrait
+  URLs are added to the cast payload and preloaded with the shared image cache.
+- **Overlap rule documented.** One marker is one attack/hit, so a target under
+  two markers takes both (each marker's damage is added; deck heroes save against
+  each marker's shared roll). Only multi-attack spells or war-machine
+  bombardments can place multiple markers. The Magic Cast window now states
+  "A target under two shapes is hit by both". *Example:* a `2x` area spell
+  places two blasts; a unit or hero under both takes both rolls. No migration.
+
 ## Deck AoE window, single ship-deck picker, GM marker drag (2026-12-13)
 **Files:** src/components/ScenarioMap/{ScenarioMap.tsx,useCombatActions.ts,useCastActions.ts,MagicCastModal.tsx,deckMagic.ts,deckMagic.test.ts}, src/hooks/useMagicCast.ts, docs/dev/{08,21,changelog}.md, AGENTS.md
 

@@ -13,6 +13,7 @@ export function deckMagicTarget(hero: Unit): MagicDeckTarget {
   return {
     unitId: hero.id,
     name: hero.unitName,
+    imageUrl: hero.customImageUrl || hero.raceIconUrl || '',
     snapshot: {
       team: hero.team,
       currentFormation: hero.currentFormation,

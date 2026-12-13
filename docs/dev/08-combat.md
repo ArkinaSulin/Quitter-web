@@ -392,6 +392,17 @@ only those two save and take damage. *Justification:* the area physically covers
 the deck, so the effect must reach every hero it covers, and the chosen weapon
 must be the one that resolves.
 
+**Overlapping area shapes stack.** One placed marker is one attack or hit, so a
+target covered by two markers of the same cast is hit by both: a troop unit takes
+each marker's `resolveSpellDamage` result added into the applied damage, and a
+deck hero saves against and takes each marker's shared roll in marker order.
+Only a multi-attack spell (`numberOfAttacks > 1`) or a war-machine bombardment
+can place more than one marker; a one-attack spell has a single shape and cannot
+overlap itself. *Example:* a `2x` area spell places two blasts; a unit or deck
+hero under both takes both rolls. *Justification:* each shape represents a
+separate attack, so ignoring the second would silently reduce multi-attack spells;
+the Magic Cast window states "A target under two shapes is hit by both".
+
 ## Attack cap (units AND heroes)
 
 `units.attacks_used` counts every ATTACK command (+1 incl. free-action, charge,

@@ -10919,6 +10919,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           cast={magicCast.cast}
           playerId={playerId}
           isGM={effectiveIsGM}
+          viewerTeam={myTeam}
           sizeCategories={sizeCategories}
           formationsMap={formationsMap}
           onCancel={magicCast.cancelCast}
