@@ -37,6 +37,13 @@ export interface MagicDeckTarget {
   stats: UnitSaveStats;
 }
 
+/** Normalized marker centre (x/y in 0..1 of the area canvas) for one deck hero. */
+export interface DeckMarkerPosition {
+  unitId: string;
+  x: number;
+  y: number;
+}
+
 /** One placed area marker (a shape + the troop dots it covers). A single-attack
  *  spell has one marker; a multi-attack spell or a war-machine bombardment
  *  places up to `maxMarkers` (one per attack or landed shot). */
@@ -82,6 +89,8 @@ export interface MagicCastState {
   shipShot?: ShipAreaShot;
   /** Deck area shot: every exposed deck hero, in arrival order. */
   deckTargets?: MagicDeckTarget[];
+  /** Deck area window: the GM-arranged marker positions (absent = auto line). */
+  deckLayout?: DeckMarkerPosition[];
   /** Snapshot of the target's troop layout so every client draws the same token. */
   snapshot: SpellCastTokenSnapshot;
   /** Placed area markers (each = a covered circle + its troop count). */
@@ -108,9 +117,10 @@ export interface MagicCastState {
 }
 
 type MagicCastEvent =
-  | { type: 'open'; id: string; casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number }; reaction?: boolean; shipShot?: ShipAreaShot; deckTargets?: MagicDeckTarget[] }
+  | { type: 'open'; id: string; casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number }; reaction?: boolean; shipShot?: ShipAreaShot; deckTargets?: MagicDeckTarget[]; deckLayout?: DeckMarkerPosition[] }
   | { type: 'cancel'; id: string }
   | { type: 'markers'; id: string; markers: MagicMarker[] }
+  | { type: 'deck-layout'; id: string; deckLayout: DeckMarkerPosition[] }
   | { type: 'rotate'; id: string; rotation: number }
   | { type: 'save'; id: string; saveStat: SaveStat | 'none'; saveDC: number; halfOnSave: boolean }
   | { type: 'resolve'; id: string; result: MagicCastResult };
@@ -194,6 +204,7 @@ export function useMagicCast(scenarioId: string) {
               weapon: event.weapon,
               shipShot: event.shipShot,
               deckTargets: event.deckTargets,
+              deckLayout: event.deckLayout,
               snapshot: event.snapshot,
               targetStats: event.targetStats,
               markers: [],
@@ -215,6 +226,8 @@ export function useMagicCast(scenarioId: string) {
             return null;
           case 'markers':
             return { ...prev, markers: event.markers };
+          case 'deck-layout':
+            return { ...prev, deckLayout: event.deckLayout };
           case 'rotate':
             return { ...prev, rotation: event.rotation };
           case 'save':
@@ -257,7 +270,7 @@ export function useMagicCast(scenarioId: string) {
     }
   }, []);
 
-  const openCast = useCallback((opts: { casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number }; reaction?: boolean; shipShot?: ShipAreaShot; deckTargets?: MagicDeckTarget[] }) => {
+  const openCast = useCallback((opts: { casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number }; reaction?: boolean; shipShot?: ShipAreaShot; deckTargets?: MagicDeckTarget[]; deckLayout?: DeckMarkerPosition[] }) => {
     const id = crypto.randomUUID();
     const maxMarkers = Math.max(1, opts.maxMarkers ?? 1);
     const event: MagicCastEvent = {
@@ -276,6 +289,7 @@ export function useMagicCast(scenarioId: string) {
       reaction: opts.reaction,
       shipShot: opts.shipShot,
       deckTargets: opts.deckTargets,
+      deckLayout: opts.deckLayout,
     };
     setCast({
       id,
@@ -288,6 +302,7 @@ export function useMagicCast(scenarioId: string) {
       weapon: opts.weapon,
       shipShot: opts.shipShot,
       deckTargets: opts.deckTargets,
+      deckLayout: opts.deckLayout,
       snapshot: opts.snapshot,
       targetStats: opts.targetStats,
       markers: [],
@@ -329,6 +344,14 @@ export function useMagicCast(scenarioId: string) {
 
   const clearMarkers = useCallback(() => setMarkers([]), [setMarkers]);
 
+  /** Game Master drag: update the deck hero marker positions on every client. */
+  const setDeckLayout = useCallback((deckLayout: DeckMarkerPosition[]) => {
+    const current = castRef.current;
+    if (!current) return;
+    setCast({ ...current, deckLayout });
+    send({ type: 'deck-layout', id: current.id, deckLayout });
+  }, [send]);
+
   /** Update one marker's covered-troop count (the "Troops affected" stepper). */
   const overrideMarkerCount = useCallback((index: number, affectedCount: number) => {
     const current = castRef.current;
@@ -364,5 +387,5 @@ export function useMagicCast(scenarioId: string) {
     send({ type: 'resolve', id: current.id, result });
   }, [send]);
 
-  return { cast, openCast, cancelCast, placeMarker, clearMarkers, overrideMarkerCount, rotateArea, setSave, sendResolve };
+  return { cast, openCast, cancelCast, placeMarker, clearMarkers, setDeckLayout, overrideMarkerCount, rotateArea, setSave, sendResolve };
 }

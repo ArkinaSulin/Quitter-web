@@ -382,6 +382,16 @@ Ship weapons targeting a deck hero use the same war-machine AC +2 and apply
 damage directly to the hero (no ship DT/components), handled by
 `resolveShipShot` in `ScenarioMap`.
 
+A hero's or unit's **damage area spell** aimed at a deck hero uses the same deck
+window as an area ship weapon: every exposed deck hero is placed on the one
+window line, each covered hero makes its own save against the shared roll, and
+the caster spends one action. The caster's weapon and upcast Damage are chosen in
+the single ship-deck target window; the old second weapon picker is gone.
+*Example:* a 10-ft radius spell on a deck with four exposed heroes covers two;
+only those two save and take damage. *Justification:* the area physically covers
+the deck, so the effect must reach every hero it covers, and the chosen weapon
+must be the one that resolves.
+
 ## Attack cap (units AND heroes)
 
 `units.attacks_used` counts every ATTACK command (+1 incl. free-action, charge,

@@ -49,6 +49,19 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Deck AoE window, single ship-deck picker, GM marker drag (2026-12-13)**:
+  dragging a hero/unit onto an enemy ship opens one prompt (weapon + upcast
+  Damage + `Attack ship` / one `Attack <hero>` per exposed deck hero); clicking a
+  hero resolves with the chosen weapon/damage instead of opening a second weapon
+  picker, and upcast applies to hero/unit casts at the hull and deck heroes (not
+  ship weapons). A hero/unit damage area spell at a deck covers **every exposed
+  deck hero** in the deck window (each saves separately). The deck window draws
+  each hero as a compact team-coloured marker in one stretched line (no token
+  boxes); the Game Master can drag markers before the first blast (synced),
+  with **Reset positions**. Shared save/damage logic lives in `deckMagic.ts`
+  (+tests). **Files:** `deckMagic.ts`, `ScenarioMap.tsx`, `useCombatActions.ts`,
+  `useCastActions.ts`, `MagicCastModal.tsx`, `useMagicCast.ts`, docs/dev/{08,21}.
+  No migration.
 - **Deck heroes attack, exposed deck targets, deck magic window (2026-12-13)**:
   a ship-card hero attacks from the ship's live hex/elevation (one hero action,
   no card step/reload). Dragging the token attacks an enemy unit/hero, fires at

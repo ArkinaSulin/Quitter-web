@@ -694,6 +694,20 @@ can be targeted by land units, other ships and other deck heroes.
   formation has no ranged retaliation).
 - A ship-target picker lists **Attack ship** plus one **Attack <hero>** per
   exposed deck hero whenever at least one is aboard.
+- The ship-target picker is the only weapon prompt: it shows the weapon select
+  **and an upcast Damage field** (leading die count), then the target buttons
+  resolve with that weapon and damage. Clicking a deck hero no longer opens a
+  second weapon picker; "Attack ship" uses the same upcast dice. Upcasting is for
+  **hero/unit casts aimed at a ship or deck**, not for ship-mounted weapon cards.
+  A single reaching spell weapon still opens the picker so its upcast field is
+  reachable; a mundane single-weapon shot fires directly.
+  *Justification:* the old flow asked the same question twice (weapon in the
+  target picker, then weapon again in the attack picker) and the second answer
+  could disagree with the first. One window keeps the chosen weapon and the
+  target together, and lets a caster upcast at the ship the same way as at a
+  unit. *Example:* a deck caster picks `(m) Burning hands` and raises Damage to
+  `3d6`; clicking `Attack Shrike J` fires that spell at the hull, and clicking
+  `Attack Aria F` fires it at that deck hero.
 - An **area/magic ship weapon** aimed at a deck rolls its to-hit against the
   chosen primary hero (war-machine AC +2). On a hit the magic window places
   **every exposed deck hero** in one horizontally stretched line across the
@@ -701,6 +715,19 @@ can be targeted by land units, other ships and other deck heroes.
   its own save and takes the rolled damage; hull/component/crew damage is not
   applied. The blast marker records the covered hero ids so every client
   resolves the same targets.
+- A **hero-cast damage area spell** aimed at a deck hero uses the same deck
+  window and covers **every exposed deck hero**, not just the clicked hero. Each
+  covered hero saves separately against the shared roll; the caster spends one
+  action and each damaged hero routs or is downed individually. *Justification:*
+  an area effect physically covers the deck, so it must not magically stop at
+  one hero. *Example:* a 10-ft radius spell dropped on a deck with four exposed
+  heroes covers two of them; only those two save and take damage.
+- The deck window draws each exposed hero as one **compact team-coloured marker**
+  with the name below, in a single stretched line (no per-hero token box), so all
+  heroes stay on the one screen. The **Game Master may drag the markers** before
+  the first blast; positions are broadcast to every client so the caster places
+  the same blast. **Reset positions** restores the automatic line. The positions
+  lock once the first blast marker is placed.
 - A hero downed on deck stays aboard at 0 HP; it does not fall to the ground or
   flee the map.
 

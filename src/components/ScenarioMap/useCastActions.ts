@@ -15,6 +15,7 @@ import { heroAuraBonus } from '@/packages/units';
 import { useMagicCast } from '@/hooks/useMagicCast';
 import type { MagicCastState } from '@/hooks/useMagicCast';
 import { ExecuteFn, routeUnit } from './routeUnit';
+import { resolveDeckHeroDamage } from './deckMagic';
 
 interface CastActionsDeps {
   magicCast: ReturnType<typeof useMagicCast>;
@@ -44,6 +45,99 @@ export function useCastActions(deps: CastActionsDeps) {
 
   // Over-budget spell resolve (soft enforcement): caster has no actions left.
   const [pendingCastOverBudget, setPendingCastOverBudget] = useState(false);
+
+  /** Resolve a caster's deck area window: every covered exposed deck hero makes
+   *  its own save against the shared roll. The caster spends one action, then
+   *  each damaged hero routs or goes down individually. */
+  const resolveDeckCast = useCallback(async (cast: MagicCastState, caster: Unit) => {
+    const noSave = cast.saveStat === 'none';
+    const profiles = (cast.deckTargets ?? []).flatMap(entry => {
+      const hero = units.find(u => u.id === entry.unitId && !u.isDeleted);
+      if (!hero) return [];
+      const flags = saveRollFlags(hero);
+      const saveMode: 'advantage' | 'disadvantage' | 'normal' = flags.advantage && !flags.disadvantage
+        ? 'advantage'
+        : flags.disadvantage && !flags.advantage ? 'disadvantage' : 'normal';
+      const saveBonus = (noSave ? 0 : (entry.stats[cast.saveStat.toLowerCase() as keyof typeof entry.stats] ?? 0))
+        + effectSaveBonus(hero)
+        + heroAuraBonus(hero, units, alliances).save;
+      return [{
+        unitId: hero.id,
+        name: hero.unitName,
+        saveBonus,
+        saveMode,
+        troopHp: hero.troopHp,
+        currentUnitHp: hero.currentUnitHp,
+        currentTroopCount: hero.currentTroopCount,
+        level: hero.level,
+      }];
+    });
+    const deckDamage = resolveDeckHeroDamage({
+      markers: cast.markers,
+      profiles,
+      damageDice: cast.weapon.damageDice,
+      saveDC: cast.saveDC,
+      halfOnSave: cast.halfOnSave,
+      noSave,
+      killerUnitId: caster.id,
+      label: cast.weapon.name,
+      rng: Math.random,
+    });
+    if (deckDamage.lines.length === 0) {
+      addError('Place the blast over at least one exposed deck hero.');
+      return;
+    }
+
+    const subSteps: SubStep[] = [];
+    const casterChanges: UnitChange[] = [];
+    if (!cast.weapon.freeAction) {
+      casterChanges.push({ field: 'actionsAvailable', from: caster.actionsAvailable, to: caster.actionsAvailable - 1 });
+    }
+    if (cast.reaction) {
+      casterChanges.push({ field: 'archerReactionUsed', from: caster.archerReactionUsed ?? false, to: true });
+      casterChanges.push({ field: 'attacksUsed', from: caster.attacksUsed ?? 0, to: (caster.attacksUsed ?? 0) + 1 });
+    }
+    if (casterChanges.length > 0) {
+      subSteps.push({
+        type: 'CAST',
+        description: `${caster.unitName} ${cast.reaction ? 'reacted with' : 'spent an action casting'} ${cast.weapon.name}`,
+        unitId: caster.id,
+        changes: casterChanges,
+      });
+    }
+    subSteps.push(...deckDamage.steps);
+    const affectedHeroes = new Set(deckDamage.hits.map(hit => hit.unitId)).size;
+    const heroWord = affectedHeroes === 1 ? 'hero' : 'heroes';
+    const markerNote = cast.markers.length > 1 ? `${cast.markers.length} markers, ` : '';
+    const saveNote = noSave ? ' (no save)' : `, ${deckDamage.saved.size} saved, ${deckDamage.failed.size} failed`;
+    const desc = `${caster.unitName} casts ${cast.weapon.name} on ${cast.targetUnitName} - base ${deckDamage.totalBase}, ${markerNote}${affectedHeroes} ${heroWord} affected${saveNote} - ${deckDamage.totalDamage} total damage (${deckDamage.downed.size} downed)`;
+    await execute('CAST', subSteps, desc, { verboseMessage: desc });
+
+    // Morale: a surviving damaged hero may rout; a downed hero stays on deck.
+    const lastHit = new Map<string, (typeof deckDamage.hits)[number]>();
+    for (const hit of deckDamage.hits) lastHit.set(hit.unitId, hit);
+    for (const hit of Array.from(lastHit.values())) {
+      const hero = units.find(u => u.id === hit.unitId && !u.isDeleted);
+      if (!hero) continue;
+      const killed = hit.toHp <= 0;
+      const modUnit = { ...hero, currentUnitHp: hit.toHp };
+      const effMod = modUnit.currentMoraleModifier + computeEffectiveMoraleModifier(modUnit, units, alliances, formationsMap[hero.currentFormation] ?? null);
+      const routed = !killed && shouldRout(modUnit, units, alliances, formationsMap[hero.currentFormation] ?? null);
+      if (routed || killed) {
+        await routeUnit(execute, hero, killed ? 'downed by magic' : `morale ${modUnit.baseMorale + effMod} after magic`, killed, caster.id, 0, units);
+      }
+    }
+
+    magicCast.sendResolve({
+      baseDamage: deckDamage.totalBase,
+      totalDamage: deckDamage.totalDamage,
+      troopsKilled: deckDamage.downed.size,
+      newHp: 0,
+      savedCount: deckDamage.saved.size,
+      failedCount: deckDamage.failed.size,
+      description: desc,
+    });
+  }, [units, alliances, formationsMap, execute, addError, magicCast]);
 
   // Resolve an area spell: roll weapon damage + per-troop saving throws, apply the
   // damage through the command engine (undoable), then run morale/rout like combat.
@@ -78,6 +172,12 @@ export function useCastActions(deps: CastActionsDeps) {
     if (cast.weapon.isHealing ? casterGroup !== targetGroup : casterGroup === targetGroup) {
       addError(`${caster.unitName} cannot ${cast.weapon.isHealing ? 'heal' : 'target'} ${target.unitName} - ${cast.weapon.isHealing ? 'different' : 'same'} alliance`);
       magicCast.cancelCast();
+      return;
+    }
+
+    // Deck area cast: every covered exposed deck hero resolves separately.
+    if (cast.deckTargets?.length) {
+      await resolveDeckCast(cast, caster);
       return;
     }
 
@@ -237,7 +337,7 @@ export function useCastActions(deps: CastActionsDeps) {
       failedCount,
       description: desc,
     });
-  }, [magicCast, units, alliances, formationsMap, isGM, playerId, execute, addError, resolveShipAreaCast]);
+  }, [magicCast, units, alliances, formationsMap, isGM, playerId, execute, addError, resolveShipAreaCast, resolveDeckCast]);
 
   const requestResolveCast = useCallback(() => {
     const cast = magicCast.cast;

@@ -1,12 +1,13 @@
 // src/components/ScenarioMap/MagicCastModal.tsx
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SizeCategory, Formation } from '@/types/gameProtocol';
-import { drawSpellCastToken, computeSpellCastLayout } from '@/components/TokenRenderer/drawToken';
-import { MagicCastState, MagicCircle } from '@/hooks/useMagicCast';
-import { SaveStat, SAVE_STATS, AreaShape } from '@/packages/units';
+import { drawSpellCastToken, computeSpellCastLayout, drawTeamShape } from '@/components/TokenRenderer/drawToken';
+import { MagicCastState, MagicCircle, type DeckMarkerPosition, type MagicDeckTarget } from '@/hooks/useMagicCast';
+import { SaveStat, SAVE_STATS, AreaShape, TEAM_COLORS, TEAM_SHAPES, Team } from '@/packages/units';
 import { WindowFrame } from '@/components/shared/WindowFrame';
+import { deckMarkerLayout, deckMarkerSize } from './deckMagic';
 
 export const MAGIC_CANVAS_WIDTH = 400;
 export const MAGIC_CANVAS_HEIGHT = 300;
@@ -78,6 +79,8 @@ interface MagicCastModalProps {
   onCancel: () => void;
   onPlaceMarker: (circle: MagicCircle, affectedCount: number, affectedIds?: string[]) => void;
   onClearMarkers: () => void;
+  /** Game Master drag: broadcast the deck hero marker positions. */
+  onSetDeckLayout: (layout: DeckMarkerPosition[]) => void;
   onRotate: (rotation: number) => void;
   onOverrideMarkerCount: (index: number, n: number) => void;
   onSetSave: (patch: { saveStat?: SaveStat | 'none'; saveDC?: number; halfOnSave?: boolean }) => void;
@@ -85,22 +88,41 @@ interface MagicCastModalProps {
 }
 
 /**
- * Deck magic window: exposed heroes stand in one horizontally stretched line
- * across the middle, in arrival order. Each gets a compact token box; the token
- * size shrinks as the line fills so every hero stays on canvas.
+ * Deck magic window: each exposed hero is one compact team-coloured marker in a
+ * single horizontal line (a stretched line formation). The marker size is fitted
+ * to the count so every hero stays on the one canvas.
  */
-function deckHeroLayout(count: number): { x: number; y: number; w: number; h: number }[] {
-  const n = Math.max(1, count);
-  const slot = MAGIC_CANVAS_WIDTH / n;
-  const w = Math.min(120, slot * 0.72);
-  const h = w * 0.8;
-  const y = MAGIC_CANVAS_HEIGHT / 2;
-  return Array.from({ length: n }, (_, i) => ({
-    x: slot * (i + 0.5),
-    y,
-    w,
-    h,
-  }));
+function drawDeckHeroMarker(
+  ctx: CanvasRenderingContext2D,
+  target: MagicDeckTarget,
+  cx: number,
+  cy: number,
+  size: number,
+): void {
+  const team = (target.snapshot.team || 'black') as Team;
+  const color = TEAM_COLORS[team] || '#333333';
+  const radius = size / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 2, 0, 2 * Math.PI);
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, 2 * Math.PI);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.stroke();
+  ctx.restore();
+  drawTeamShape(ctx, cx, cy, size * 0.62, TEAM_SHAPES[team] || 'square', '#ffffff', 0.9);
+  ctx.save();
+  ctx.font = '11px ui-sans-serif, system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#e5e7eb';
+  ctx.fillText(target.name, cx, cy + radius + 4);
+  ctx.restore();
 }
 
 function hashString(str: string): number {
@@ -216,6 +238,7 @@ export function MagicCastModal({
   onCancel,
   onPlaceMarker,
   onClearMarkers,
+  onSetDeckLayout,
   onRotate,
   onOverrideMarkerCount,
   onSetSave,
@@ -231,6 +254,19 @@ export function MagicCastModal({
   const dimensionFraction = (cast.weapon.magicDimension || 0) / 25 * HEX_RADIUS_FRACTION * SPELL_RADIUS_SCALE;
 
   const seed = hashString(cast.id);
+  const isDeckWindow = !!cast.deckTargets?.length;
+  const autoLayout = useMemo(
+    () => deckMarkerLayout((cast.deckTargets ?? []).map(t => t.unitId)),
+    [cast.deckTargets],
+  );
+  const [dragLayout, setDragLayout] = useState<DeckMarkerPosition[] | null>(null);
+  const layout = dragLayout ?? (cast.deckLayout?.length ? cast.deckLayout : autoLayout);
+  const layoutById = useMemo(() => new Map(layout.map(p => [p.unitId, p])), [layout]);
+  const markerSize = deckMarkerSize(layout.length, MAGIC_CANVAS_WIDTH);
+  const markerRadius = markerSize / 2;
+  const canDrag = isGM && isDeckWindow && !cast.resolved && cast.markers.length === 0;
+  const dragRef = useRef<{ unitId: string; layout: DeckMarkerPosition[]; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
 
   // Re-draw the token + circle whenever relevant state changes.
   useEffect(() => {
@@ -241,27 +277,9 @@ export function MagicCastModal({
 
     ctx.clearRect(0, 0, MAGIC_CANVAS_WIDTH, MAGIC_CANVAS_HEIGHT);
     if (cast.deckTargets?.length) {
-      const boxes = deckHeroLayout(cast.deckTargets.length);
       cast.deckTargets.forEach((target, index) => {
-        const box = boxes[index];
-        drawSpellCastToken({
-          snapshot: target.snapshot,
-          ctx,
-          x: box.x,
-          y: box.y,
-          width: box.w,
-          height: box.h,
-          seed: seed + index * 97,
-          sizeCategories,
-          formationsMap,
-        });
-        ctx.save();
-        ctx.font = '11px ui-sans-serif, system-ui';
-        ctx.fillStyle = '#e5e7eb';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillText(target.name, box.x, box.y + box.h / 2 + 4);
-        ctx.restore();
+        const pos = layoutById.get(target.unitId) ?? autoLayout[index] ?? { unitId: target.unitId, x: 0.5, y: 0.5 };
+        drawDeckHeroMarker(ctx, target, pos.x * MAGIC_CANVAS_WIDTH, pos.y * MAGIC_CANVAS_HEIGHT, markerSize);
       });
     } else {
       drawSpellCastToken({
@@ -285,19 +303,28 @@ export function MagicCastModal({
     if (preview) {
       drawAreaShape(ctx, areaShape, cast.rotation, preview.cx * MAGIC_CANVAS_WIDTH, preview.cy * MAGIC_CANVAS_HEIGHT, preview.r * MAGIC_CANVAS_WIDTH);
     }
-  }, [cast.markers, cast.maxMarkers, cast.rotation, hover, canPlace, seed, sizeCategories, formationsMap, areaShape, cast.deckTargets]);
+  }, [cast.markers, cast.maxMarkers, cast.rotation, hover, canPlace, seed, sizeCategories, formationsMap, areaShape, cast.deckTargets, layoutById, autoLayout, markerSize]);
 
   const countCovered = useCallback((cxPx: number, cyPx: number): { count: number; ids?: string[] } => {
     const rPx = dimensionFraction * MAGIC_CANVAS_WIDTH;
     if (cast.deckTargets?.length) {
-      const boxes = deckHeroLayout(cast.deckTargets.length);
       const ids: string[] = [];
       cast.deckTargets.forEach((target, index) => {
-        const box = boxes[index];
-        const { positions } = computeSpellCastLayout(target.snapshot, box.w, box.h, seed + index * 97, sizeCategories, formationsMap);
-        const covered = positions.some(p => !p.isDead
-          && pointInArea(areaShape, cast.rotation, cxPx, cyPx, rPx, box.x - box.w / 2 + p.x, box.y - box.h / 2 + p.y));
-        if (covered) ids.push(target.unitId);
+        const pos = layoutById.get(target.unitId) ?? autoLayout[index] ?? { unitId: target.unitId, x: 0.5, y: 0.5 };
+        const tx = pos.x * MAGIC_CANVAS_WIDTH;
+        const ty = pos.y * MAGIC_CANVAS_HEIGHT;
+        // Treat the compact marker as a small disc so a blast grazing its edge
+        // still covers the hero.
+        const samples: [number, number][] = [
+          [tx, ty],
+          [tx - markerRadius * 0.7, ty],
+          [tx + markerRadius * 0.7, ty],
+          [tx, ty - markerRadius * 0.7],
+          [tx, ty + markerRadius * 0.7],
+        ];
+        if (samples.some(([px, py]) => pointInArea(areaShape, cast.rotation, cxPx, cyPx, rPx, px, py))) {
+          ids.push(target.unitId);
+        }
       });
       return { count: ids.length, ids };
     }
@@ -308,7 +335,7 @@ export function MagicCastModal({
       if (pointInArea(areaShape, cast.rotation, cxPx, cyPx, rPx, p.x, p.y)) count += 1;
     }
     return { count };
-  }, [cast.snapshot, cast.deckTargets, seed, dimensionFraction, sizeCategories, formationsMap, areaShape, cast.rotation]);
+  }, [cast.snapshot, cast.deckTargets, seed, dimensionFraction, sizeCategories, formationsMap, areaShape, cast.rotation, layoutById, autoLayout, markerRadius]);
 
   const handleCanvasMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!canPlace || cast.resolved) return;
@@ -324,7 +351,63 @@ export function MagicCastModal({
     });
   }, [canPlace, cast.resolved, dimensionFraction]);
 
+  const handleCanvasPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!canDrag) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * (MAGIC_CANVAS_WIDTH / rect.width);
+    const py = (e.clientY - rect.top) * (MAGIC_CANVAS_HEIGHT / rect.height);
+    const hit = cast.deckTargets?.find((target, index) => {
+      const pos = layoutById.get(target.unitId) ?? autoLayout[index];
+      if (!pos) return false;
+      return Math.hypot(px - pos.x * MAGIC_CANVAS_WIDTH, py - pos.y * MAGIC_CANVAS_HEIGHT) <= markerRadius + 6;
+    });
+    if (!hit) {
+      suppressClickRef.current = false;
+      return;
+    }
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    const base = layout.map(p => ({ ...p }));
+    dragRef.current = { unitId: hit.unitId, layout: base, moved: false };
+    setDragLayout(base);
+  }, [canDrag, cast.deckTargets, layoutById, autoLayout, markerRadius, layout]);
+
+  const handleCanvasPointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * (MAGIC_CANVAS_WIDTH / rect.width);
+    const py = (e.clientY - rect.top) * (MAGIC_CANVAS_HEIGHT / rect.height);
+    const x = Math.min(0.97, Math.max(0.03, px / MAGIC_CANVAS_WIDTH));
+    const y = Math.min(0.86, Math.max(0.14, py / MAGIC_CANVAS_HEIGHT));
+    const next = drag.layout.map(p => (p.unitId === drag.unitId ? { ...p, x, y } : p));
+    drag.layout = next;
+    drag.moved = true;
+    setDragLayout(next);
+  }, []);
+
+  const handleCanvasPointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    if (drag.moved) {
+      suppressClickRef.current = true;
+      onSetDeckLayout(drag.layout);
+    }
+    setDragLayout(null);
+    const canvas = canvasRef.current;
+    if (canvas?.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+  }, [onSetDeckLayout]);
+
   const handleCanvasClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
     if (!canPlace || cast.resolved) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -354,7 +437,6 @@ export function MagicCastModal({
   const okDisabled = !canEdit || cast.resolved || cast.markers.length === 0 || totalAffected <= 0;
   const savedCount = cast.result?.savedCount ?? 0;
   const failedCount = cast.result?.failedCount ?? 0;
-  const isDeckWindow = !!cast.deckTargets?.length;
   const saveStatKey = cast.saveStat === 'none' ? null : cast.saveStat.toLowerCase() as keyof typeof cast.targetStats;
   const deckSaveList = isDeckWindow && saveStatKey
     ? (cast.deckTargets ?? []).map(t => `${t.name} ${t.stats[saveStatKey] >= 0 ? '+' : ''}${t.stats[saveStatKey]}`).join(', ')
@@ -389,6 +471,10 @@ export function MagicCastModal({
             className="w-full h-auto rounded bg-black/40 cursor-crosshair"
             onMouseMove={handleCanvasMouseMove}
             onClick={handleCanvasClick}
+            onPointerDown={handleCanvasPointerDown}
+            onPointerMove={handleCanvasPointerMove}
+            onPointerUp={handleCanvasPointerUp}
+            onPointerCancel={handleCanvasPointerUp}
             onWheel={handleCanvasWheel}
             onMouseLeave={handleCanvasLeave}
           />
@@ -423,7 +509,20 @@ export function MagicCastModal({
                 Clear
               </button>
             )}
+            {canDrag && (
+              <button
+                onClick={() => { setDragLayout(null); onSetDeckLayout(autoLayout); }}
+                className="px-2 py-1 rounded text-xs bg-gray-700 hover:bg-gray-600 text-white"
+              >
+                Reset positions
+              </button>
+            )}
           </div>
+          {canDrag && (
+            <div className="text-[11px] text-gray-500">
+              Game Master: drag a hero marker to reposition it before placing the blast.
+            </div>
+          )}
           {cast.maxMarkers > 1 && !cast.resolved && (
             <div className="text-[11px] text-gray-500">
               Click the map to place up to {cast.maxMarkers} markers (one per attack or hit); placing more replaces the oldest

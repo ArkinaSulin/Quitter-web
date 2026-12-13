@@ -1,5 +1,39 @@
 # QuiTTER Changelog
 
+## Deck AoE window, single ship-deck picker, GM marker drag (2026-12-13)
+**Files:** src/components/ScenarioMap/{ScenarioMap.tsx,useCombatActions.ts,useCastActions.ts,MagicCastModal.tsx,deckMagic.ts,deckMagic.test.ts}, src/hooks/useMagicCast.ts, docs/dev/{08,21,changelog}.md, AGENTS.md
+
+- **One ship-deck window.** Dragging a hero or unit onto an enemy ship opens a
+  single prompt with the weapon select, the upcast **Damage** field, and one
+  target button per exposed deck hero plus **Attack ship**. The second weapon
+  picker (`pendingAttackChoice`) is no longer opened for a deck target; clicking
+  a hero resolves immediately with the chosen weapon and damage. The upcast
+  applies to hero/unit casts at the ship hull and at deck heroes (ship-mounted
+  weapons keep their authored damage). A single reaching spell weapon still opens
+  the prompt so the upcast field is reachable; a mundane single-weapon shot fires
+  directly. *Justification:* the old flow asked for the weapon twice and the
+  second answer could differ from the first. *Example:* pick `(m) Burning hands`
+  + `3d6`, then click `Attack Aria F` - that hero (and, for an area spell, every
+  covered exposed hero) saves against `3d6`.
+- **Caster AoE covers the whole deck.** A hero/unit damage area spell aimed at a
+  deck target now opens the deck magic window with **every exposed deck hero**,
+  not just the clicked hero. Each covered hero saves separately against the
+  shared roll; the caster spends one action and each hero routs or is downed
+  individually. *Example:* a 10-ft radius spell on a deck with four exposed
+  heroes covers two; only those two save and take damage.
+- **Compact line markers + Game Master drag.** The deck window draws each exposed
+  hero as one compact team-coloured marker with its name below, in one stretched
+  horizontal line (no per-hero token box) so all heroes fit on the one screen.
+  The Game Master can drag the markers before the first blast; positions are
+  broadcast through the magic-cast channel so the caster sees the same layout.
+  **Reset positions** restores the automatic line; positions lock once the first
+  blast marker is placed. *Justification:* four token boxes read as four separate
+  screens, and the deck's physical spacing should decide who an area covers.
+- Extracted the shared deck target/save/damage logic to
+  `src/components/ScenarioMap/deckMagic.ts` (used by both ship weapons and caster
+  spells) with unit tests for the shared roll, half-on-save, multi-marker
+  accumulation and downed heroes. No migration.
+
 ## Deck heroes attack, exposed deck targets, deck magic window (2026-12-13)
 **Files:** src/packages/ships/lib/shipAccess.ts, src/packages/combat/lib/{unitCombat,spellDamage}.ts, src/components/ScenarioMap/{ScenarioMap,useCombatActions,MagicCastModal}.tsx, src/components/ScenarioMap/routeUnit.ts, src/hooks/useMagicCast.ts, src/components/{ShipRenderer/ShipLayout,ScenarioMap/ShipWindow,ScenarioMap/ShipTooltip}.tsx, docs/dev/{08,21,changelog}.md, AGENTS.md
 

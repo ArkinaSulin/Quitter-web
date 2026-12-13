@@ -18,7 +18,7 @@ import { nextLowerFormation } from '@/packages/movement';
 import { isUnitRouted, computeEffectiveMoraleModifier, shouldRout, computeThreatRating, isInKillZone, isHeroMoraleBoostEnabled, isZocPursuitEnabled, withCombatantSnapshots } from '@/packages/morale';
 import { isHostile, sameAlliance, allianceOf, facingToward } from '@/packages/primitives';
 import { FISTS_WEAPON, isMeleeWeapon, findFirstMeleeWeaponIndex, isMeleeReachable, computeWeaponSwitchAc, attackKind, canWeaponAttack, defaultAttackWeaponIndex, isRangedCapableWeapon } from '@/packages/combat';
-import { unitCombatPosition, type ShipOriginSource } from '@/packages/ships';
+import { unitCombatPosition, shipExposedDeckHeroes, type ShipRuntime } from '@/packages/ships';
 import { meleeElevationFor, flyingFormationCap, flyMax, moveBudgetUnit, parseClimbTo, isAirborne, computeMoveBudget, computeHeroMoveBudget, structureClimbPerStep10, passengerDrain } from '@/packages/movement';
 import { isSwooping } from '@/packages/combat';
 import { stageDamage } from '@/packages/combat';
@@ -41,6 +41,8 @@ import { ExecuteFn, routeUnit } from './routeUnit';
 import { PendingAttack, PendingAttackCap, PendingChargeAttack, PendingChargeThrough, PendingWeaponSwitch } from './SoftEnforcementModals';
 import { climbScatterStep } from './climbScatter';
 import { useMagicCast } from '@/hooks/useMagicCast';
+import { deckMagicTargets } from './deckMagic';
+import { shipDisplayName } from './shipLabels';
 
 /** Synthetic unit effects carrying a hex structure's aura flags so the combat
  *  roll-mode reader picks them up (tower: occupant advantage / attacker cover). */
@@ -113,7 +115,7 @@ interface CombatActionsDeps {
   /** Axial playable radius; off-grid tokens are out of play. */
   gridRadius?: number;
   /** Placed ships: a boarded hero attacks from its ship's hex/elevation. */
-  ships?: readonly ShipOriginSource[];
+  ships?: readonly ShipRuntime[];
 }
 
 export function useCombatActions(deps: CombatActionsDeps) {
@@ -1613,7 +1615,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
         casterUnitId: attacker.id,
         targetUnitId: target.id,
         targetUnitName: target.unitName,
-        weapon,
+        weapon: opts?.damageDice ? { ...weapon, damageDice: opts.damageDice } : weapon,
         snapshot: {
           team: target.team,
           currentFormation: target.currentFormation,
@@ -1655,13 +1657,24 @@ export function useCombatActions(deps: CombatActionsDeps) {
         mountId: target.mountId,
         flySpeed: target.flySpeed ?? 0,
       };
+      // Upcast: the picker's leading damage-die count overrides the authored dice.
+      const castWeapon = opts?.damageDice ? { ...weapon, damageDice: opts.damageDice } : weapon;
+      // A damage spell aimed at a deck hero covers EVERY exposed deck hero in the
+      // single deck window (each saves separately). Healing stays single-target.
+      const targetShip = deckTarget
+        ? ships.find(s => s.id === target.attachedToShipId && !s.isDeleted)
+        : undefined;
+      const exposedHeroes = !weapon.isHealing && targetShip
+        ? shipExposedDeckHeroes(targetShip, units)
+        : [];
+      const deckTargets = exposedHeroes.length > 0 ? deckMagicTargets(exposedHeroes) : undefined;
       magicCast.openCast({
         casterId: playerId,
         casterName: playerName,
         casterUnitId: attacker.id,
         targetUnitId: target.id,
-        targetUnitName: target.unitName,
-        weapon,
+        targetUnitName: deckTargets && targetShip ? `${shipDisplayName(targetShip)} deck` : target.unitName,
+        weapon: castWeapon,
         snapshot,
         targetStats: {
           str: target.strSav ?? 0,
@@ -1671,6 +1684,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
           wis: target.wisSav ?? 0,
           cha: target.chaSav ?? 0,
         },
+        ...(deckTargets ? { deckTargets } : {}),
         // An area spell with N attacks places up to N blast shapes (FIFO above N).
         maxMarkers: Math.max(1, weapon.numberOfAttacks ?? 1),
       });
