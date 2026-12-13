@@ -661,6 +661,49 @@ the two numbers. White text with a black outline; size scales with the ship
 image/zoom (roughly double the old stern-label size), so it stays proportional to
 the grid. Hidden ships dim with the image for the DM.
 
+### Deck heroes and exposed deck targets
+
+A boarded hero attacks from the **ship's live hex/elevation**, never its stale
+stored `hex` (boarding and ship movement do not rewrite it). One attack costs
+one hero action; it is not a ship-card action, so it spends no reload or card
+step. In wildspace the existing on-ship hero step gate still applies.
+
+Dragging a hero token from a ship card onto the map:
+
+- enemy unit/hero -> its normal attack pipeline, forced to **ranged only** if the
+  target is on a deck;
+- enemy ship -> the hero's own weapon vs the ship (existing unit->ship rules;
+  Personal-class weapons deal no hull damage);
+- **Shift + drop** on a wall/gate/tower -> the normal structure attack rules;
+- empty ground -> the existing disembark.
+
+Only living heroes on the **Deck card** are exposed. Helm, Bridge, weapon, sail
+and cargo heroes stay concealed and are only hit by the existing ship
+crew-damage roll. Exposed deck heroes are visible to every outside observer and
+can be targeted by land units, other ships and other deck heroes.
+
+- Any attack against a deck hero is **ranged only** (no melee, even at
+  adjacency). The ship deck gives **half cover, +2 AC**, maxed with other cover
+  (never stacking).
+- Ship weapons treat a deck hero as a war-machine target: **unarmoured base AC**
+  (no armour, shield, formation or aura) **+2 deck cover**. The shot hits the
+  hero directly - no hull/component/crew/cargo damage and no AC-to-DT gate - and
+  all its attacks go at that hero. It still spends reload, card step and payer
+  action. A grapple weapon cannot target people.
+- A hero's deck target cannot retaliate against the ranged attack (Hero
+  formation has no ranged retaliation).
+- A ship-target picker lists **Attack ship** plus one **Attack <hero>** per
+  exposed deck hero whenever at least one is aboard.
+- An **area/magic ship weapon** aimed at a deck rolls its to-hit against the
+  chosen primary hero (war-machine AC +2). On a hit the magic window places
+  **every exposed deck hero** in one horizontally stretched line across the
+  middle, in arrival order (`stations[Deck].heroIds`). Each covered hero makes
+  its own save and takes the rolled damage; hull/component/crew damage is not
+  applied. The blast marker records the covered hero ids so every client
+  resolves the same targets.
+- A hero downed on deck stays aboard at 0 HP; it does not fall to the ground or
+  flee the map.
+
 ### End Step gate (wildspace)
 
 The step cannot pass while a non-destroyed, piloted ship of the current alliance

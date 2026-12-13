@@ -1,5 +1,27 @@
 # QuiTTER Changelog
 
+## Deck heroes attack, exposed deck targets, deck magic window (2026-12-13)
+**Files:** src/packages/ships/lib/shipAccess.ts, src/packages/combat/lib/{unitCombat,spellDamage}.ts, src/components/ScenarioMap/{ScenarioMap,useCombatActions,MagicCastModal}.tsx, src/components/ScenarioMap/routeUnit.ts, src/hooks/useMagicCast.ts, src/components/{ShipRenderer/ShipLayout,ScenarioMap/ShipWindow,ScenarioMap/ShipTooltip}.tsx, docs/dev/{08,21,changelog}.md, AGENTS.md
+
+- A hero on a ship card attacks from the **ship's live hex/elevation** (the
+  stored hero hex is stale). One hero action; no card step or reload. Dragging
+  the hero token off the ship: enemy unit/hero -> ranged hero attack; enemy ship
+  -> the hero's weapon vs the ship; **Shift + drop** -> wall/gate/tower attack;
+  empty ground -> the existing disembark.
+- Only living heroes on the **Deck card** are exposed. Station-card heroes stay
+  concealed. A ship-target picker lists **Attack ship** plus one button per
+  exposed deck hero whenever at least one is aboard. Grapple weapons never list
+  heroes.
+- Attacks against a deck hero are **ranged only**, get **+2 deck half cover**
+  (max with other cover), and Hero formation gives no ranged retaliation. Ship
+  weapons treat deck heroes as war-machine targets (unarmoured AC +2) and hit
+  directly: no hull/components/crew and no DT. Downed deck heroes stay aboard.
+- An area ship weapon aimed at a deck opens the magic window with **every
+  exposed deck hero** in one horizontal line across the middle, in arrival
+  order. Each covered hero makes its own save and takes the shared damage roll;
+  no ship hull damage. Marks record covered hero ids for all clients.
+- No migration.
+
 ## Ship ground shadow turns with facing (2026-12-13)
 **Files:** src/components/ScenarioMap/useCanvasDraw.ts, docs/dev/{21,changelog}.md, AGENTS.md
 

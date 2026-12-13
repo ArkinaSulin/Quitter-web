@@ -17,7 +17,8 @@ import { unitAttackCap } from '@/packages/combat';
 import { nextLowerFormation } from '@/packages/movement';
 import { isUnitRouted, computeEffectiveMoraleModifier, shouldRout, computeThreatRating, isInKillZone, isHeroMoraleBoostEnabled, isZocPursuitEnabled, withCombatantSnapshots } from '@/packages/morale';
 import { isHostile, sameAlliance, allianceOf, facingToward } from '@/packages/primitives';
-import { FISTS_WEAPON, isMeleeWeapon, findFirstMeleeWeaponIndex, isMeleeReachable, computeWeaponSwitchAc, attackKind, canWeaponAttack, defaultAttackWeaponIndex } from '@/packages/combat';
+import { FISTS_WEAPON, isMeleeWeapon, findFirstMeleeWeaponIndex, isMeleeReachable, computeWeaponSwitchAc, attackKind, canWeaponAttack, defaultAttackWeaponIndex, isRangedCapableWeapon } from '@/packages/combat';
+import { unitCombatPosition, type ShipOriginSource } from '@/packages/ships';
 import { meleeElevationFor, flyingFormationCap, flyMax, moveBudgetUnit, parseClimbTo, isAirborne, computeMoveBudget, computeHeroMoveBudget, structureClimbPerStep10, passengerDrain } from '@/packages/movement';
 import { isSwooping } from '@/packages/combat';
 import { stageDamage } from '@/packages/combat';
@@ -111,6 +112,8 @@ interface CombatActionsDeps {
   archerReactionEnabled?: boolean;
   /** Axial playable radius; off-grid tokens are out of play. */
   gridRadius?: number;
+  /** Placed ships: a boarded hero attacks from its ship's hex/elevation. */
+  ships?: readonly ShipOriginSource[];
 }
 
 export function useCombatActions(deps: CombatActionsDeps) {
@@ -141,6 +144,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     freeMove = false,
     archerReactionEnabled = false,
     gridRadius,
+    ships = [],
   } = deps;
 
   // Live roster: a long-lived callback (AI batch, resumed confirm) can hold an
@@ -168,7 +172,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     mainTarget: 'mount' | 'rider';
   } | null>(null);
 
-  const performAttack = useCallback(async (attacker: Unit, target: Unit, overBudget: boolean, options?: { isCharging?: boolean; pursuit?: boolean; chained?: boolean; opportunityAttack?: boolean; mainTarget?: 'mount' | 'rider'; onExecuted?: (steps: SubStep[]) => void; deferRouting?: boolean; prependSubSteps?: SubStep[]; damageDice?: string; attackFrom?: Hex }) => {
+  const performAttack = useCallback(async (attacker: Unit, target: Unit, overBudget: boolean, options?: { isCharging?: boolean; pursuit?: boolean; chained?: boolean; opportunityAttack?: boolean; mainTarget?: 'mount' | 'rider'; onExecuted?: (steps: SubStep[]) => void; deferRouting?: boolean; prependSubSteps?: SubStep[]; damageDice?: string; attackFrom?: Hex; forceRanged?: boolean; deckTarget?: boolean }) => {
     if (overBudget) {
       const cap = unitAttackCap();
       if ((attacker.attacksUsed ?? 0) >= cap) {
@@ -208,7 +212,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const inTargetKillZone = isInKillZone(target, attacker.hex, attacker.elevation, structureSurfaceAt(target.hex, structures, structureTemplates), structures, structureTemplates);
     const inAttackerKillZone = isInKillZone(attacker, target.hex, target.elevation, structureSurfaceAt(attacker.hex, structures, structureTemplates), structures, structureTemplates);
     const isMagicWeapon = weapon.magicDimension > 0 && !weapon.warMachine;
-    if (isAdjacent && !isMagicWeapon && (inTargetKillZone || dist < (weapon.minRange ?? 0)) && !isMeleeWeapon(weapon)) {
+    if (!options?.forceRanged && isAdjacent && !isMagicWeapon && (inTargetKillZone || dist < (weapon.minRange ?? 0)) && !isMeleeWeapon(weapon)) {
       const attackerWeapons = parseWeapons(attacker.weaponString || '');
       const meleeIdx = findFirstMeleeWeaponIndex(attackerWeapons);
       if (meleeIdx !== -1) {
@@ -219,8 +223,12 @@ export function useCombatActions(deps: CombatActionsDeps) {
         usedFists = true;
       }
     }
-    const isRanged = isMagicWeapon || !isAdjacent
-      || (isAdjacent && !inTargetKillZone && !isMeleeWeapon(weapon));
+    const isRanged = options?.forceRanged
+      ? true
+      : (isMagicWeapon || !isAdjacent
+        || (isAdjacent && !inTargetKillZone && !isMeleeWeapon(weapon)));
+    // A deck target always has half cover (+2), maxed with wall cover.
+    const deckCover = options?.deckTarget ? 2 : 0;
     // A MELEE exchange also forces the defender's melee weapon when the defender
     // is engaged frontally by the attacker.
     if (!isRanged && isAdjacent && defWeapon && defWeapon.magicDimension <= 0 && inAttackerKillZone && !isMeleeWeapon(defWeapon)) {
@@ -425,6 +433,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
       rangedBandDist,
       attackerBonus,
       defenderBonus,
+      deckCover,
     );
 
     const subSteps: SubStep[] = [];
@@ -693,9 +702,10 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // Wall cover is a per-attack modifier (not a unit stat): the display shows the
     // same cover-adjusted AC the roll uses, per strike direction (cover is maxed
     // with formation/zone cover inside effectiveAc).
+    const targetCover = Math.max(wallCoverAgainst(walls, attacker.hex, target.hex, isRanged), deckCover);
     const targetAcCovered = combatWeapon.warMachine
-      ? acVsWarMachine(effTarget, isRanged, wallCoverAgainst(walls, attacker.hex, target.hex, isRanged))
-      : effectiveAc(effTarget, formationsMap[effTarget.currentFormation] ?? null, defenderAcDir, isRanged, wallCoverAgainst(walls, attacker.hex, target.hex, isRanged), defAura.ac);
+      ? acVsWarMachine(effTarget, isRanged, targetCover)
+      : effectiveAc(effTarget, formationsMap[effTarget.currentFormation] ?? null, defenderAcDir, isRanged, targetCover, defAura.ac);
     const attackerAcCovered = combatDefWeapon?.warMachine
       ? acVsWarMachine(effAttacker, isRanged, wallCoverAgainst(walls, target.hex, attacker.hex, isRanged))
       : effectiveAc(effAttacker, formationsMap[effAttacker.currentFormation] ?? null, attackerAcDir, isRanged, wallCoverAgainst(walls, target.hex, attacker.hex, isRanged), atkAura.ac);
@@ -1347,7 +1357,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
 
   const handleAttackRequest = useCallback(async (attackerId: string, targetId: string, opts?: { forceCast?: boolean; forceAction?: boolean; weaponIndex?: number; heroJoin?: boolean; heroOverBudget?: boolean; mainTarget?: 'mount' | 'rider'; damageDice?: string }) => {
     let attacker = units.find(u => u.id === attackerId);
-    const target = units.find(u => u.id === targetId);
+    let target = units.find(u => u.id === targetId);
     if (!attacker || !target) return;
     if ((target.currentUnitHp ?? 0) <= 0) return;
     // A downed hero may be dragged for recovery, but cannot initiate attacks.
@@ -1357,6 +1367,14 @@ export function useCombatActions(deps: CombatActionsDeps) {
       addMessage(`${target.unitName} is hidden - cannot attack`);
       return;
     }
+    // A boarded hero's stored hex is stale (boarding and ship movement never
+    // update it). Resolve both sides at the ship's live hex/elevation. A target
+    // aboard a ship is an exposed deck target: ranged only, deck half cover.
+    const attackerOrigin = unitCombatPosition(attacker, ships);
+    attacker = { ...attacker, hex: attackerOrigin.hex, elevation: attackerOrigin.elevation };
+    const targetOrigin = unitCombatPosition(target, ships);
+    target = { ...target, hex: targetOrigin.hex, elevation: targetOrigin.elevation };
+    const deckTarget = !!target.attachedToShipId;
     if (!canControlUnit(attacker)) return;
     if (gridRadius != null && (!isHexOnGrid(attacker.hex, gridRadius) || !isHexOnGrid(target.hex, gridRadius))) {
       addError('Off-grid tokens are outside the playable area - they cannot be targeted or attack.');
@@ -1422,10 +1440,14 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // (a caster with many spells would flood a picker); Cancel lets the player
     // switch manually and redo the attack. None -> warn and abort.
     // Range effects only extend RANGED weapons (maxRange > 1).
+    const deckRangedWeapon = (w: Weapon) => isRangedCapableWeapon(w)
+      || ((w.magicDimension ?? 0) > 0 && !w.warMachine);
+    const deckWeaponBlocked = deckTarget && !deckRangedWeapon(weapon);
     const rangeBonus = (weapon.maxRange ?? 1) > 1 ? rangeBonusAt(attacker, groundZones) : 0;
-    if (reachDist > weapon.maxRange + rangeBonus) {
+    if (reachDist > weapon.maxRange + rangeBonus || deckWeaponBlocked) {
       const reaching = weaponIndicesReaching(attackerWeapons, attacker.activeWeaponIndex ?? 0, Math.max(1, reachDist - rangeBonus))
-        .filter(i => validateTargetAlliance(attackerGroup, targetGroup, attackerWeapons[i]) === 'ok');
+        .filter(i => validateTargetAlliance(attackerGroup, targetGroup, attackerWeapons[i]) === 'ok')
+        .filter(i => !deckTarget || deckRangedWeapon(attackerWeapons[i]));
       if (reaching.length > 1) {
         const idx = reaching[0];
         const w = attackerWeapons[idx];
@@ -1447,6 +1469,9 @@ export function useCombatActions(deps: CombatActionsDeps) {
           changes: [{ field: 'activeWeaponIndex', from: attacker.activeWeaponIndex ?? 0, to: suggestIndex }],
         }], `${attacker.unitName} switches to ${weapon.name}`);
         attacker = { ...attacker, activeWeaponIndex: suggestIndex };
+      } else if (deckWeaponBlocked) {
+        addMessage(`${attacker.unitName} can only attack a deck target with a ranged weapon`);
+        return;
       } else if (validateTargetAlliance(attackerGroup, targetGroup, weapon) === 'ok') {
         // No legal weapon reaches and the active one is a valid match: a genuine
         // range miss.
@@ -1498,7 +1523,11 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // in the kill zone the melee fallback runs (in `performAttack`). A melee
     // weapon beyond adjacency cannot reach.
     const inTargetKillZone = isInKillZone(target, attacker.hex, attacker.elevation, structureSurfaceAt(target.hex, structures, structureTemplates), structures, structureTemplates);
-    const attackType = attackKind(weapon, isAdjacent, inTargetKillZone);
+    if (deckTarget && !deckRangedWeapon(weapon)) {
+      addMessage(`${attacker.unitName} can only attack a deck target with a ranged weapon`);
+      return;
+    }
+    const attackType = deckTarget ? 'ranged' : attackKind(weapon, isAdjacent, inTargetKillZone);
     if (attackType === 'none') {
       addMessage(`${attacker.unitName} cannot reach ${target.unitName} - get within 10 ft to melee`);
       return;
@@ -1702,7 +1731,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // double-damage attack; an early attack is premature and requires confirmation.
     // A RANGED attack never qualifies for the free charge attack (it rides the
     // normal paid path below), and the charge stays active for a later melee.
-    if (attacker.isCharging && !isRangedThisAttack) {
+    if (attacker.isCharging && !isRangedThisAttack && !deckTarget) {
       if (attacker.chargeDistance < getSetting('charge_full_distance', 2)) {
         setPendingChargeAttack({ attacker, target, mainTarget: opts?.mainTarget, damageDice: opts?.damageDice });
         return;
@@ -1738,8 +1767,13 @@ export function useCombatActions(deps: CombatActionsDeps) {
         return;
       }
     }
-    await performAttack(attacker, target, false, { mainTarget: opts?.mainTarget, damageDice: opts?.damageDice });
-  }, [units, alliances, performAttack, performHeal, addMessage, addError, magicCast, playerId, playerName, formationsMap, unitMaxMP, setAttachModal, canAttackTarget, execute]);
+    await performAttack(attacker, target, false, {
+      mainTarget: opts?.mainTarget,
+      damageDice: opts?.damageDice,
+      forceRanged: deckTarget,
+      deckTarget,
+    });
+  }, [units, alliances, performAttack, performHeal, addMessage, addError, magicCast, playerId, playerName, formationsMap, unitMaxMP, setAttachModal, canAttackTarget, execute, ships, groundZones, structures, structureTemplates]);
 
   // Confirm the offered weapon switch, then resume the attack with that weapon.
   const confirmWeaponSwitch = useCallback(async () => {
@@ -1775,13 +1809,23 @@ export function useCombatActions(deps: CombatActionsDeps) {
    * then skips the direct `handleAttackRequest`).
    */
   const offerAttackChoice = useCallback((attackerId: string, targetId: string): boolean => {
-    const attacker = units.find(u => u.id === attackerId);
-    const target = units.find(u => u.id === targetId);
-    if (!attacker || !target) return false;
-    if (sameAlliance(attacker.team, target.team, alliances)) return false;
+    const foundAttacker = units.find(u => u.id === attackerId);
+    const foundTarget = units.find(u => u.id === targetId);
+    if (!foundAttacker || !foundTarget) return false;
+    if (sameAlliance(foundAttacker.team, foundTarget.team, alliances)) return false;
+    const attackerPos = unitCombatPosition(foundAttacker, ships);
+    const targetPos = unitCombatPosition(foundTarget, ships);
+    const attacker = { ...foundAttacker, hex: attackerPos.hex, elevation: attackerPos.elevation };
+    const target = { ...foundTarget, hex: targetPos.hex, elevation: targetPos.elevation };
+    const deckTarget = !!target.attachedToShipId;
+    const deckRangedWeapon = (w: Weapon) => isRangedCapableWeapon(w)
+      || ((w.magicDimension ?? 0) > 0 && !w.warMachine);
     const weapons = parseWeapons(attacker.weaponString || '');
     const bonus = rangeBonusAt(attacker, groundZones);
-    const usable = weapons.map((w, i) => ({ w, i })).filter(({ w }) => canWeaponAttack(w, attacker, target, bonus, structures, structureTemplates));
+    const usable = weapons
+      .map((w, i) => ({ w, i }))
+      .filter(({ w }) => !deckTarget || deckRangedWeapon(w))
+      .filter(({ w }) => canWeaponAttack(w, attacker, target, bonus, structures, structureTemplates));
     const rider = units.find(u => u.attachedToUnitId === targetId && !u.isDeleted && u.attachedPosition === 'rider') ?? null;
     if (usable.length <= 1 && !rider) return false;
     const weaponIndex = defaultAttackWeaponIndex(attacker.activeWeaponIndex ?? 0, usable.map(u => u.i));
@@ -1794,7 +1838,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
       mainTarget: 'rider',
     });
     return true;
-  }, [units, alliances, groundZones]);
+  }, [units, alliances, groundZones, ships, structures, structureTemplates]);
 
   const confirmAttackChoice = useCallback(() => {
     const p = pendingAttackChoice;

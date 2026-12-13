@@ -49,6 +49,20 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Deck heroes attack, exposed deck targets, deck magic window (2026-12-13)**:
+  a ship-card hero attacks from the ship's live hex/elevation (one hero action,
+  no card step/reload). Dragging the token attacks an enemy unit/hero, fires at
+  an enemy ship, Shift-drops a wall/gate/tower, or disembarks on empty ground.
+  Only living **Deck** heroes are exposed; station cards stay concealed. A ship
+  target picker offers **Attack ship** / **Attack <hero>** when any exposed hero
+  is aboard (grapple never offers people). Deck targets are ranged-only with +2
+  half cover; ship weapons use war-machine AC (unarmoured +2) and hit the hero
+  directly (no hull/DT). An area ship weapon opens the magic window with every
+  deck hero in a horizontal arrival-order line; each saves/takes the shared
+  roll. Downed deck heroes stay aboard. **Files:** `shipAccess.ts`,
+  `unitCombat.ts`, `spellDamage.ts`, `ScenarioMap.tsx`, `useCombatActions.ts`,
+  `MagicCastModal.tsx`, `useMagicCast.ts`, `routeUnit.ts`, `ShipLayout.tsx`,
+  `ShipWindow.tsx`, docs/dev/{08,21}. No migration.
 - **Ship ground shadow turns with facing (2026-12-13)**: the atmosphere
   elevation-offset shadow is drawn at the ground hex in the ship's rotated local
   frame, long along the keel (facing north = long north/south, short

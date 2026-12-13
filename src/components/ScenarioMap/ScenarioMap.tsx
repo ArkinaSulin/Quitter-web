@@ -154,6 +154,8 @@ import {
   formatShipCheckDetail,
   formatShipDamageDetail,
   formatShipMaxTargetDetail,
+  shipExposedDeckHeroes,
+  unitCombatPosition,
 } from '@/packages/ships';
 import { ShipWindow } from './ShipWindow';
 import { SpeedDeclarationPanel } from './SpeedDeclarationPanel';
@@ -186,7 +188,7 @@ import { isHostile, allianceOf, sameAlliance, facingToward, inFacingSector, HEX_
 import { canRally } from '@/packages/morale';
 import { computeVisibleHexes, computeFog, hexKey, DEFAULT_SIGHT_RADIUS, FOG_UNSEEN_GM_ALPHA, FOG_UNSEEN_PLAYER_ALPHA } from '@/packages/world';
 import { supabase } from '@/packages/infra/supabase';
-import { getFormationMultiplier, getFormationModifier, computeEffectiveMovement, getRowCapacity } from '@/packages/units';
+import { getFormationMultiplier, getFormationModifier, computeEffectiveMovement, getRowCapacity, acVsWarMachine } from '@/packages/units';
 import { computeAttackCount } from '@/packages/combat';
 import { useMagicCast } from '@/hooks/useMagicCast';
 import type { MagicCastState } from '@/hooks/useMagicCast';
@@ -205,7 +207,7 @@ import type { SaveStat } from '@/packages/units';
 import { StructureEditModal, StructureInstancePatch } from '@/components/StructureEditModal';
 import { unitAttackCap } from '@/packages/combat';
 import { newEffectKey, rangeBonusAt, saveRollFlags, effectSaveBonus } from '@/packages/effects';
-import { canWeaponAttack } from '@/packages/combat';
+import { canWeaponAttack, isRangedCapableWeapon } from '@/packages/combat';
 import { MapEntity } from '@/packages/world';
 import { getActiveGroups, advanceTurn, advanceShipStep } from '@/packages/world';
 import {
@@ -1255,6 +1257,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     weaponIndices: number[];
     /** Currently selected weapon index (never written back to the unit). */
     selectedWeaponIndex: number;
+    /** Living heroes on the target ship's open Deck (visible/targetable). */
+    exposedHeroes: Unit[];
   } | null>(null);
   const [warMachineFireMode, setWarMachineFireMode] = useState<string | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
@@ -1540,8 +1544,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const canAttackInFog = useCallback((attacker: Unit, target: Unit): boolean => {
     if (!fogOfWar || attacker.isDeleted || target.isDeleted) return true;
     const group = displayAlliances[attacker.team] || 'friendly';
-    return computeVisibleHexes(fogSightUnits, group, displayAlliances, sightRadius).has(hexKey(target.hex));
-  }, [fogOfWar, fogSightUnits, displayAlliances, sightRadius]);
+    const targetHex = unitCombatPosition(target, shipRuntime).hex;
+    return computeVisibleHexes(fogSightUnits, group, displayAlliances, sightRadius).has(hexKey(targetHex));
+  }, [fogOfWar, fogSightUnits, displayAlliances, sightRadius, shipRuntime]);
 
   // ---- GM map data (background + ground zones + structures + source map) ----
   // Whole-object writer: every save merges the CURRENT local state, so no writer
@@ -2454,7 +2459,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (!ship.hex) return;
     const deployed = !!unit.deployedWarMachine;
     const weapons = parseWeapons(unit.weaponString);
-    const indices = shipAttackWeaponIndices(unit, weapons, hexDistance(unit.hex, ship.hex));
+    const origin = unitCombatPosition(unit, shipRuntime);
+    const indices = shipAttackWeaponIndices(unit, weapons, hexDistance(origin.hex, ship.hex));
     if (indices.length === 0) {
       addError(`${unit.unitName} has no weapon that can reach ${shipDisplayName(ship)}.`);
       return;
@@ -2714,15 +2720,20 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     canBoard: boolean,
   ) => {
     const weapons = parseWeapons(unit.weaponString || '');
+    const origin = unitCombatPosition(unit, shipRuntime);
     const indices = ship.hex
-      ? shipAttackWeaponIndices(unit, weapons, hexDistance(unit.hex, ship.hex))
+      ? shipAttackWeaponIndices(unit, weapons, hexDistance(origin.hex, ship.hex))
       : [];
+    const unitAlliance = allianceOf(unit.team, alliances);
+    const shipAlliance = shipOwnerAlliance(ship, units, alliances);
+    const hostileShip = shipAlliance !== null && unitAlliance !== shipAlliance;
     return {
       unit, ship, cost, maxMP, isFree, canBoard,
       weaponIndices: indices,
       selectedWeaponIndex: defaultAttackWeaponIndex(unit.activeWeaponIndex ?? 0, indices),
+      exposedHeroes: hostileShip ? shipExposedDeckHeroes(ship, units) : [],
     };
-  }, []);
+  }, [shipRuntime, units, alliances]);
 
   /** Hero drop on a ship: board when in reach, otherwise attack with a reaching weapon. */
   const onBoardShip = useCallback(async (
@@ -2764,16 +2775,19 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return true;
     }
     // Hostile hero out of boarding reach: attack with a weapon that reaches.
-    const indices = shipAttackWeaponIndices(unit, parseWeapons(unit.weaponString || ''), hexDistance(unit.hex, ship.hex));
-    if (indices.length === 0) {
+    const pending = buildShipDrop(unit, ship, cost, maxMP, isFree, false);
+    if (pending.weaponIndices.length === 0 && pending.exposedHeroes.length === 0) {
       addError(`${unit.unitName} has no weapon that can reach ${shipDisplayName(ship)}.`);
       return true;
     }
-    if (indices.length === 1) {
-      await resolvePendingShipAttack({ unit, ship, cost, maxMP, isFree, canBoard: false, selectedWeaponIndex: indices[0] });
+    if (pending.weaponIndices.length === 1 && pending.exposedHeroes.length === 0) {
+      await resolvePendingShipAttack({
+        ...pending,
+        selectedWeaponIndex: pending.weaponIndices[0],
+      });
       return true;
     }
-    setPendingShipDrop(buildShipDrop(unit, ship, cost, maxMP, isFree, false));
+    setPendingShipDrop(pending);
     return true;
   }, [shipRuntime, handleBoardHero, resolvePendingShipAttack, buildShipDrop, addError, units, alliances, structures, structureTemplates]);
 
@@ -2790,18 +2804,44 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       !s.isDeleted && s.hex && s.hex.q === targetHex.q && s.hex.r === targetHex.r,
     );
     if (!ship?.hex) return false;
-    const indices = shipAttackWeaponIndices(unit, parseWeapons(unit.weaponString || ''), hexDistance(unit.hex, ship.hex));
-    if (indices.length === 0) {
+    const pending = buildShipDrop(unit, ship, cost, maxMP, isFree, false);
+    if (pending.weaponIndices.length === 0 && pending.exposedHeroes.length === 0) {
       addError(`${unit.unitName} has no weapon that can reach ${shipDisplayName(ship)}.`);
       return true;
     }
-    if (indices.length === 1) {
-      await resolvePendingShipAttack({ unit, ship, cost, maxMP, isFree, canBoard: false, selectedWeaponIndex: indices[0] });
+    if (pending.weaponIndices.length === 1 && pending.exposedHeroes.length === 0) {
+      await resolvePendingShipAttack({
+        ...pending,
+        selectedWeaponIndex: pending.weaponIndices[0],
+      });
       return true;
     }
-    setPendingShipDrop(buildShipDrop(unit, ship, cost, maxMP, isFree, false));
+    setPendingShipDrop(pending);
     return true;
   }, [shipRuntime, resolvePendingShipAttack, buildShipDrop, addError]);
+
+  /** A deck hero dragged onto a hostile ship: fire a reaching ship weapon. */
+  const onDeckHeroAttackShip = useCallback(async (hero: Unit, targetHex: Hex): Promise<boolean> => {
+    if (!hero.isHero || !hero.attachedToShipId) return false;
+    const target = shipRuntime.find(s =>
+      !s.isDeleted && s.hex && s.hex.q === targetHex.q && s.hex.r === targetHex.r,
+    );
+    if (!target?.hex) return false;
+    const pending = buildShipDrop(hero, target, 0, unitMaxMP(hero), freeMove, false);
+    if (pending.weaponIndices.length === 0 && pending.exposedHeroes.length === 0) {
+      addError(`${hero.unitName} has no weapon that can reach ${shipDisplayName(target)}.`);
+      return true;
+    }
+    if (pending.weaponIndices.length === 1 && pending.exposedHeroes.length === 0) {
+      await resolvePendingShipAttack({
+        ...pending,
+        selectedWeaponIndex: pending.weaponIndices[0],
+      });
+      return true;
+    }
+    setPendingShipDrop(pending);
+    return true;
+  }, [shipRuntime, buildShipDrop, unitMaxMP, freeMove, resolvePendingShipAttack, addError]);
 
   /** Dragged onto its own hex over a ship: board from directly above/below (1 MP). */
   const onBoardShipDrop = useCallback(async (unitId: string) => {
@@ -3948,6 +3988,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }, [shipRuntime, units, myTeam, effectiveIsGM, execute, addError]);
 
   const [shipFireMode, setShipFireMode] = useState<{ shipId: string; cardKey: string; payer: ShipActionPayer; approvedNegative: boolean } | null>(null);
+  const [pendingShipWeaponDeck, setPendingShipWeaponDeck] = useState<{
+    shipId: string;
+    cardKey: string;
+    targetHex: Hex;
+    payer: ShipActionPayer;
+    approvedNegative: boolean;
+    exposedHeroes: Unit[];
+  } | null>(null);
   /** Hover a weapon card in the Ship Window to preview its firing area on the map. */
   const [shipHoverWeapon, setShipHoverWeapon] = useState<{ shipId: string; cardKey: string } | null>(null);
   useEffect(() => {
@@ -5003,6 +5051,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     targetHex: Hex,
     approvedNegative = false,
     payer: ShipActionPayer = 'local',
+    deckChoice?: { kind: 'ship' } | { kind: 'hero'; heroId: string },
   ) => {
     const attacker = shipRuntime.find(s => s.id === shipId && !s.isDeleted);
     const stats = attacker ? effectiveShipStats(attacker, units) : null;
@@ -5143,6 +5192,30 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       setShipFireMode(null);
       return;
     }
+    // Exposed Deck heroes are visible and targetable. Ask which target the shot
+    // takes before any component pick or attack roll. A grapple only locks hulls,
+    // so it never offers people. Allied ships never reach this point.
+    const exposedDeckHeroes = targetShip ? shipExposedDeckHeroes(targetShip, units) : [];
+    if (targetShip && exposedDeckHeroes.length > 0 && !deckChoice && !card.weapon.grapple) {
+      setPendingShipWeaponDeck({
+        shipId,
+        cardKey,
+        targetHex,
+        payer,
+        approvedNegative,
+        exposedHeroes: exposedDeckHeroes,
+      });
+      setShipFireMode(null);
+      return;
+    }
+    const deckTargetUnit = deckChoice?.kind === 'hero'
+      ? (exposedDeckHeroes.find(h => h.id === deckChoice.heroId) ?? null)
+      : null;
+    if (deckChoice?.kind === 'hero' && !deckTargetUnit) {
+      addError('That deck hero is no longer exposed - shot cancelled.');
+      setShipFireMode(null);
+      return;
+    }
     const commandBonus = cardCommandBonus(attacker.cardState, cardKey, turnNumber);
     const attackBonus = bonus + (commandBonus ?? 0);
     const commandNote = commandBonus != null
@@ -5152,14 +5225,17 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const nextCardState = commandBonus != null
       ? clearCardCommandBonus(baseCardState, cardKey, turnNumber)
       : baseCardState;
+    const deckTarget = !!deckTargetUnit;
+    const shotUnit = deckTargetUnit ?? targetUnit;
     // Pick the struck component before the attack roll. Card AC/DT are the
     // higher of the ship value and the catalog value, so the targeted card can
-    // raise the defence (e.g. a metal-cased helm on a wooden ship).
+    // raise the defence (e.g. a metal-cased helm on a wooden ship). A deck hero
+    // is hit directly: no component pick and no ship DT.
     let targetHitCard: ReturnType<typeof pickShipComponent> = null;
     let targetHitRoll = 0;
     let targetHitTotal = 0;
     let targetBoxState: Record<string, unknown> = {};
-    if (targetShip) {
+    if (targetShip && !deckTarget) {
       targetBoxState = { ...(targetShip.boxState ?? {}) };
       if (targetShip.snapshot?.build) {
         const cards = shipHitCards(targetShip.snapshot.build)
@@ -5171,10 +5247,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         targetHitTotal = picked.total;
       }
     }
-    const targetAc = targetShip
-      ? Math.max(targetShip.snapshot?.stats?.ac ?? 10, targetHitCard?.ac ?? 10)
-      : (targetUnit?.currentAc ?? 10);
-    const targetShipDt = targetShip
+    const targetAc = deckTargetUnit
+      ? acVsWarMachine(deckTargetUnit, true, 2)
+      : targetShip
+        ? Math.max(targetShip.snapshot?.stats?.ac ?? 10, targetHitCard?.ac ?? 10)
+        : (targetUnit?.currentAc ?? 10);
+    const targetShipDt = targetShip && !deckTarget
       ? Math.max(targetShip.snapshot?.stats?.damageThreshold ?? 15, targetHitCard?.dt ?? 15)
       : 0;
     const firstRoll = 1 + Math.floor(Math.random() * 20);
@@ -5186,14 +5264,39 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const hit = roll !== 1 && (roll === 20 || roll + attackBonus >= targetAc);
     const dice = resolveShipWeaponDamage(card.weapon);
     // Area ship weapons: a hit on a unit token opens the shared magic window so
-    // the blast shape/rotation, affected troops and saves can be placed.
-    if (targetUnit && card.weapon.magicDimension > 0 && hit) {
+    // the blast shape/rotation, affected troops and saves can be placed. A deck
+    // shot places EVERY exposed deck hero in the window.
+    if (shotUnit && card.weapon.magicDimension > 0 && hit) {
       magicCast.openCast({
         casterId: playerId,
         casterName: shipDisplayName(attacker),
         casterUnitId: attacker.id,
-        targetUnitId: targetUnit.id,
-        targetUnitName: targetUnit.unitName,
+        targetUnitId: shotUnit.id,
+        targetUnitName: deckTarget ? `${shipDisplayName(targetShip!)} deck` : shotUnit.unitName,
+        ...(deckTarget ? {
+          deckTargets: exposedDeckHeroes.map(hero => ({
+            unitId: hero.id,
+            name: hero.unitName,
+            snapshot: {
+              team: hero.team,
+              currentFormation: hero.currentFormation,
+              currentTroopCount: hero.currentTroopCount,
+              maxTroopCount: hero.maxTroopCount,
+              sizeCategory: hero.sizeCategory,
+              visualScale: hero.visualScale,
+              mountId: hero.mountId,
+              flySpeed: hero.flySpeed ?? 0,
+            },
+            stats: {
+              str: hero.strSav ?? 0,
+              dex: hero.dexSav ?? 0,
+              con: hero.conSav ?? 0,
+              int: hero.intSav ?? 0,
+              wis: hero.wisSav ?? 0,
+              cha: hero.chaSav ?? 0,
+            },
+          })),
+        } : {}),
         weapon: {
           name: card.weapon.name,
           attackBonus: 0,
@@ -5213,22 +5316,22 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           saveDC: card.weapon.saveDC,
         },
         snapshot: {
-          team: targetUnit.team,
-          currentFormation: targetUnit.currentFormation,
-          currentTroopCount: targetUnit.currentTroopCount,
-          maxTroopCount: targetUnit.maxTroopCount,
-          sizeCategory: targetUnit.sizeCategory,
-          visualScale: targetUnit.visualScale,
-          mountId: targetUnit.mountId,
-          flySpeed: targetUnit.flySpeed ?? 0,
+          team: shotUnit.team,
+          currentFormation: shotUnit.currentFormation,
+          currentTroopCount: shotUnit.currentTroopCount,
+          maxTroopCount: shotUnit.maxTroopCount,
+          sizeCategory: shotUnit.sizeCategory,
+          visualScale: shotUnit.visualScale,
+          mountId: shotUnit.mountId,
+          flySpeed: shotUnit.flySpeed ?? 0,
         },
         targetStats: {
-          str: targetUnit.strSav ?? 0,
-          dex: targetUnit.dexSav ?? 0,
-          con: targetUnit.conSav ?? 0,
-          int: targetUnit.intSav ?? 0,
-          wis: targetUnit.wisSav ?? 0,
-          cha: targetUnit.chaSav ?? 0,
+          str: shotUnit.strSav ?? 0,
+          dex: shotUnit.dexSav ?? 0,
+          con: shotUnit.conSav ?? 0,
+          int: shotUnit.intSav ?? 0,
+          wis: shotUnit.wisSav ?? 0,
+          cha: shotUnit.chaSav ?? 0,
         },
         maxMarkers: 1,
         shipShot: {
@@ -5242,12 +5345,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           disadvantage: mode.mode === 'disadvantage',
         },
       });
-      addMessage(`${shipDisplayName(attacker)} hit ${targetUnit.unitName} with ${card.weapon.name} - place the ${card.weapon.magicDimension}ft blast.`);
+      addMessage(`${shipDisplayName(attacker)} hit ${deckTarget ? 'the deck' : shotUnit.unitName} with ${card.weapon.name} - place the ${card.weapon.magicDimension}ft blast.`);
       setShipFireMode(null);
       return;
     }
     const reloadAfter = fireShipWeapon();
-    const shots = targetUnit && card.weapon.magicDimension > 0
+    const shots = shotUnit && card.weapon.magicDimension > 0
       ? 1
       : Math.max(1, Math.floor(card.weapon.numberOfAttacks || 1));
     const shotResults: { rolls: number[]; hit: boolean; faces: number[]; damage: number; attackBonus: number }[] = [];
@@ -5303,11 +5406,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       }
     }
 
-    let shipDeflected = !!targetShip && volleyHit && penetratingShots.length === 0;
+    let shipDeflected = !!targetShip && !deckTarget && volleyHit && penetratingShots.length === 0;
     let grappleLocked = false;
     let damageDetails = '';
     const verboseExtra: string[] = [];
-    if (penetratingShots.length > 0 && targetShip) {
+    if (penetratingShots.length > 0 && targetShip && !deckTarget) {
       shipDeflected = false;
       {
         const nextBox = { ...targetBoxState };
@@ -5545,24 +5648,24 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           verboseExtra.push(`floating barrels: ${addedBarrels}`);
         }
       }
-    } else if (volleyHit && targetUnit) {
-      const newHp = Math.max(0, targetUnit.currentUnitHp - damage);
-      const troops = Math.ceil(newHp / Math.max(1, targetUnit.troopHp));
+    } else if (volleyHit && shotUnit) {
+      const newHp = Math.max(0, shotUnit.currentUnitHp - damage);
+      const troops = Math.ceil(newHp / Math.max(1, shotUnit.troopHp));
       subSteps.push({
         type: 'DAMAGE',
-        unitId: targetUnit.id,
-        description: `${targetUnit.unitName} took ${damage}`,
+        unitId: shotUnit.id,
+        description: `${shotUnit.unitName} took ${damage}`,
         changes: [
-          { field: 'currentUnitHp', from: targetUnit.currentUnitHp, to: newHp },
-          { field: 'currentTroopCount', from: targetUnit.currentTroopCount, to: troops },
+          { field: 'currentUnitHp', from: shotUnit.currentUnitHp, to: newHp },
+          { field: 'currentTroopCount', from: shotUnit.currentTroopCount, to: troops },
         ],
-        payload: { killerUnitId: attacker.id, victimLevel: targetUnit.level },
+        payload: { killerUnitId: attacker.id, victimLevel: shotUnit.level },
       });
     }
 
     // A grapple weapon locks both ships only when the hit penetrates DT and the
     // target survives. (Piercing/blunt ram locks are handled by the ram resolver.)
-    if (card.weapon.grapple && targetShip && penetratingShots.length > 0
+    if (card.weapon.grapple && targetShip && !deckTarget && penetratingShots.length > 0
       && targetShip.shipHp - damage > 0) {
       grappleLocked = true;
       subSteps.push({
@@ -5582,14 +5685,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       });
     }
 
-    const targetName = targetShip
-      ? shipDisplayName(targetShip)
-      : (targetUnit?.unitName ?? 'target');
-    const hitComponent = targetShip && volleyHit
+    const targetName = deckTargetUnit
+      ? `${deckTargetUnit.unitName} (deck)`
+      : targetShip
+        ? shipDisplayName(targetShip)
+        : (shotUnit?.unitName ?? 'target');
+    const hitComponent = targetShip && !deckTarget && volleyHit
       ? ` (${targetHitCard?.name ?? 'no component'})`
       : '';
     const shotWord = hitShots > 1 ? ` ${hitShots} times` : '';
-    if (targetShip && targetShip.shipHp - damage <= 0) {
+    if (targetShip && !deckTarget && targetShip.shipHp - damage <= 0) {
       subSteps.push(...lockClearStepsForDestroyed(targetShip, shipRuntime));
     }
     const lockNote = grappleLocked ? '; both ships locked (grapple, anchor) and movement set to 0' : '';
@@ -5598,13 +5703,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         ? `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name}${shotWord} for ${lastDamage}${hitComponent} deflected, no damage`
         : `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name}${shotWord} for ${damage}${hitComponent}${damageDetails}`
       : `${shipDisplayName(attacker)} missed ${targetName} with ${card.weapon.name}`) + lockNote;
-    const verboseHeader = volleyHit && targetShip
+    const verboseHeader = volleyHit && targetShip && !deckTarget
       ? shipDeflected
         ? `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name} hit ${targetHitCard?.name ?? 'no component'} - deflected`
         : `${shipDisplayName(attacker)} hit ${targetName} with ${card.weapon.name} hit ${targetHitCard?.name ?? 'no component'}`
       : text;
     const verboseLines = [verboseHeader];
-    if (targetShip && targetHitCard) {
+    if (targetShip && targetHitCard && !deckTarget) {
       verboseLines.push(`component roll {1d${targetHitTotal}: ${targetHitRoll}} -> ${targetHitCard.name} (${targetHitCard.tons} box${targetHitCard.tons === 1 ? '' : 'es'})`);
     }
     shotResults.forEach((shot, index) => {
@@ -5682,6 +5787,128 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         return;
       }
     }
+    // Deck area window: every exposed hero in the blast is resolved separately.
+    if (cast.deckTargets?.length) {
+      const hpById = new Map<string, number>();
+      const downed = new Set<string>();
+      const saved = new Set<string>();
+      const failed = new Set<string>();
+      let totalBase = 0;
+      let totalDamage = 0;
+      const lines: string[] = [];
+      const damageSteps: SubStep[] = [];
+      for (const marker of cast.markers) {
+        const ids = marker.affectedIds ?? [];
+        if (ids.length === 0) continue;
+        const dice = resolveShipWeaponDamage(card.weapon);
+        const rolled = rollDamageDetailed(dice, Math.random);
+        const base = Math.max(1, rolled.total);
+        totalBase += base;
+        for (const unitId of ids) {
+          const entry = cast.deckTargets.find(t => t.unitId === unitId);
+          const hero = units.find(u => u.id === unitId && !u.isDeleted);
+          if (!entry || !hero) continue;
+          const fromHp = hpById.get(unitId) ?? hero.currentUnitHp;
+          if (fromHp <= 0) continue;
+          const noSave = cast.saveStat === 'none';
+          const flags = saveRollFlags(hero);
+          const saveMode: 'advantage' | 'disadvantage' | 'normal' = flags.advantage && !flags.disadvantage
+            ? 'advantage'
+            : flags.disadvantage && !flags.advantage ? 'disadvantage' : 'normal';
+          const saveBonus = (noSave ? 0 : (entry.stats[cast.saveStat.toLowerCase() as keyof typeof entry.stats] ?? 0))
+            + effectSaveBonus(hero)
+            + heroAuraBonus(hero, units, alliances).save;
+          const result = resolveSpellDamage({
+            damageDice: dice,
+            saveBonus,
+            saveDC: cast.saveDC,
+            halfOnSave: cast.halfOnSave,
+            noSave,
+            affectedCount: 1,
+            troopHp: hero.troopHp,
+            saveMode,
+            rng: Math.random,
+            baseDamageOverride: base,
+            baseFacesOverride: rolled.faces,
+          });
+          const damage = result.totalDamage;
+          const newHp = Math.max(0, fromHp - damage);
+          const newTroops = Math.max(0, Math.ceil(newHp / Math.max(1, hero.troopHp)));
+          hpById.set(unitId, newHp);
+          if (newHp <= 0) downed.add(unitId);
+          if (noSave) failed.add(unitId);
+          else if (result.perTroop.some(t => t.success)) saved.add(unitId);
+          else failed.add(unitId);
+          totalDamage += damage;
+          lines.push(`${hero.unitName} ${damage}${newHp <= 0 ? ' (downed)' : ''}`);
+          damageSteps.push({
+            type: 'DAMAGE',
+            unitId: hero.id,
+            description: `${hero.unitName} took ${damage} from ${card.weapon.name}`,
+            changes: [
+              { field: 'currentUnitHp', from: fromHp, to: newHp },
+              { field: 'currentTroopCount', from: hero.currentTroopCount, to: newTroops },
+            ],
+            payload: { killerUnitId: attacker.id, victimLevel: hero.level },
+          });
+        }
+      }
+      if (lines.length === 0) {
+        addError('Place the blast over at least one exposed deck hero.');
+        return;
+      }
+      const payers = shipPayerHeroes(attacker, units, shot.cardKey, shot.payer);
+      const pendingBonus = cardCommandBonus(attacker.cardState, shot.cardKey, turnNumber);
+      const baseCardState = homeUse ? homeUse.next : cardUse.next;
+      const nextCardState = pendingBonus != null
+        ? clearCardCommandBonus(baseCardState, shot.cardKey, turnNumber)
+        : baseCardState;
+      const subSteps: SubStep[] = [{
+        type: 'SHIP',
+        unitId: attacker.id,
+        description: `${shipDisplayName(attacker)} fired ${card.weapon.name}`,
+        changes: [
+          {
+            field: 'reload',
+            from: attacker.reload ?? {},
+            to: { ...(attacker.reload ?? {}), [shot.cardKey]: fireShipWeapon() },
+          },
+          ...(cardUse.spent || homeUse?.spent || pendingBonus != null
+            ? [{ field: 'cardState', from: attacker.cardState ?? {}, to: nextCardState }]
+            : []),
+        ],
+      }];
+      if (!shot.approvedNegative) {
+        for (const hero of payers) {
+          subSteps.push({
+            type: 'OTHER_ACTION',
+            unitId: hero.id,
+            description: `${hero.unitName} spent an action firing ${card.weapon.name}`,
+            changes: [{ field: 'actionsAvailable', from: hero.actionsAvailable, to: hero.actionsAvailable - 1 }],
+          });
+        }
+      }
+      subSteps.push(...damageSteps);
+      const desc = `${shipDisplayName(attacker)} hit the deck with ${card.weapon.name} - ${lines.join(', ')}`;
+      const verbose = [
+        desc,
+        formatShipAttackDetail(shot.attackRolls, shot.attackBonus, shot.targetAc, shot.disadvantage),
+        `base ${totalBase} - ${lines.join(', ')}`,
+      ].join('\n');
+      await execute('ATTACK', subSteps, desc, { message: desc, verboseMessage: verbose });
+      if (shot.approvedNegative) await logNegativeActions(desc, payers);
+      magicCast.sendResolve({
+        baseDamage: totalBase,
+        totalDamage,
+        troopsKilled: downed.size,
+        newHp: 0,
+        savedCount: saved.size,
+        failedCount: failed.size,
+        description: desc,
+      });
+      return;
+    }
+
     const noSave = cast.saveStat === 'none';
     const flags = saveRollFlags(target);
     const saveMode: 'advantage' | 'disadvantage' | 'normal' = flags.advantage && !flags.disadvantage
@@ -7417,7 +7644,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     freeMove,
     archerReactionEnabled,
     gridRadius: backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS,
+    ships: shipRuntime,
   });
+
+  /** A deck hero (or any attacker) attacks a ground unit/hero from its ship. */
+  const handleUnitAttackDrop = useCallback((attackerId: string, targetId: string) => {
+    if (controlsLocked || declarationPhase) return;
+    if (offerAttackChoice(attackerId, targetId)) return;
+    void handleAttackRequest(attackerId, targetId);
+  }, [controlsLocked, declarationPhase, offerAttackChoice, handleAttackRequest]);
+
   pursuitsRef.current = performPursuits;
 
   // ---- Routed retreat + pursuit orchestration (deterministic path) ----
@@ -8084,15 +8320,58 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   // Keep the dragged unit visible in every filter mode (read by useCanvasDraw).
   draggedUnitIdRef.current = draggingUnitId;
 
-  const handleHeroDropToMap = useCallback((heroId: string, clientX: number, clientY: number) => {
+  const handleHeroDropToMap = useCallback((heroId: string, clientX: number, clientY: number, shiftKey = false) => {
     const hero = units.find(u => u.id === heroId && !u.isDeleted);
     const shipId = hero?.attachedToShipId;
     const ship = shipId ? shipRuntime.find(s => s.id === shipId) : undefined;
     if (!hero || !ship?.hex) return;
+    if (!canControlUnit(hero)) {
+      addError('You can only command your own heroes on your alliance turn.');
+      return;
+    }
     const hex = getHexFromScreen(clientX, clientY);
+    const origin = unitCombatPosition(hero, shipRuntime);
+    const attackerFromDeck: Unit = { ...hero, hex: origin.hex, elevation: origin.elevation };
+
+    // Enemy unit/hero token under the cursor: normal ranged attack from the deck.
+    const targetUnit = getUnitAtScreen(clientX, clientY);
+    if (targetUnit && targetUnit.id !== hero.id && isHostile(hero.team, targetUnit.team, alliances)) {
+      handleUnitAttackDrop(hero.id, targetUnit.id);
+      return;
+    }
+
+    // Enemy ship sprite: fire the hero's own weapon at it (its picker offers any
+    // exposed deck heroes as targets).
+    const grabbableShip = !targetUnit ? getShipAtScreen(clientX, clientY) : undefined;
+    if (grabbableShip) {
+      const targetShip = shipRuntime.find(s => s.id === grabbableShip.id && !s.isDeleted);
+      if (targetShip && targetShip.id !== ship.id && targetShip.hex) {
+        const heroAlliance = allianceOf(hero.team, alliances);
+        const targetAlliance = shipOwnerAlliance(targetShip, units, alliances);
+        if (targetAlliance !== null && heroAlliance !== targetAlliance) {
+          void onDeckHeroAttackShip(hero, targetShip.hex);
+          return;
+        }
+      }
+    }
+
+    // Shift + drop: attack a wall/gate/tower, reusing the normal structure rules.
+    if (shiftKey) {
+      const wallEdge = getWallEdgeAt(clientX, clientY);
+      if (wallEdge) {
+        void performWallAttack(attackerFromDeck, wallEdge);
+        return;
+      }
+      if (hex && structures[`${hex.q},${hex.r}`]) {
+        void performStructureAttack(attackerFromDeck, hex);
+        return;
+      }
+    }
+
+    // Empty ground: the existing disembark behaviour.
     if (!hex) return;
     void handleDisembarkHero(heroId, hex);
-  }, [units, shipRuntime, getHexFromScreen, handleDisembarkHero]);
+  }, [units, shipRuntime, getHexFromScreen, getUnitAtScreen, getShipAtScreen, getWallEdgeAt, canControlUnit, addError, alliances, handleUnitAttackDrop, onDeckHeroAttackShip, performWallAttack, performStructureAttack, structures, handleDisembarkHero]);
 
   // When the rout modal opens: center the map on the routed unit and clear hover
   // so the tooltip never covers it.
@@ -8151,7 +8430,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     effectEdit || entryPrompt || zoneMenu || hexEffectsModal || showStats || sharedStats ||
     otherActionHero || structureEditKey ||
     pendingDescent ||
-    pendingMove || pendingAttack || pendingAttackCap || pendingHeroAttachConversion ||
+    pendingMove || pendingAttack || pendingAttackCap || pendingShipWeaponDeck || pendingHeroAttachConversion ||
     pendingAttachOverBudget ||
     pendingFormation || pendingCastOverBudget || pendingChargeAttack ||
     pendingRotate ||
@@ -9359,6 +9638,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             shipStep={shipStep}
             x={hoveredShip.x}
             y={hoveredShip.y}
+            exposedHeroes={shipExposedDeckHeroes(live, units).map(hero => hero.unitName)}
           />
         );
       })()}
@@ -10272,7 +10552,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         const p = pendingAttackChoice;
         const weapons = parseWeapons(p.attacker.weaponString || '');
         const rangeBonus = rangeBonusAt(p.attacker, groundZones);
-        const showWeapons = weapons.filter(w => canWeaponAttack(w, p.attacker, p.target, rangeBonus, structures, structureTemplates)).length > 1;
+        const deckTarget = !!p.target.attachedToShipId;
+        const deckRanged = (w: typeof weapons[number]) => isRangedCapableWeapon(w)
+          || ((w.magicDimension ?? 0) > 0 && !w.warMachine);
+        const showWeapons = weapons.filter(w =>
+          (!deckTarget || deckRanged(w))
+          && canWeaponAttack(w, p.attacker, p.target, rangeBonus, structures, structureTemplates)).length > 1;
         return (
           <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
             <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(320px,calc(100vw-16px))] space-y-4 max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]">
@@ -10287,6 +10572,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                   diceCount={p.damageDiceCount}
                   onDiceCountChange={n => setPendingAttackChoice({ ...p, damageDiceCount: n })}
                   onChange={i => setPendingAttackChoice({ ...p, weaponIndex: i, damageDiceCount: damageDiceCount(weapons[i]?.damageDice ?? '') })}
+                  isUsable={w => !deckTarget || deckRanged(w)}
                 />
               )}
               {p.rider && (
@@ -10852,6 +11138,28 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                   />
                 </div>
               )}
+              {pending.exposedHeroes.length > 0 && (
+                <div className="mb-3 rounded border border-sky-800/70 bg-sky-950/30 p-2">
+                  <div className="mb-1 text-[11px] font-semibold text-sky-200">
+                    Exposed deck heroes (ranged only, +2 deck cover)
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {pending.exposedHeroes.map(hero => (
+                      <button
+                        key={hero.id}
+                        type="button"
+                        onClick={() => {
+                          setPendingShipDrop(null);
+                          handleUnitAttackDrop(pending.unit.id, hero.id);
+                        }}
+                        className="rounded border border-sky-700 px-2 py-1 text-left text-xs text-sky-100 hover:bg-sky-900/40"
+                      >
+                        Attack {hero.unitName}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setPendingShipDrop(null)} className="rounded border border-gray-600 px-2 py-1 text-xs text-gray-300 hover:bg-gray-700">Cancel</button>
                 {pending.canBoard && (
@@ -10869,6 +11177,51 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                 {chosen && usable.has(pending.selectedWeaponIndex) && (
                   <button type="button" onClick={() => void resolvePendingShipAttack()} className="rounded border border-amber-600 px-2 py-1 text-xs text-amber-200 hover:bg-amber-700/30">Attack with {chosen.name}</button>
                 )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {pendingShipWeaponDeck && (() => {
+        const p = pendingShipWeaponDeck;
+        const target = shipRuntime.find(s => !!s.hex && s.hex.q === p.targetHex.q && s.hex.r === p.targetHex.r && !s.isDeleted);
+        return (
+          <div className="fixed inset-0 z-[270] grid place-items-center bg-black/60 p-4" onMouseDown={() => setPendingShipWeaponDeck(null)}>
+            <div className="w-full max-w-sm rounded-lg border border-gray-600 bg-gray-800 p-3 shadow-xl" onMouseDown={e => e.stopPropagation()}>
+              <div className="mb-1 text-sm font-semibold text-amber-200">
+                Fire at {target ? shipDisplayName(target) : 'target'} - choose target
+              </div>
+              <p className="mb-2 text-[11px] text-gray-400">
+                Exposed deck heroes can be hit directly (war-machine AC, +2 deck cover). Grapple weapons cannot target people.
+              </p>
+              <div className="flex flex-col gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingShipWeaponDeck(null);
+                    void resolveShipShot(p.shipId, p.cardKey, p.targetHex, p.approvedNegative, p.payer, { kind: 'ship' });
+                  }}
+                  className="rounded border border-amber-700 px-2 py-1 text-left text-xs text-amber-100 hover:bg-amber-900/40"
+                >
+                  Attack ship
+                </button>
+                {p.exposedHeroes.map(hero => (
+                  <button
+                    key={hero.id}
+                    type="button"
+                    onClick={() => {
+                      setPendingShipWeaponDeck(null);
+                      void resolveShipShot(p.shipId, p.cardKey, p.targetHex, p.approvedNegative, p.payer, { kind: 'hero', heroId: hero.id });
+                    }}
+                    className="rounded border border-sky-700 px-2 py-1 text-left text-xs text-sky-100 hover:bg-sky-900/40"
+                  >
+                    Attack {hero.unitName}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 flex justify-end">
+                <button type="button" onClick={() => setPendingShipWeaponDeck(null)} className="rounded border border-gray-600 px-2 py-1 text-xs text-gray-300 hover:bg-gray-700">Cancel</button>
               </div>
             </div>
           </div>

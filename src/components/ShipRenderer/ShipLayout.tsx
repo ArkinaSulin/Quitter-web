@@ -142,7 +142,7 @@ function HeroTokenLayer({
   hideHeroTokens?: boolean;
   deckZoom: number;
   onHeroDrop?: (heroId: string, fromCardKey: string, toCardKey: string, xPct: number, yPct: number) => void;
-  onHeroDropToMap?: (heroId: string, clientX: number, clientY: number) => void;
+  onHeroDropToMap?: (heroId: string, clientX: number, clientY: number, shiftKey: boolean) => void;
   onHeroHover?: (hero: ShipHeroToken, event: React.MouseEvent) => void;
   onHeroLeave?: () => void;
   onHeroContextMenu?: (event: React.MouseEvent, hero: ShipHeroToken) => void;
@@ -205,7 +205,7 @@ function HeroTokenLayer({
         const py = Math.max(halfH, Math.min(rect.height - halfH, ev.clientY - rect.top));
         onHeroDrop(hero.id, cardKey, toCardKey, (px / rect.width) * 100, (py / rect.height) * 100);
       } else if (document.elementFromPoint(ev.clientX, ev.clientY)?.tagName === 'CANVAS') {
-        onHeroDropToMap?.(hero.id, ev.clientX, ev.clientY);
+        onHeroDropToMap?.(hero.id, ev.clientX, ev.clientY, ev.shiftKey);
       }
       setDrag(null);
     };
@@ -326,7 +326,7 @@ export function ShipLayout({
   hideHeroTokens?: boolean;
   onHeroDrop?: (heroId: string, fromCardKey: string, toCardKey: string, xPct: number, yPct: number) => void;
   /** Dropped outside any card: try to disembark onto the scenario map. */
-  onHeroDropToMap?: (heroId: string, clientX: number, clientY: number) => void;
+  onHeroDropToMap?: (heroId: string, clientX: number, clientY: number, shiftKey: boolean) => void;
   /** Right-click a boarded hero token (DM team assignment). */
   onHeroContextMenu?: (event: React.MouseEvent, hero: ShipHeroToken) => void;
   onDeckChange?: (layout: ShipDeckLayout) => void;

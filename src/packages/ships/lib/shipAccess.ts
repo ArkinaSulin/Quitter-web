@@ -5,10 +5,56 @@
 // hero on a Helm) always sees every card, and may manage every card only while
 // no captain exists. Any other stationed hero sees/manages only their own card.
 
-import type { Unit } from '@/types/gameProtocol';
-import { ShipRuntime } from './shipRuntime';
+import type { Hex, Unit } from '@/types/gameProtocol';
+import { ShipRuntime, shipDeckCardKey } from './shipRuntime';
 import { shipStationCards } from './shipStations';
 import { shipHitCards } from './shipCombat';
+
+/** The minimum ship fields needed to resolve a boarded unit's combat position. */
+export type ShipOriginSource = Pick<ShipRuntime, 'id' | 'hex' | 'elevation' | 'isDeleted'>;
+
+/** Combat hex/elevation for a unit: the ship's hex when aboard, else its own. */
+export function unitCombatPosition(
+  unit: Pick<Unit, 'attachedToShipId' | 'hex' | 'elevation'>,
+  ships: readonly ShipOriginSource[],
+): { hex: Hex; elevation: number } {
+  if (unit.attachedToShipId) {
+    const ship = ships.find(s => s.id === unit.attachedToShipId && !s.isDeleted);
+    if (ship?.hex) return { hex: ship.hex, elevation: ship.elevation ?? 0 };
+  }
+  return { hex: unit.hex, elevation: unit.elevation ?? 0 };
+}
+
+/**
+ * Living heroes standing on the open Deck card - visible and targetable from
+ * outside the ship. Station-card heroes (Helm/Bridge/weapon/sail/cargo) stay
+ * concealed. Order follows the station's `heroIds` (arrival order), which the
+ * deck magic window uses for placement.
+ */
+export function shipExposedDeckHeroes(ship: ShipRuntime, units: Unit[]): Unit[] {
+  const build = ship.snapshot?.build;
+  if (!build) return [];
+  const deckKey = shipDeckCardKey(build);
+  if (!deckKey) return [];
+  const deckCard = shipHitCards(build).find(c => c.key === deckKey);
+  if (deckCard && Number(ship.boxState?.[deckKey] ?? 0) >= deckCard.tons) return [];
+  const station = ship.stations?.[deckKey];
+  if (!station) return [];
+  const ids = [...(station.heroIds ?? [])];
+  if (station.heroId && !ids.includes(station.heroId)) ids.push(station.heroId);
+  const heroes: Unit[] = [];
+  for (const id of ids) {
+    const hero = units.find(u =>
+      u.id === id
+      && !u.isDeleted
+      && !u.hidden
+      && u.isHero
+      && u.attachedToShipId === ship.id
+      && (u.currentUnitHp ?? 1) > 0);
+    if (hero) heroes.push(hero);
+  }
+  return heroes;
+}
 
 export interface ShipViewerAccess {
   /** DM, captain, or helmsman: every card shows full detail. */

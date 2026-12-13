@@ -29,12 +29,22 @@ export interface MagicCircle {
   r: number;
 }
 
+/** One exposed deck hero shown in a ship area-weapon window. */
+export interface MagicDeckTarget {
+  unitId: string;
+  name: string;
+  snapshot: SpellCastTokenSnapshot;
+  stats: UnitSaveStats;
+}
+
 /** One placed area marker (a shape + the troop dots it covers). A single-attack
  *  spell has one marker; a multi-attack spell or a war-machine bombardment
  *  places up to `maxMarkers` (one per attack or landed shot). */
 export interface MagicMarker {
   circle: MagicCircle;
   affectedCount: number;
+  /** Deck-hero windows: ids of the heroes covered by this marker. */
+  affectedIds?: string[];
 }
 
 export interface MagicCastResult {
@@ -70,6 +80,8 @@ export interface MagicCastState {
   weapon: Weapon;
   /** Ship area shot: a ship weapon opened this window instead of a unit caster. */
   shipShot?: ShipAreaShot;
+  /** Deck area shot: every exposed deck hero, in arrival order. */
+  deckTargets?: MagicDeckTarget[];
   /** Snapshot of the target's troop layout so every client draws the same token. */
   snapshot: SpellCastTokenSnapshot;
   /** Placed area markers (each = a covered circle + its troop count). */
@@ -96,7 +108,7 @@ export interface MagicCastState {
 }
 
 type MagicCastEvent =
-  | { type: 'open'; id: string; casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number }; reaction?: boolean; shipShot?: ShipAreaShot }
+  | { type: 'open'; id: string; casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number }; reaction?: boolean; shipShot?: ShipAreaShot; deckTargets?: MagicDeckTarget[] }
   | { type: 'cancel'; id: string }
   | { type: 'markers'; id: string; markers: MagicMarker[] }
   | { type: 'rotate'; id: string; rotation: number }
@@ -181,6 +193,7 @@ export function useMagicCast(scenarioId: string) {
               targetUnitName: event.targetUnitName,
               weapon: event.weapon,
               shipShot: event.shipShot,
+              deckTargets: event.deckTargets,
               snapshot: event.snapshot,
               targetStats: event.targetStats,
               markers: [],
@@ -244,7 +257,7 @@ export function useMagicCast(scenarioId: string) {
     }
   }, []);
 
-  const openCast = useCallback((opts: { casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number }; reaction?: boolean; shipShot?: ShipAreaShot }) => {
+  const openCast = useCallback((opts: { casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number }; reaction?: boolean; shipShot?: ShipAreaShot; deckTargets?: MagicDeckTarget[] }) => {
     const id = crypto.randomUUID();
     const maxMarkers = Math.max(1, opts.maxMarkers ?? 1);
     const event: MagicCastEvent = {
@@ -262,6 +275,7 @@ export function useMagicCast(scenarioId: string) {
       warMachine: opts.warMachine,
       reaction: opts.reaction,
       shipShot: opts.shipShot,
+      deckTargets: opts.deckTargets,
     };
     setCast({
       id,
@@ -273,6 +287,7 @@ export function useMagicCast(scenarioId: string) {
       targetUnitName: opts.targetUnitName,
       weapon: opts.weapon,
       shipShot: opts.shipShot,
+      deckTargets: opts.deckTargets,
       snapshot: opts.snapshot,
       targetStats: opts.targetStats,
       markers: [],
@@ -306,10 +321,10 @@ export function useMagicCast(scenarioId: string) {
   /** Place a marker: append while under `maxMarkers`, else replace the OLDEST
    *  (first) one (FIFO). Placing more markers than hits therefore cycles the
    *  first marker out instead of overwriting the last. */
-  const placeMarker = useCallback((circle: MagicCircle, affectedCount: number) => {
+  const placeMarker = useCallback((circle: MagicCircle, affectedCount: number, affectedIds?: string[]) => {
     const current = castRef.current;
     if (!current) return;
-    setMarkers(appendReplacingOldest(current.markers, { circle, affectedCount }, current.maxMarkers));
+    setMarkers(appendReplacingOldest(current.markers, { circle, affectedCount, affectedIds }, current.maxMarkers));
   }, [setMarkers]);
 
   const clearMarkers = useCallback(() => setMarkers([]), [setMarkers]);

@@ -76,12 +76,31 @@ interface MagicCastModalProps {
   sizeCategories?: SizeCategory[];
   formationsMap?: Record<string, Formation>;
   onCancel: () => void;
-  onPlaceMarker: (circle: MagicCircle, affectedCount: number) => void;
+  onPlaceMarker: (circle: MagicCircle, affectedCount: number, affectedIds?: string[]) => void;
   onClearMarkers: () => void;
   onRotate: (rotation: number) => void;
   onOverrideMarkerCount: (index: number, n: number) => void;
   onSetSave: (patch: { saveStat?: SaveStat | 'none'; saveDC?: number; halfOnSave?: boolean }) => void;
   onRequestResolve: () => void;
+}
+
+/**
+ * Deck magic window: exposed heroes stand in one horizontally stretched line
+ * across the middle, in arrival order. Each gets a compact token box; the token
+ * size shrinks as the line fills so every hero stays on canvas.
+ */
+function deckHeroLayout(count: number): { x: number; y: number; w: number; h: number }[] {
+  const n = Math.max(1, count);
+  const slot = MAGIC_CANVAS_WIDTH / n;
+  const w = Math.min(120, slot * 0.72);
+  const h = w * 0.8;
+  const y = MAGIC_CANVAS_HEIGHT / 2;
+  return Array.from({ length: n }, (_, i) => ({
+    x: slot * (i + 0.5),
+    y,
+    w,
+    h,
+  }));
 }
 
 function hashString(str: string): number {
@@ -221,17 +240,42 @@ export function MagicCastModal({
     if (!ctx) return;
 
     ctx.clearRect(0, 0, MAGIC_CANVAS_WIDTH, MAGIC_CANVAS_HEIGHT);
-    drawSpellCastToken({
-      snapshot: cast.snapshot,
-      ctx,
-      x: MAGIC_CANVAS_WIDTH / 2,
-      y: MAGIC_CANVAS_HEIGHT / 2,
-      width: MAGIC_CANVAS_WIDTH,
-      height: MAGIC_CANVAS_HEIGHT,
-      seed,
-      sizeCategories,
-      formationsMap,
-    });
+    if (cast.deckTargets?.length) {
+      const boxes = deckHeroLayout(cast.deckTargets.length);
+      cast.deckTargets.forEach((target, index) => {
+        const box = boxes[index];
+        drawSpellCastToken({
+          snapshot: target.snapshot,
+          ctx,
+          x: box.x,
+          y: box.y,
+          width: box.w,
+          height: box.h,
+          seed: seed + index * 97,
+          sizeCategories,
+          formationsMap,
+        });
+        ctx.save();
+        ctx.font = '11px ui-sans-serif, system-ui';
+        ctx.fillStyle = '#e5e7eb';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(target.name, box.x, box.y + box.h / 2 + 4);
+        ctx.restore();
+      });
+    } else {
+      drawSpellCastToken({
+        snapshot: cast.snapshot,
+        ctx,
+        x: MAGIC_CANVAS_WIDTH / 2,
+        y: MAGIC_CANVAS_HEIGHT / 2,
+        width: MAGIC_CANVAS_WIDTH,
+        height: MAGIC_CANVAS_HEIGHT,
+        seed,
+        sizeCategories,
+        formationsMap,
+      });
+    }
 
     // Placed markers + the caster's live cursor preview (only while under max).
     for (const mk of cast.markers) {
@@ -241,18 +285,30 @@ export function MagicCastModal({
     if (preview) {
       drawAreaShape(ctx, areaShape, cast.rotation, preview.cx * MAGIC_CANVAS_WIDTH, preview.cy * MAGIC_CANVAS_HEIGHT, preview.r * MAGIC_CANVAS_WIDTH);
     }
-  }, [cast.markers, cast.maxMarkers, cast.rotation, hover, canPlace, seed, sizeCategories, formationsMap, areaShape]);
+  }, [cast.markers, cast.maxMarkers, cast.rotation, hover, canPlace, seed, sizeCategories, formationsMap, areaShape, cast.deckTargets]);
 
-  const countCovered = useCallback((cxPx: number, cyPx: number): number => {
-    const { positions, dotRadius } = computeSpellCastLayout(cast.snapshot, MAGIC_CANVAS_WIDTH, MAGIC_CANVAS_HEIGHT, seed, sizeCategories, formationsMap);
+  const countCovered = useCallback((cxPx: number, cyPx: number): { count: number; ids?: string[] } => {
     const rPx = dimensionFraction * MAGIC_CANVAS_WIDTH;
+    if (cast.deckTargets?.length) {
+      const boxes = deckHeroLayout(cast.deckTargets.length);
+      const ids: string[] = [];
+      cast.deckTargets.forEach((target, index) => {
+        const box = boxes[index];
+        const { positions } = computeSpellCastLayout(target.snapshot, box.w, box.h, seed + index * 97, sizeCategories, formationsMap);
+        const covered = positions.some(p => !p.isDead
+          && pointInArea(areaShape, cast.rotation, cxPx, cyPx, rPx, box.x - box.w / 2 + p.x, box.y - box.h / 2 + p.y));
+        if (covered) ids.push(target.unitId);
+      });
+      return { count: ids.length, ids };
+    }
+    const { positions } = computeSpellCastLayout(cast.snapshot, MAGIC_CANVAS_WIDTH, MAGIC_CANVAS_HEIGHT, seed, sizeCategories, formationsMap);
     let count = 0;
     for (const p of positions) {
       if (p.isDead) continue;
       if (pointInArea(areaShape, cast.rotation, cxPx, cyPx, rPx, p.x, p.y)) count += 1;
     }
-    return count;
-  }, [cast.snapshot, seed, dimensionFraction, sizeCategories, formationsMap, areaShape, cast.rotation]);
+    return { count };
+  }, [cast.snapshot, cast.deckTargets, seed, dimensionFraction, sizeCategories, formationsMap, areaShape, cast.rotation]);
 
   const handleCanvasMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!canPlace || cast.resolved) return;
@@ -280,7 +336,8 @@ export function MagicCastModal({
       cy: cyPx / MAGIC_CANVAS_HEIGHT,
       r: dimensionFraction,
     };
-    onPlaceMarker(circle, countCovered(cxPx, cyPx));
+    const covered = countCovered(cxPx, cyPx);
+    onPlaceMarker(circle, covered.count, covered.ids);
   }, [canPlace, cast.resolved, dimensionFraction, countCovered, onPlaceMarker]);
 
   const handleCanvasWheel = useCallback((e: React.WheelEvent<HTMLCanvasElement>) => {
@@ -297,6 +354,11 @@ export function MagicCastModal({
   const okDisabled = !canEdit || cast.resolved || cast.markers.length === 0 || totalAffected <= 0;
   const savedCount = cast.result?.savedCount ?? 0;
   const failedCount = cast.result?.failedCount ?? 0;
+  const isDeckWindow = !!cast.deckTargets?.length;
+  const saveStatKey = cast.saveStat === 'none' ? null : cast.saveStat.toLowerCase() as keyof typeof cast.targetStats;
+  const deckSaveList = isDeckWindow && saveStatKey
+    ? (cast.deckTargets ?? []).map(t => `${t.name} ${t.stats[saveStatKey] >= 0 ? '+' : ''}${t.stats[saveStatKey]}`).join(', ')
+    : '';
 
   return (
     <WindowFrame
@@ -340,18 +402,22 @@ export function MagicCastModal({
         {/* Markers (one per attack/hit; a single area for a one-attack spell) */}
         <div className="px-4 pb-3 flex flex-col items-center gap-1">
           <div className="text-xs text-gray-400">
-            {cast.maxMarkers > 1
-              ? <>Markers {cast.markers.length}/{cast.maxMarkers} - troops affected {totalAffected}</>
-              : <>Troops affected {cast.markers[0]?.affectedCount ?? 0}</>}
+            {isDeckWindow
+              ? <>Heroes affected {cast.markers[0]?.affectedCount ?? 0}</>
+              : cast.maxMarkers > 1
+                ? <>Markers {cast.markers.length}/{cast.maxMarkers} - troops affected {totalAffected}</>
+                : <>Troops affected {cast.markers[0]?.affectedCount ?? 0}</>}
           </div>
           <div className="flex items-center gap-2">
-            <Stepper
-              value={cast.markers.length > 0 ? cast.markers[cast.markers.length - 1].affectedCount : 0}
-              onChange={(n) => onOverrideMarkerCount(cast.markers.length - 1, n)}
-              disabled={!canEdit || cast.resolved || cast.markers.length === 0}
-              min={0}
-              max={cast.snapshot.maxTroopCount}
-            />
+            {!isDeckWindow && (
+              <Stepper
+                value={cast.markers.length > 0 ? cast.markers[cast.markers.length - 1].affectedCount : 0}
+                onChange={(n) => onOverrideMarkerCount(cast.markers.length - 1, n)}
+                disabled={!canEdit || cast.resolved || cast.markers.length === 0}
+                min={0}
+                max={cast.snapshot.maxTroopCount}
+              />
+            )}
             {canEdit && !cast.resolved && cast.markers.length > 0 && (
               <button onClick={onClearMarkers} className="px-2 py-1 rounded text-xs bg-gray-700 hover:bg-gray-600 text-white">
                 Clear
@@ -382,16 +448,20 @@ export function MagicCastModal({
                     key={stat}
                     disabled={!canEdit || cast.resolved}
                     onClick={() => onSetSave({ saveStat: stat })}
-                    title={`${stat} +${cast.targetStats[stat.toLowerCase() as keyof typeof cast.targetStats]}`}
+                    title={isDeckWindow
+                      ? (cast.deckTargets ?? []).map(t => `${t.name} ${t.stats[stat.toLowerCase() as keyof typeof t.stats] >= 0 ? '+' : ''}${t.stats[stat.toLowerCase() as keyof typeof t.stats]}`).join(', ')
+                      : `${stat} +${cast.targetStats[stat.toLowerCase() as keyof typeof cast.targetStats]}`}
                     className={`px-2 py-1 rounded text-xs font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed ${
                       active ? 'bg-yellow-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                     }`}
                   >
                     {stat}
-                    <span className="ml-1 text-[10px] font-normal opacity-80">
-                      {cast.targetStats[stat.toLowerCase() as keyof typeof cast.targetStats] >= 0 ? '+' : ''}
-                      {cast.targetStats[stat.toLowerCase() as keyof typeof cast.targetStats]}
-                    </span>
+                    {!isDeckWindow && (
+                      <span className="ml-1 text-[10px] font-normal opacity-80">
+                        {cast.targetStats[stat.toLowerCase() as keyof typeof cast.targetStats] >= 0 ? '+' : ''}
+                        {cast.targetStats[stat.toLowerCase() as keyof typeof cast.targetStats]}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -407,8 +477,11 @@ export function MagicCastModal({
               </button>
             </div>
           </div>
+          {deckSaveList && (
+            <div className="text-[11px] text-gray-500">Hero saves: {deckSaveList}</div>
+          )}
           {cast.saveStat === 'none' ? (
-            <div className="text-xs text-amber-300">No save - every covered troop takes full damage.</div>
+            <div className="text-xs text-amber-300">{isDeckWindow ? 'No save - every covered hero takes full damage.' : 'No save - every covered troop takes full damage.'}</div>
           ) : (
             <>
               <div className="flex items-center justify-between">
@@ -445,7 +518,7 @@ export function MagicCastModal({
               <div>Base damage: <span className="text-white font-mono">{cast.result.baseDamage}</span></div>
               <div>Saved / failed: <span className="text-white font-mono">{savedCount} / {failedCount}</span></div>
               <div>Total damage: <span className="text-red-400 font-semibold">{cast.result.totalDamage}</span></div>
-              <div>Troops killed: <span className="text-white font-mono">{cast.result.troopsKilled}</span></div>
+              <div>{isDeckWindow ? 'Heroes downed' : 'Troops killed'}: <span className="text-white font-mono">{cast.result.troopsKilled}</span></div>
               <div className="text-gray-500">{cast.result.description}</div>
             </div>
           </div>

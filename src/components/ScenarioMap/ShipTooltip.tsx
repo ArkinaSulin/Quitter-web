@@ -21,9 +21,11 @@ interface Props {
   shipStep: number;
   x: number;
   y: number;
+  /** Living heroes on the open Deck - visible to every outside observer. */
+  exposedHeroes?: string[];
 }
 
-export function ShipTooltip({ ship, stats, mode, turnNumber, shipStep, x, y }: Props) {
+export function ShipTooltip({ ship, stats, mode, turnNumber, shipStep, x, y, exposedHeroes = [] }: Props) {
   const name = shipDisplayName(ship);
   const displayedSpeed = mode === 'wildspace'
     ? displayedShipSpeed(ship, shipStep, turnNumber)
@@ -67,6 +69,12 @@ export function ShipTooltip({ ship, stats, mode, turnNumber, shipStep, x, y }: P
         )}
         <span className="text-gray-400">{speedLabel}</span>
         <span>{stats && displayedSpeed != null ? displayedSpeed : '-'}</span>
+        {exposedHeroes.length > 0 && (
+          <>
+            <span className="text-gray-400">Deck</span>
+            <span className="text-amber-200">{exposedHeroes.join(', ')}</span>
+          </>
+        )}
       </div>
     </Floating>
   );

@@ -204,11 +204,14 @@ export async function routeUnit(
   // A killed/removed unit: the SINGLE detach check (rider leaves its mount; its own
   // riders leave it) plus, for a unit killed AIRBORNE (not mid-climb), a drop to the
   // ground with no damage. Each step is logged.
+  const aboardShip = !!unit.attachedToShipId;
   if (killed) {
     const d = detachOnDeath(unit, units, climbFallTo);
     subSteps.push(...d.steps);
     notes.push(...d.notes);
-    if (!unit.climbTo && (unit.elevation ?? 0) > 0) {
+    // A hero downed aboard a ship stays on its deck; only a unit on the map
+    // falls to the ground.
+    if (!aboardShip && !unit.climbTo && (unit.elevation ?? 0) > 0) {
       subSteps.push({
         type: 'ELEVATE',
         description: `${name} falls to the ground`,
@@ -223,7 +226,8 @@ export async function routeUnit(
   // Local fallback: tell THIS window a rout happened so the retreat modal opens
   // even if the realtime scenario_command_log event is delayed/missed. The orchestrator
   // dedupes against the live ROUT row via its retreatPick/busy guards.
-  if (typeof window !== 'undefined' && !killed) {
+  // A routed hero aboard a ship stays on its deck - it never flees the map.
+  if (typeof window !== 'undefined' && !killed && !aboardShip) {
     setTimeout(() => {
       window.dispatchEvent(new CustomEvent('quitter:rout', { detail: { unitId: unit.id, causeId: causeId ?? null, causeFrom: causeFrom ?? null } }));
     }, 0);

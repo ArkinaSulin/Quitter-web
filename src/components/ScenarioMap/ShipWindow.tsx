@@ -130,7 +130,7 @@ export interface ShipWindowProps {
   onSetCrewTeam: (team: string | null) => void;
   teamAlliances: Record<string, AllianceGroup>;
   onMoveHeroToken: (heroId: string, toCardKey: string, xPct: number, yPct: number) => void;
-  onHeroDropToMap: (heroId: string, clientX: number, clientY: number) => void;
+  onHeroDropToMap: (heroId: string, clientX: number, clientY: number, shiftKey: boolean) => void;
   /** DM: right-click a boarded hero token to assign its team. */
   onHeroContextMenu?: (heroId: string, clientX: number, clientY: number) => void;
   onSailSpeed: (cardKey: string, delta: 1 | -1, approvedNegative?: boolean) => void;

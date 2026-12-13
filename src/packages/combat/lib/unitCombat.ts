@@ -416,6 +416,9 @@ export function resolveCombatSequence(
   attackerBonus: { attack?: number; damage?: number; ac?: number } = {},
   /** Hero AURA bonus on the DEFENDER's counter-blow (same shape). */
   defenderBonus: { attack?: number; damage?: number; ac?: number } = {},
+  /** Extra cover on the DEFENDER only (e.g. a ship deck's half cover). Maxes
+   *  with wall cover; it never stacks. */
+  defenderCover = 0,
 ): CombatOutcome {
   // AGR check: skip if hero, ranged, target routed, rear attack, a free/no-retaliation
   // weapon, when the attacker has a front-attached hero (the hero's presence
@@ -473,7 +476,10 @@ export function resolveCombatSequence(
   // (uniform rule); shields are 360deg and stay in `baselineAc`. The shield drops
   // for two-handed weapons / routing are handled inside effectiveAc. The
   // formation term is melee/ranged-aware (`isRanged`).
-  const defenderWall = wallCoverAgainst(walls, attacker.hex, defender.hex, isRanged);
+  const defenderWall = Math.max(
+    wallCoverAgainst(walls, attacker.hex, defender.hex, isRanged),
+    Math.max(0, defenderCover),
+  );
   const attackerWall = wallCoverAgainst(walls, defender.hex, attacker.hex, isRanged);
   // A war machine ignores armour/shield/formation, so its target defends on the
   // unarmoured base AC + cover + direct `ac` effects (`acVsWarMachine`).

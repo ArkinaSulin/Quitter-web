@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Unit } from '@/types/gameProtocol';
 import type { ShipBuild } from '@/packages/ships/lib/shipStats';
 import type { ShipRuntime } from '@/packages/ships/lib/shipRuntime';
-import { shipCardFunctionHeroes, shipCardLeaderTeam, shipCaptainBridgeAutoload, shipCommandHero, shipHasPilot, shipHelmOwner, shipRamPayer, shipViewerAccess } from '@/packages/ships/lib/shipAccess';
+import { shipDeckCardKey } from '@/packages/ships/lib/shipRuntime';
+import { shipCardFunctionHeroes, shipCardLeaderTeam, shipCaptainBridgeAutoload, shipCommandHero, shipExposedDeckHeroes, shipHasPilot, shipHelmOwner, shipRamPayer, shipViewerAccess, unitCombatPosition } from '@/packages/ships/lib/shipAccess';
+import { shipHitCards } from '@/packages/ships/lib/shipCombat';
 
 const COMPONENTS = [
+  { id: 'deck', name: 'Deck', mass: 1, crew: 0, cost: 0, hittable: true, builtIn: true, canCombine: false, dt: 15 },
   { id: 'helm', name: 'Helm', mass: 1, crew: 1, cost: 0, hittable: true, builtIn: true, canCombine: false, dt: 15 },
   { id: 'bridge', name: 'Command bridge', mass: 3, crew: 5, cost: 0, hittable: true, builtIn: true, canCombine: false, dt: 15 },
   { id: 'sail', name: 'Sail', mass: 1, crew: 0, cost: 0, hittable: true, builtIn: true, canCombine: true, dt: 15 },
@@ -38,7 +41,7 @@ function build(): ShipBuild {
       bow: [],
       stern: [],
       port: [{ cardKey: 'component:helm' }],
-      body: [[{ cardKey: 'component:bridge' }]],
+      body: [[{ cardKey: 'component:bridge' }, { cardKey: 'component:deck' }]],
       starboard: [],
     },
   } as unknown as ShipBuild;
@@ -189,6 +192,54 @@ describe('shipViewerAccess', () => {
     );
     expect(access.revealAllCards).toBe(false);
     expect(access.visibleCardKeys).toEqual([]);
+  });
+});
+
+describe('unitCombatPosition', () => {
+  it('uses the live ship hex and elevation for a boarded hero', () => {
+    const pos = unitCombatPosition(
+      { attachedToShipId: 's1', hex: { q: 99, r: 99, s: -198 }, elevation: 0 },
+      [{ id: 's1', hex: { q: 2, r: -1, s: -1 }, elevation: 30, isDeleted: false }],
+    );
+    expect(pos).toEqual({ hex: { q: 2, r: -1, s: -1 }, elevation: 30 });
+  });
+
+  it('falls back to the unit hex when not aboard', () => {
+    const pos = unitCombatPosition(
+      { attachedToShipId: null, hex: { q: 4, r: 2, s: -6 }, elevation: 10 },
+      [{ id: 's1', hex: { q: 2, r: -1, s: -1 }, elevation: 30, isDeleted: false }],
+    );
+    expect(pos).toEqual({ hex: { q: 4, r: 2, s: -6 }, elevation: 10 });
+  });
+});
+
+describe('shipExposedDeckHeroes', () => {
+  const deckKey = shipDeckCardKey(build())!;
+
+  it('returns living heroes on the Deck in arrival order', () => {
+    const units = [
+      hero('second', deckKey),
+      { ...hero('first', deckKey), currentUnitHp: 5 },
+    ] as Unit[];
+    const value = shipExposedDeckHeroes(ship({ [deckKey]: { heroIds: ['first', 'second'] } }), units);
+    expect(value.map(u => u.id)).toEqual(['first', 'second']);
+  });
+
+  it('excludes station-card and dead heroes', () => {
+    const units = [
+      hero('deck', deckKey),
+      hero('helm', HELM),
+      { ...hero('dead', deckKey), currentUnitHp: 0 },
+    ] as Unit[];
+    const value = shipExposedDeckHeroes(ship({ [deckKey]: { heroIds: ['deck', 'dead'] }, [HELM]: { heroId: 'helm' } }), units);
+    expect(value.map(u => u.id)).toEqual(['deck']);
+  });
+
+  it('returns nobody when the Deck card is destroyed', () => {
+    const tons = shipHitCards(build()).find(c => c.key === deckKey)?.tons ?? 0;
+    expect(tons).toBeGreaterThan(0);
+    const runtime = ship({ [deckKey]: { heroIds: ['deck'] } }, { [deckKey]: tons });
+    expect(shipExposedDeckHeroes(runtime, [hero('deck', deckKey)])).toEqual([]);
   });
 });
 

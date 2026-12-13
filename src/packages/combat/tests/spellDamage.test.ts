@@ -247,4 +247,22 @@ describe('resolveSpellDamage - universal damage floor (>=1)', () => {
     });
     for (const t of result.perTroop) expect(t.damage).toBe(0);
   });
+
+  it('reuses one rolled base damage across separate deck targets', () => {
+    const first = resolveSpellDamage({
+      damageDice: '99d1', saveBonus: -20, saveDC: 20, halfOnSave: true,
+      affectedCount: 1, troopHp: 100, rng: seededRng(1),
+      baseDamageOverride: 12, baseFacesOverride: [12],
+    });
+    const second = resolveSpellDamage({
+      damageDice: '99d1', saveBonus: 100, saveDC: 20, halfOnSave: true,
+      affectedCount: 1, troopHp: 100, rng: seededRng(2),
+      baseDamageOverride: 12, baseFacesOverride: [12],
+    });
+    expect(first.baseDamage).toBe(12);
+    expect(first.perTroop[0].damage).toBe(12);
+    expect(second.baseDamage).toBe(12);
+    expect(second.perTroop[0].damage).toBe(6); // half on save
+    expect(first.baseFaces).toEqual([12]);
+  });
 });

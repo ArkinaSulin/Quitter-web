@@ -34,6 +34,9 @@ export interface ResolveSpellDamageInput {
   /** Saving-throw roll mode (from the target's save advantage/disadvantage effects). */
   saveMode?: 'advantage' | 'disadvantage' | 'normal';
   rng?: () => number;
+  /** Multi-target deck windows: reuse ONE rolled base damage across targets. */
+  baseDamageOverride?: number;
+  baseFacesOverride?: number[];
 }
 
 /**
@@ -59,12 +62,14 @@ export function resolveSpellDamage({
   troopHp,
   saveMode = 'normal',
   rng = Math.random,
+  baseDamageOverride,
+  baseFacesOverride,
 }: ResolveSpellDamageInput): SpellDamageResult {
-  const dmg = rollDamageDetailed(damageDice, rng);
+  const dmg = baseDamageOverride == null ? rollDamageDetailed(damageDice, rng) : null;
   // Universal rule: a landed amount is never below 1 (crit/dice bonus can go
   // negative; the base is clamped once, then capped per troop below).
-  const baseDamage = clampDamage(dmg.total);
-  const baseFaces = dmg.faces;
+  const baseDamage = clampDamage(baseDamageOverride ?? dmg!.total);
+  const baseFaces = baseFacesOverride ?? dmg!.faces;
   const perTroop: PerTroopSave[] = [];
   let totalDamage = 0;
   for (let i = 0; i < affectedCount; i++) {

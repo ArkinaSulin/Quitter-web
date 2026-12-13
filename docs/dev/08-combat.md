@@ -362,6 +362,26 @@ retaliation table above. Message precedence: an already-routed target reports
 **"routed - no retaliation"**; only a non-routed rear target reports
 **"caught from behind - no retaliation"**.
 
+## Deck targets (heroes aboard a ship)
+
+Combat position comes from `unitCombatPosition(unit, ships)`: a unit with
+`attachedToShipId` uses the ship's live hex/elevation, not its stale own `hex`.
+An attack whose **target** is aboard a ship is an exposed deck target:
+
+- **Ranged only**: a melee-only weapon is refused; the normal melee auto-draw is
+  skipped (`performAttack` `forceRanged`).
+- **Deck half cover**: +2 AC, maxed with wall cover and never stacked. Normal
+  attacks use `effectiveAc`; war-machine attacks use `acVsWarMachine` (unarmoured
+  base AC, no shield/formation/aura). `resolveCombatSequence` takes the extra
+  `defenderCover` parameter.
+- **No ranged retaliation**: the Hero formation's `retaliate_vs_ranged` is false.
+- A downed deck hero stays aboard; `routeUnit` skips the ground fall and the rout
+  retreat prompt for `attachedToShipId` units.
+
+Ship weapons targeting a deck hero use the same war-machine AC +2 and apply
+damage directly to the hero (no ship DT/components), handled by
+`resolveShipShot` in `ScenarioMap`.
+
 ## Attack cap (units AND heroes)
 
 `units.attacks_used` counts every ATTACK command (+1 incl. free-action, charge,
