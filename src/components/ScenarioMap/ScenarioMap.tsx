@@ -9,7 +9,7 @@ import { routRetreatPath, type RoutPath } from '@/packages/morale';
 import { findAttachedHero, heroRideMoveStep, heroDetachStep } from '@/packages/units';
 import { applyMoveCost, applyHeroMoveCost, moveBudgetUnit, isLooseUnit, canAdoptFormation } from '@/packages/movement';
 import { nextLowerFormation } from '@/packages/movement';
-import { parseWeapons, damageDiceCount, withDamageDiceCount, warMachineTurnActionCost, warMachineWeapon, classifyUnitShipAttack, unitAreaCrewTargets, isWarMachineUnit, normalizeWarMachineState, planWarMachineFire, planWarMachineLoad, shipAttackWeaponIndices, unitShipAttackCount } from '@/packages/units';
+import { parseWeapons, damageDiceCount, withDamageDiceCount, warMachineTurnActionCost, warMachineWeapon, classifyUnitShipAttack, unitAreaCrewTargets, isWarMachineUnit, normalizeWarMachineState, planWarMachineFire, planWarMachineLoad, shipAttackWeaponIndices, unitShipAttackCount, type Weapon } from '@/packages/units';
 import { canReactWithWeapon, resolveSpellDamage, isSwooping, swoopDropVerdict, isMeleeReachable, defaultAttackWeaponIndex } from '@/packages/combat';
 import { getFormations } from '@/packages/infra';
 import { loadSettings, getSetting } from '@/packages/infra';
@@ -125,6 +125,10 @@ import {
   resolveHullRepair,
   cargoManifestMass,
   cargoQuantity,
+  cargoUnitMass,
+  cargoUnitLabel,
+  updateCargoLine,
+  removeCargoLine,
   computeCargoCapacity,
   consumeCargoQuantity,
   normalizeCargoManifest,
@@ -635,6 +639,15 @@ function shipOccupiedHexes(
   return occupied;
 }
 
+/** Dry dock: clear every cargo-mechanism jam for free. */
+function clearCardJams(cardState: ShipCardStepState | null | undefined): ShipCardStepState {
+  const next: ShipCardStepState = {};
+  for (const [key, entry] of Object.entries(cardState ?? {})) {
+    next[key] = entry.jammed ? { ...entry, jammed: false } : entry;
+  }
+  return next;
+}
+
 function shipCardDestroyed(ship: ShipRuntime, cardKey: string): boolean {
   const build = ship.snapshot?.build;
   if (!build) return false;
@@ -700,7 +713,8 @@ function shipCardHeroCapacity(ship: ShipRuntime, cardKey: string): number {
   if (cardKey === hullKey) return SHIP_HULL_REPAIR_CAPACITY;
   const deckKey = shipComponentCardKey(ship, 'Deck');
   const cargoKey = shipComponentCardKey(ship, 'Cargo');
-  if (cardKey === deckKey || cardKey === cargoKey) return Number.POSITIVE_INFINITY;
+  if (cardKey === deckKey) return Number.POSITIVE_INFINITY;
+  if (cardKey === cargoKey) return 3;
 
   const weapon = shipWeaponCards(build).find(c => c.key === cardKey);
   if (weapon) return Math.max(0, Math.ceil(weapon.crew));
@@ -953,6 +967,35 @@ function cargoDebrisElevation(
 ): number {
   if (mode !== 'atmosphere' || !hex) return 0;
   return Math.max(0, Math.round(structureSurfaceAt(hex, structures, templates)));
+}
+
+/** One floating space mine object (AC 15 / 10 HP, 16d10 DT-gated). */
+function spaceMineZone(hex: Hex, elevation: number, cargo: CargoManifestItem[], salvageFraction: number): GroundEffect {
+  return {
+    key: newEffectKey(),
+    q: hex.q,
+    r: hex.r,
+    name: 'Space mine',
+    color: '#b91c1c',
+    kind: 'cargo_debris',
+    transparentBackground: true,
+    layer: 'above',
+    elevation,
+    zIndex: 50,
+    duration: 0,
+    turnsLeft: 0,
+    permanent: true,
+    cargo,
+    barrelCount: 1,
+    salvageFraction,
+    hazard: { kind: 'dice', dice: '16d10', bypassDt: false },
+    ac: 15,
+    hp: 10,
+    maxHp: 10,
+    mine: true,
+    armed: false,
+    ownerShipId: null,
+  };
 }
 
 /** The single ship-deck drop prompt: weapon + upcast damage + which exposed
@@ -1841,12 +1884,28 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           ? [{ field: 'elevation', from: currentElevation, to: nextElevation }]
           : []),
       ];
-      await execute('MOVE', [{
+      const freeMines = groundZones.filter(z =>
+        z.mine && !z.armed && z.ownerShipId === ship.id
+        && z.q === ship.hex!.q && z.r === ship.hex!.r);
+      const freeSubSteps: SubStep[] = [{
         type: 'SHIP',
         unitId: shipId,
         description: `${shipDisplayName(ship)} placed`,
         changes,
-      }], `${shipDisplayName(ship)} placed`, { localOnly: isGM });
+      }];
+      if (freeMines.length > 0) {
+        freeSubSteps.push({
+          type: 'ZONE',
+          unitId: scenarioId,
+          description: `${shipDisplayName(ship)}: space mine armed`,
+          changes: [{
+            field: 'ground_effects',
+            from: groundZones,
+            to: groundZones.map(z => freeMines.some(mine => mine.key === z.key) ? { ...z, armed: true } : z),
+          }],
+        });
+      }
+      await execute('MOVE', freeSubSteps, `${shipDisplayName(ship)} placed`, { localOnly: isGM });
       return;
     }
 
@@ -1986,6 +2045,24 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       : undefined;
     let dodgeCommandBonusUsed = false;
     for (const { hex, crates } of crateHexes) {
+      const mines = crates.filter(z => z.mine);
+      const cargoCrates = crates.filter(z => !z.mine);
+      // An armed mine detonates on entry or pass-through; no Helm dodge. An
+      // unarmed mine is inert until its jettisoning ship leaves the hex.
+      for (const mine of mines) {
+        if (!mine.armed) continue;
+        const mineHazard = mine.hazard;
+        const spec = cargoHazardSpec(mineHazard, stats.performanceMass, 1);
+        const rolled = rollDamageDetailed(spec.dice, Math.random);
+        const raw = Math.max(0, rolled.total);
+        const dt = ship.snapshot?.stats?.damageThreshold ?? 15;
+        const applied = spec.bypassDt ? raw : damagePastThreshold(raw, dt);
+        dodgeDamage += applied;
+        destroyedCrateKeys.add(mine.key);
+        const dtText = spec.bypassDt ? '' : applied > 0 ? ` vs DT ${dt}` : ` deflected by DT ${dt}`;
+        dodgeNotes.push(`space mine detonated at ${hex.q},${hex.r}; ${spec.dice}: ${rolled.faces.join(',')} = ${raw}${dtText}`);
+      }
+      if (cargoCrates.length === 0) continue;
       const dodgeBonus = helmKey
         ? bestShipActorBonus(ship, helmKey, ['wis', 'int'], units)?.bonus ?? 0
         : 0;
@@ -2002,23 +2079,18 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       if (pending !== 0) dodgeCommandBonusUsed = true;
       const pathIndex = entry.path.findIndex((h, index) => index > 0 && h.q === hex.q && h.r === hex.r);
       const speed = straightDistanceAtPath(entry.path, pathIndex, ship.turnsSinceFacing ?? 0);
-      const hazard = crates[0]?.hazard;
-      const spec = cargoHazardSpec(hazard, stats.performanceMass, speed);
+      const spec = cargoHazardSpec(cargoCrates[0]?.hazard, stats.performanceMass, speed);
       const dt = ship.snapshot?.stats?.damageThreshold ?? 15;
-      const rolled = spec.fixed != null
-        ? { total: spec.fixed, faces: [] as number[] }
-        : rollDamageDetailed(spec.dice, Math.random);
+      const rolled = rollDamageDetailed(spec.dice, Math.random);
       const raw = Math.max(0, rolled.total);
       const applied = spec.bypassDt ? raw : damagePastThreshold(raw, dt);
       dodgeDamage += applied;
-      cratesDestroyed += crates.reduce(
+      cratesDestroyed += cargoCrates.reduce(
         (sum, z) => sum + Math.max(1, Number(z.barrelCount ?? 1)),
         0,
       );
-      for (const crate of crates) destroyedCrateKeys.add(crate.key);
-      const rollText = spec.fixed != null
-        ? `fixed ${spec.fixed}`
-        : `${spec.dice}: ${rolled.faces.join(',')} = ${raw}`;
+      for (const crate of cargoCrates) destroyedCrateKeys.add(crate.key);
+      const rollText = `${spec.dice}: ${rolled.faces.join(',')} = ${raw}`;
       const dtText = spec.bypassDt
         ? ''
         : applied > 0
@@ -2026,9 +2098,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           : ` deflected by DT ${dt}`;
       dodgeNotes.push(`barrel collision at ${hex.q},${hex.r} (${dodgeDetail}${commandNote}); ${rollText}${dtText}`);
     }
-    const zonesAfter = destroyedCrateKeys.size > 0
-      ? groundZones.filter(z => !destroyedCrateKeys.has(z.key))
+    const departedMines = groundZones.filter(z =>
+      z.mine && !z.armed && z.ownerShipId === ship.id
+      && z.q === ship.hex!.q && z.r === ship.hex!.r);
+    const armedBase = departedMines.length > 0
+      ? groundZones.map(z => departedMines.some(mine => mine.key === z.key) ? { ...z, armed: true } : z)
       : groundZones;
+    const zonesAfter = destroyedCrateKeys.size > 0
+      ? armedBase.filter(z => !destroyedCrateKeys.has(z.key))
+      : armedBase;
+    const zonesChanged = destroyedCrateKeys.size > 0 || departedMines.length > 0;
     const dodgeHp = dodgeDamage > 0
       ? (shipHullDestroyed(ship.snapshot, ship.boxState)
         ? 0
@@ -2078,17 +2157,18 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       description: `${shipDisplayName(ship)} moved`,
       changes: moveChanges,
     }];
-    if (destroyedCrateKeys.size > 0) {
+    if (zonesChanged) {
       moveSubSteps.push({
         type: 'ZONE',
         unitId: scenarioId,
-        description: `${shipDisplayName(ship)}: floating cargo destroyed`,
+        description: `${shipDisplayName(ship)}: floating cargo / mine update`,
         changes: [{ field: 'ground_effects', from: groundZones, to: zonesAfter }],
       });
     }
+    const armedNote = departedMines.length > 0 ? '; space mine armed' : '';
     const moveText = dodgeNotes.length > 0
-      ? `${shipDisplayName(ship)} moved - ${dodgeNotes.join('; ')}${cratesDestroyed > 0 ? ` (${cratesDestroyed} barrel${cratesDestroyed === 1 ? '' : 's'} destroyed)` : ''}`
-      : `${shipDisplayName(ship)} moved`;
+      ? `${shipDisplayName(ship)} moved - ${dodgeNotes.join('; ')}${cratesDestroyed > 0 ? ` (${cratesDestroyed} barrel${cratesDestroyed === 1 ? '' : 's'} destroyed)` : ''}${armedNote}`
+      : `${shipDisplayName(ship)} moved${armedNote}`;
     await execute('MOVE', moveSubSteps, moveText, { message: moveText });
   }, [shipRuntime, units, structures, shipMode, shipStep, turnNumber, freeMove, execute, addError, currentTurnAlliance, backgroundConfig, isGM, effectiveIsGM, myTeam, alliances, groundZones, scenarioId, declarationPhase]);
 
@@ -2351,8 +2431,25 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         changes: [{ field: 'locks', from: other.locks ?? [], to: next }],
       });
     }
+    if (ship.hex) {
+      const departingMines = groundZones.filter(z =>
+        z.mine && !z.armed && z.ownerShipId === ship.id
+        && z.q === ship.hex!.q && z.r === ship.hex!.r);
+      if (departingMines.length > 0) {
+        subSteps.push({
+          type: 'ZONE',
+          unitId: scenarioId,
+          description: `${shipDisplayName(ship)}: space mine armed`,
+          changes: [{
+            field: 'ground_effects',
+            from: groundZones,
+            to: groundZones.map(z => departingMines.some(mine => mine.key === z.key) ? { ...z, armed: true } : z),
+          }],
+        });
+      }
+    }
     await execute('SHIP', subSteps, `${shipDisplayName(ship)} deleted`);
-  }, [shipRuntime, units, effectiveIsGM, execute, addError]);
+  }, [shipRuntime, units, effectiveIsGM, execute, addError, groundZones, scenarioId]);
 
   const handleMakeCampaignShip = useCallback(async (shipId: string, name: string) => {
     const ship = shipRuntime.find(s => s.id === shipId);
@@ -2672,37 +2769,53 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             if (cargoLost) detail.push(`cargo lost: ${cargoLost}`);
             if (ship.hex && result.destroyedItems.length > 0) {
               const hex = ship.hex;
+              const destroyedCargo = result.destroyedItems.filter(item => item.category !== 'space_mine');
+              const destroyedMines = result.destroyedItems.filter(item => item.category === 'space_mine');
               const existing = groundZones.filter(z =>
-                z.kind === 'cargo_debris' && z.q === hex.q && z.r === hex.r);
-              const barrelCount = result.destroyedBoxes.filter(items => items.length > 0).length;
-              const merged: GroundEffect = {
-                key: existing[0]?.key ?? newEffectKey(),
-                q: hex.q,
-                r: hex.r,
-                name: 'Floating cargo barrel',
-                color: '#b45309',
-                kind: 'cargo_debris',
-                transparentBackground: true,
-                layer: 'above',
-                elevation: existing[0]?.elevation ?? cargoDebrisElevation(hex, shipMode, structures, structureTemplates),
-                zIndex: existing[0]?.zIndex ?? 50,
-                duration: 0,
-                turnsLeft: 0,
-                permanent: true,
-                cargo: mergeCargoItems([
-                  ...existing.flatMap(z => z.cargo ?? []),
-                  ...result.destroyedItems,
-                ]),
-                barrelCount: existing.reduce((sum, z) => sum + Math.max(1, Number(z.barrelCount ?? 1)), 0)
-                  + barrelCount,
-                salvageFraction: 0.5,
-              };
-              nextGroundZones = [
-                ...groundZones.filter(z => !(z.kind === 'cargo_debris' && z.q === hex.q && z.r === hex.r)),
-                merged,
-              ];
+                z.kind === 'cargo_debris' && !z.mine && z.q === hex.q && z.r === hex.r);
+              const cargoBoxCount = result.destroyedBoxes
+                .filter(items => items.some(item => item.category !== 'space_mine')).length;
+              const kept = groundZones.filter(z => !(z.kind === 'cargo_debris' && !z.mine && z.q === hex.q && z.r === hex.r));
+              const next: GroundEffect[] = [...kept];
+              const barrelCount = existing.reduce((sum, z) => sum + Math.max(1, Number(z.barrelCount ?? 1)), 0)
+                + cargoBoxCount;
+              if (destroyedCargo.length > 0) {
+                next.push({
+                  key: existing[0]?.key ?? newEffectKey(),
+                  q: hex.q,
+                  r: hex.r,
+                  name: 'Floating cargo barrel',
+                  color: '#b45309',
+                  kind: 'cargo_debris',
+                  transparentBackground: true,
+                  layer: 'above',
+                  elevation: existing[0]?.elevation ?? cargoDebrisElevation(hex, shipMode, structures, structureTemplates),
+                  zIndex: existing[0]?.zIndex ?? 50,
+                  duration: 0,
+                  turnsLeft: 0,
+                  permanent: true,
+                  cargo: mergeCargoItems([
+                    ...existing.flatMap(z => z.cargo ?? []),
+                    ...destroyedCargo,
+                  ]),
+                  barrelCount,
+                  salvageFraction: 0.5,
+                  ac: 15,
+                  hp: existing[0]?.hp ?? 10,
+                  maxHp: existing[0]?.maxHp ?? 10,
+                });
+              }
+              const mineElevation = existing[0]?.elevation ?? cargoDebrisElevation(hex, shipMode, structures, structureTemplates);
+              for (const mine of destroyedMines) {
+                const count = Math.max(1, Math.round(mine.quantity));
+                for (let i = 0; i < count; i += 1) {
+                  next.push(spaceMineZone(hex, mineElevation, [{ ...mine, quantity: 1 }], 0.5));
+                }
+              }
+              nextGroundZones = next;
               cargoDebrisChanged = true;
-              if (barrelCount > 0) detail.push(`${barrelCount} floating barrel${barrelCount === 1 ? '' : 's'}`);
+              if (cargoBoxCount > 0) detail.push(`${cargoBoxCount} floating barrel${cargoBoxCount === 1 ? '' : 's'}`);
+              if (destroyedMines.length > 0) detail.push(`${destroyedMines.length} inert space mine${destroyedMines.length === 1 ? '' : 's'}`);
             }
           }
           if (cls === 'magic-aoe') {
@@ -3304,6 +3417,234 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }], `${shipDisplayName(ship)}: cargo manifest updated`);
   }, [shipRuntime, units, myTeam, effectiveIsGM, execute, addError]);
 
+  /** Jettison 1 ton of manifest cargo into the ship's hex. Cargo crew = 3 crew or
+   *  2 crew + a hero (three hidden slots like Hull); cost = Cargo step + one hero
+   *  action (local Cargo hero, else captain, else helmsman). Wildspace jettisons
+   *  have a 10% chance to jam the mechanism until a component repair/dry dock. */
+  const handleJettisonCargo = useCallback(async (shipId: string, index: number) => {
+    const ship = shipRuntime.find(s => s.id === shipId);
+    const snapshot = ship?.snapshot;
+    if (!ship || !snapshot || !ship.hex) return;
+    const shipHex = ship.hex;
+    if (controlsLocked || declarationPhase) {
+      addError('Cargo cannot be jettisoned right now.');
+      return;
+    }
+    const build = snapshot.build;
+    const cargoKey = findCardKeyForComponent(build, 'Cargo');
+    if (!cargoKey) { addError('This ship has no Cargo card.'); return; }
+    if (shipCardDestroyed(ship, cargoKey)) { addError('The Cargo card is destroyed.'); return; }
+    const access = shipViewerAccess(ship, units, myTeam, effectiveIsGM);
+    if (!access.manageAllCards && !access.manageableCardKeys.includes(cargoKey)) {
+      addError('Only a hero on the Cargo card, the captain, a helmsman, or the DM can jettison.');
+      return;
+    }
+    if (ship.cardState?.[cargoKey]?.jammed) {
+      addError('The cargo mechanism is jammed; repair it before jettisoning again.');
+      return;
+    }
+    if (ship.cardState?.[cargoKey]?.jettisonTurn === turnNumber) {
+      addError('This Cargo card already jettisoned cargo this turn.');
+      return;
+    }
+    const cargoHeroes = units.filter(u =>
+      !u.isDeleted && u.isHero && u.attachedToShipId === ship.id
+      && u.shipStationKey === cargoKey && (u.currentUnitHp ?? 1) > 0,
+    );
+    const cargoCrew = (ship.stations?.[cargoKey]?.crewIds ?? []).filter(id => !ship.crewState?.[id]?.dead);
+    if (!(cargoCrew.length >= 3 || (cargoCrew.length >= 2 && cargoHeroes.length >= 1))) {
+      addError('Jettison needs 3 crew or 2 crew + a hero on the Cargo card.');
+      return;
+    }
+    const captain = shipCaptainHero(ship, units);
+    const helmsman = shipHelmsmanHero(ship, units);
+    const localHero = cargoHeroes.find(h =>
+      (h.actionsAvailable ?? 0) >= 1 && (effectiveIsGM || h.team === myTeam));
+    const captainPayer = captain && (captain.actionsAvailable ?? 0) >= 1
+      && (effectiveIsGM || captain.team === myTeam) ? captain : null;
+    const helmPayer = helmsman && (helmsman.actionsAvailable ?? 0) >= 1
+      && (effectiveIsGM || helmsman.team === myTeam) ? helmsman : null;
+    const payer = localHero ?? captainPayer ?? helmPayer;
+    if (!payer) {
+      addError('No Cargo, captain or helm hero has an action available to jettison.');
+      return;
+    }
+    if (!effectiveIsGM && payer.team !== myTeam) {
+      addError(`Only ${payer.unitName}'s player or the DM can spend that hero's action.`);
+      return;
+    }
+    const cardUse = beginShipCardAction(ship, cargoKey, payer, turnNumber, shipStep, shipMode, false);
+    if (!cardUse) {
+      addError(payer.shipStationKey && payer.shipStationKey !== cargoKey
+        ? `No ${shipStationLabel(ship, payer.shipStationKey)} card step, or no Cargo card step, is left for the jettison.`
+        : 'No Cargo card step left for the jettison this turn.');
+      return;
+    }
+    const manifest = normalizeCargoManifest(snapshot.template?.manifest);
+    const item = manifest[index];
+    if (!item || item.quantity <= 0) { addError('That cargo line is no longer aboard.'); return; }
+    const ejectQuantity = Math.min(item.quantity, 1 / Math.max(0.0001, cargoUnitMass(item.category)));
+    const jettisoned: CargoManifestItem = { ...item, quantity: ejectQuantity };
+    const remaining = Math.round((item.quantity - ejectQuantity) * 10) / 10;
+    const nextManifest = remaining <= 0
+      ? removeCargoLine(manifest, index)
+      : updateCargoLine(manifest, index, { ...item, quantity: remaining });
+    const manifestMass = cargoManifestMass(nextManifest);
+    const capacity = computeCargoCapacity(build);
+    const nextBuild = {
+      ...build,
+      manifest: nextManifest,
+      performanceMass: Math.max(1, build.totalMass - capacity + manifestMass),
+    };
+    const nextSnapshot = {
+      ...snapshot,
+      template: { ...snapshot.template, manifest: nextManifest },
+      build: nextBuild,
+      stats: computeShipBuild(nextBuild),
+    };
+
+    const zonesAtHex = groundZones.filter(z =>
+      z.kind === 'cargo_debris' && z.q === shipHex.q && z.r === shipHex.r);
+    let nextGroundZones = groundZones;
+    if (jettisoned.category === 'space_mine') {
+      const mine: GroundEffect = {
+        ...spaceMineZone(shipHex, cargoDebrisElevation(shipHex, shipMode, structures, structureTemplates), [jettisoned], 1),
+        ownerShipId: ship.id,
+      };
+      nextGroundZones = [...groundZones, mine];
+    } else {
+      const existing = zonesAtHex.filter(z => !z.mine);
+      const merged: GroundEffect = {
+        key: existing[0]?.key ?? newEffectKey(),
+        q: shipHex.q,
+        r: shipHex.r,
+        name: 'Floating cargo barrel',
+        color: '#b45309',
+        kind: 'cargo_debris',
+        transparentBackground: true,
+        layer: 'above',
+        elevation: existing[0]?.elevation ?? cargoDebrisElevation(shipHex, shipMode, structures, structureTemplates),
+        zIndex: existing[0]?.zIndex ?? 50,
+        duration: 0,
+        turnsLeft: 0,
+        permanent: true,
+        cargo: mergeCargoItems([
+          ...existing.flatMap(z => z.cargo ?? []),
+          jettisoned,
+        ]),
+        barrelCount: existing.reduce((sum, z) => sum + Math.max(1, Number(z.barrelCount ?? 1)), 0) + 1,
+        salvageFraction: 1,
+        hazard: { kind: 'collision' },
+        ac: existing[0]?.ac ?? 15,
+        hp: existing[0]?.hp ?? 10,
+        maxHp: existing[0]?.maxHp ?? 10,
+      };
+      nextGroundZones = [
+        ...groundZones.filter(z => !(z.kind === 'cargo_debris' && !z.mine && z.q === shipHex.q && z.r === shipHex.r)),
+        merged,
+      ];
+    }
+
+    const jammed = shipMode === 'wildspace' && Math.random() < 0.1;
+    const baseState = cardUse.next;
+    const nextCardState = {
+      ...baseState,
+      [cargoKey]: {
+        ...(baseState[cargoKey] ?? {}),
+        jettisonTurn: turnNumber,
+        ...(jammed ? { jammed: true } : {}),
+      },
+    };
+    const subSteps: SubStep[] = [{
+      type: 'SHIP',
+      unitId: ship.id,
+      description: `${shipDisplayName(ship)}: jettisoned cargo`,
+      changes: [
+        { field: 'snapshot', from: snapshot, to: nextSnapshot },
+        { field: 'loadedCargo', from: ship.loadedCargo ?? 0, to: manifestMass },
+        { field: 'cardState', from: ship.cardState ?? {}, to: nextCardState },
+      ],
+    }, {
+      type: 'ZONE',
+      unitId: scenarioId,
+      description: `${shipDisplayName(ship)}: jettisoned cargo`,
+      changes: [{ field: 'ground_effects', from: groundZones, to: nextGroundZones }],
+    }];
+    if (payer) {
+      subSteps.push({
+        type: 'OTHER_ACTION',
+        unitId: payer.id,
+        description: `${payer.unitName} jettisoned cargo`,
+        changes: [{ field: 'actionsAvailable', from: payer.actionsAvailable, to: payer.actionsAvailable - 1 }],
+      });
+    }
+    const text = `${shipDisplayName(ship)} jettisoned ${Math.round(ejectQuantity * 10) / 10} ${cargoUnitLabel(item.category)} of ${item.name}${jammed ? ' - the cargo mechanism jammed' : ''}.`;
+    await execute('SHIP', subSteps, text, { message: text });
+  }, [shipRuntime, units, myTeam, effectiveIsGM, execute, addError, controlsLocked, declarationPhase, turnNumber, shipStep, shipMode, structures, structureTemplates, groundZones, scenarioId]);
+
+  /** Area magic auto-hits a floating cargo/mine object (no attack roll/window). */
+  const handleAreaObjectAttack = useCallback(async (caster: Unit, object: GroundEffect, weapon: Weapon) => {
+    if (controlsLocked || declarationPhase) return;
+    if (!canControlUnit(caster)) return;
+    if ((caster.actionsAvailable ?? 0) < 1 && !weapon.freeAction) {
+      addError(`${caster.unitName} has no action left to cast at the floating object.`);
+      return;
+    }
+    const objectAc = object.ac ?? 15;
+    const objectMaxHp = object.maxHp ?? 10;
+    const fromHp = object.hp ?? objectMaxHp;
+    const rolled = rollDamageDetailed(weapon.damageDice, Math.random);
+    const objectHp = Math.max(0, fromHp - rolled.total);
+    const destroyed = objectHp <= 0;
+    const subSteps: SubStep[] = [];
+    const casterChanges: { field: string; from: unknown; to: unknown }[] = [];
+    if (!weapon.freeAction) casterChanges.push({ field: 'actionsAvailable', from: caster.actionsAvailable, to: caster.actionsAvailable - 1 });
+    casterChanges.push({ field: 'attacksUsed', from: caster.attacksUsed ?? 0, to: (caster.attacksUsed ?? 0) + 1 });
+    subSteps.push({
+      type: 'CAST',
+      unitId: caster.id,
+      description: `${caster.unitName} cast ${weapon.name} at floating ${object.mine ? 'mine' : 'cargo'}`,
+      changes: casterChanges,
+    });
+    let nextGroundZones = destroyed
+      ? groundZones.filter(z => z.key !== object.key)
+      : groundZones.map(z => z.key === object.key ? { ...z, hp: objectHp } : z);
+    let explosionNote = '';
+    if (destroyed && object.mine && object.armed) {
+      const spec = cargoHazardSpec(object.hazard, 0, 0);
+      const exploded = rollDamageDetailed(spec.dice, Math.random);
+      const raw = exploded.total;
+      const shipInHex = shipRuntime.find(s =>
+        !s.isDeleted && s.hex && s.hex.q === object.q && s.hex.r === object.r,
+      );
+      const dt = shipInHex?.snapshot?.stats?.damageThreshold ?? 15;
+      const applied = spec.bypassDt ? raw : damagePastThreshold(raw, dt);
+      if (shipInHex && applied > 0) {
+        const hpTo = Math.max(0, shipInHex.shipHp - applied);
+        subSteps.push({
+          type: 'SHIP',
+          unitId: shipInHex.id,
+          description: `${shipDisplayName(shipInHex)} caught in the space mine blast for ${applied}`,
+          changes: [
+            { field: 'shipHp', from: shipInHex.shipHp, to: hpTo },
+            { field: 'minHpAttained', from: shipInHex.minHpAttained, to: minHpAfterDamage(shipInHex.minHpAttained, hpTo) },
+          ],
+        });
+      }
+      explosionNote = `; mine detonated ${spec.dice}: ${exploded.faces.join(',')} = ${raw}${spec.bypassDt || applied === raw ? '' : ` (${applied} after DT ${dt})`}`;
+    }
+    subSteps.push({
+      type: 'ZONE',
+      unitId: scenarioId,
+      description: `${caster.unitName}: floating ${object.mine ? 'mine' : 'cargo'} hit`,
+      changes: [{ field: 'ground_effects', from: groundZones, to: nextGroundZones }],
+    });
+    const targetAc = objectAc;
+    const text = `${caster.unitName} cast ${weapon.name} at floating ${object.mine ? 'mine' : 'cargo'} (AC ${targetAc}) - ${rolled.total} damage${destroyed ? ' (destroyed)' : ` (${objectHp}/${objectMaxHp} HP)`}${explosionNote}`;
+    const verbose = `${text}; ${weapon.damageDice}: ${rolled.faces.join(',')} = ${rolled.total}`;
+    await execute('CAST', subSteps, text, { message: text, verboseMessage: verbose });
+  }, [controlsLocked, declarationPhase, canControlUnit, execute, addError, groundZones, shipRuntime, scenarioId]);
+
   const handleSetCrewTeam = useCallback(async (shipId: string, team: string | null) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship) return;
@@ -3585,7 +3926,15 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const boxState = { ...(ship.boxState ?? {}) };
     const componentUsedThisTurn = turnNumber > 0 && ship.componentRepairTurn === turnNumber;
-    const damaged = componentUsedThisTurn ? [] : shipRepairableComponentCards(build, boxState);
+    const jammedRepairKeys = Object.entries(ship.cardState ?? {})
+      .filter(([, entry]) => !!entry.jammed)
+      .map(([key]) => key);
+    const damaged = componentUsedThisTurn ? [] : [
+      ...shipRepairableComponentCards(build, boxState),
+      ...jammedRepairKeys
+        .map(key => shipHitCards(build).find(card => card.key === key))
+        .filter((card): card is NonNullable<typeof card> => !!card),
+    ].filter((card, index, all) => all.findIndex(other => other.key === card.key) === index);
     if (targetCardKey) {
       if (componentUsedThisTurn) {
         addError('A component was already repaired this turn; no more components can be repaired until the next turn.');
@@ -3596,14 +3945,15 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         return;
       }
       if (!damaged.some(card => card.key === targetCardKey)) {
-        addError('That card has no damaged ton to repair.');
+        addError('That card has no damaged ton or jammed mechanism to repair.');
         return;
       }
     } else if (damaged.length > 0) {
-      addError('Choose a damaged card to restore one ton, or click the Hull card to repair HP only.');
+      addError('Choose a damaged card to restore one ton or clear a jam, or click the Hull card to repair HP only.');
       return;
     }
     const damageTarget = targetCardKey ?? null;
+    const jamTarget = !!damageTarget && !!ship.cardState?.[damageTarget]?.jammed;
     const commandBonus = damageTarget
       ? cardCommandBonus(ship.cardState, cardKey, turnNumber)
       : undefined;
@@ -3615,8 +3965,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       ? componentRoll + actor.bonus + (commandBonus ?? 0)
       : null;
     const componentSuccess = componentRoll == null || (componentTotal ?? 0) >= 15;
-    const nextBox = damageTarget && componentSuccess ? repairOneBox(boxState, damageTarget) : boxState;
-    const boxRestored = !!damageTarget && componentSuccess;
+    const jamCleared = !!damageTarget && jamTarget && componentSuccess;
+    const nextBox = damageTarget && componentSuccess && !jamTarget ? repairOneBox(boxState, damageTarget) : boxState;
+    const boxRestored = !!damageTarget && componentSuccess && !jamTarget;
 
     // First HP-healing repair of the turn adds the repair skill; later repairs
     // that turn only roll 1d8. HP never exceeds the 80% cap.
@@ -3649,12 +4000,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       stats: computeShipBuild(nextBuild),
     };
     const restoredName = damageTarget
-      ? shipHitCards(build).find(card => card.key === damageTarget)?.name ?? 'equipment'
+      ? (jamTarget ? 'cargo mechanism' : shipHitCards(build).find(card => card.key === damageTarget)?.name ?? 'equipment')
       : null;
     const detail = [
       hpGain > 0
         ? `+${hpGain} HP (1d8${repairOutcome.bonusApplied ? ' + repair skill, first repair this turn' : ''})`
         : null,
+      jamCleared ? 'cleared the cargo mechanism jam (no further component repairs this turn)' : null,
       boxRestored ? `restored 1 ton of ${restoredName} (no further component repairs this turn)` : null,
       damageTarget && !componentSuccess ? 'component repair check failed (DC 15)' : null,
     ].filter(Boolean).join(' and ');
@@ -3668,14 +4020,22 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (damageTarget && componentRoll != null) {
       verboseParts.push(
         `component repair check ${formatShipCheckDetail([componentRoll], actor.bonus + (commandBonus ?? 0), 15)}${commandNote} ${componentSuccess
-          ? `restored 1 ton of ${restoredName} (no further component repairs this turn)`
+          ? (jamTarget
+            ? 'cleared the cargo mechanism jam (no further component repairs this turn)'
+            : `restored 1 ton of ${restoredName} (no further component repairs this turn)`)
           : 'component repair check failed'}`,
       );
     }
     const verbose = `${verboseParts.join(' and ')} (-1 repair kit)`;
-    const nextCardState = commandBonus != null
+    let nextCardState = commandBonus != null
       ? clearCardCommandBonus(cardUse.next, cardKey, turnNumber)
       : cardUse.next;
+    if (jamCleared && damageTarget) {
+      nextCardState = {
+        ...nextCardState,
+        [damageTarget]: { ...(nextCardState[damageTarget] ?? {}), jammed: false },
+      };
+    }
     const subSteps: SubStep[] = [{
       type: 'SHIP',
       unitId: ship.id,
@@ -3691,7 +4051,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         ...(damageTarget && componentSuccess
           ? [{ field: 'componentRepairTurn', from: ship.componentRepairTurn, to: turnNumber }]
           : []),
-        ...(cardUse.spent || commandBonus != null
+        ...(cardUse.spent || commandBonus != null || jamCleared
           ? [{ field: 'cardState', from: ship.cardState ?? {}, to: nextCardState }]
           : []),
       ],
@@ -4066,6 +4426,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     approvedNegative: boolean;
     exposedHeroes: Unit[];
   } | null>(null);
+  /** Floating cargo/mine target picker for a ship shot. */
+  const [pendingShipObjectTarget, setPendingShipObjectTarget] = useState<{
+    shipId: string;
+    cardKey: string;
+    targetHex: Hex;
+    payer: ShipActionPayer;
+    approvedNegative: boolean;
+    objects: GroundEffect[];
+    hasShip: boolean;
+  } | null>(null);
   /** Hover a weapon card in the Ship Window to preview its firing area on the map. */
   const [shipHoverWeapon, setShipHoverWeapon] = useState<{ shipId: string; cardKey: string } | null>(null);
   useEffect(() => {
@@ -4433,6 +4803,23 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         changes: attackerChanges,
       });
       if (attackerState.hp <= 0) subSteps.push(...lockClearStepsForDestroyed(ship, shipRuntime));
+      if (destroyed && (targetHex.q !== ship.hex!.q || targetHex.r !== ship.hex!.r)) {
+        const departingMines = groundZones.filter(z =>
+          z.mine && !z.armed && z.ownerShipId === ship.id
+          && z.q === ship.hex!.q && z.r === ship.hex!.r);
+        if (departingMines.length > 0) {
+          subSteps.push({
+            type: 'ZONE',
+            unitId: scenarioId,
+            description: `${shipDisplayName(ship)}: space mine armed`,
+            changes: [{
+              field: 'ground_effects',
+              from: groundZones,
+              to: groundZones.map(z => departingMines.some(mine => mine.key === z.key) ? { ...z, armed: true } : z),
+            }],
+          });
+        }
+      }
       const deflectNote = structureApplied === 0 && structureRaw > 0 ? ` (deflected by DT ${structureDt})` : '';
       const selfNote = selfApplied === 0 && selfDamage > 0 ? ' (deflected by DT)' : '';
       const ramText = `${shipDisplayName(ship)} rammed a structure for ${structureApplied}${deflectNote}, self ${selfApplied}${selfNote}${destroyed ? '; structure destroyed, ship entered the hex' : '; structure holds, ship stopped before it'}`;
@@ -4647,6 +5034,26 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     });
     if (targetState.hp <= 0) subSteps.push(...lockClearStepsForDestroyed(targetShip, shipRuntime));
     if (attackerState.hp <= 0) subSteps.push(...lockClearStepsForDestroyed(ship, shipRuntime));
+    const attackerFinalHex = (attackerChanges.find(c => c.field === 'hex')?.to as Hex | undefined) ?? ship.hex;
+    const targetFinalHex = (targetChanges.find(c => c.field === 'hex')?.to as Hex | undefined) ?? targetShip.hex;
+    const attackerOriginHex = ship.hex!;
+    const targetOriginHex = targetShip.hex!;
+    const departureMines = groundZones.filter(z =>
+      z.mine && !z.armed
+      && ((z.ownerShipId === ship.id && z.q === attackerOriginHex.q && z.r === attackerOriginHex.r && (attackerFinalHex!.q !== attackerOriginHex.q || attackerFinalHex!.r !== attackerOriginHex.r))
+        || (z.ownerShipId === targetShip.id && z.q === targetOriginHex.q && z.r === targetOriginHex.r && (targetFinalHex!.q !== targetOriginHex.q || targetFinalHex!.r !== targetOriginHex.r))));
+    if (departureMines.length > 0) {
+      subSteps.push({
+        type: 'ZONE',
+        unitId: scenarioId,
+        description: `${shipDisplayName(ship)} ram: space mine armed`,
+        changes: [{
+          field: 'ground_effects',
+          from: groundZones,
+          to: groundZones.map(z => departureMines.some(mine => mine.key === z.key) ? { ...z, armed: true } : z),
+        }],
+      });
+    }
 
     const targetDeflect = targetApplied === 0 && targetDamage > 0 ? ` (deflected by DT ${targetDt})` : '';
     const selfDeflect = selfApplied === 0 && selfDamage > 0 ? ` (deflected by DT ${selfDt})` : '';
@@ -5210,6 +5617,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     approvedNegative = false,
     payer: ShipActionPayer = 'local',
     deckChoice?: { kind: 'ship' } | { kind: 'hero'; heroId: string },
+    objectKey?: string,
   ) => {
     const attacker = shipRuntime.find(s => s.id === shipId && !s.isDeleted);
     const stats = attacker ? effectiveShipStats(attacker, units) : null;
@@ -5261,6 +5669,26 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const actorTeam = payers[0]?.team ?? shipOperatingTeam(attacker, units, alliances);
     if (!canActOnShipCard(actorTeam, alliances, currentTurnAlliance)) {
       addError('You can only load or fire ship weapons during your alliance\'s turn.');
+      setShipFireMode(null);
+      return;
+    }
+    const objectTargetsAtHex = groundZones.filter(z =>
+      z.kind === 'cargo_debris' && z.q === targetHex.q && z.r === targetHex.r && (z.hp ?? 10) > 0);
+    const shipAtTargetHex = shipRuntime.find(s =>
+      s.id !== shipId && !s.isDeleted && s.hex
+      && s.hex.q === targetHex.q && s.hex.r === targetHex.r,
+    );
+    if (objectTargetsAtHex.length > 0 && !objectKey && !deckChoice
+      && (!!shipAtTargetHex || objectTargetsAtHex.length > 1)) {
+      setPendingShipObjectTarget({
+        shipId,
+        cardKey,
+        targetHex,
+        payer,
+        approvedNegative,
+        objects: objectTargetsAtHex,
+        hasShip: !!shipAtTargetHex,
+      });
       setShipFireMode(null);
       return;
     }
@@ -5383,6 +5811,96 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const nextCardState = commandBonus != null
       ? clearCardCommandBonus(baseCardState, cardKey, turnNumber)
       : baseCardState;
+    const objectTarget = objectTargetsAtHex.find(z => z.key === objectKey) ?? objectTargetsAtHex[0];
+    if (objectTarget && (objectKey || (!targetShip && !targetUnit))) {
+      const objectAc = objectTarget.ac ?? 15;
+      const objectMaxHp = objectTarget.maxHp ?? 10;
+      let objectHp = objectTarget.hp ?? objectMaxHp;
+      const area = (card.weapon.magicDimension ?? 0) > 0;
+      const dice = resolveShipWeaponDamage(card.weapon);
+      const shots = area ? 1 : Math.max(1, Math.floor(card.weapon.numberOfAttacks || 1));
+      const objectDisadvantage = mode.mode === 'disadvantage';
+      const rollLines: string[] = [];
+      let totalDamage = 0;
+      let hits = 0;
+      for (let i = 0; i < shots && objectHp > 0; i += 1) {
+        let hit = area;
+        if (!area) {
+          const roll = 1 + Math.floor(Math.random() * 20);
+          const roll2 = objectDisadvantage ? 1 + Math.floor(Math.random() * 20) : null;
+          const value = roll2 == null ? roll : Math.min(roll, roll2);
+          hit = value === 20 || (value !== 1 && value + attackBonus >= objectAc);
+          rollLines.push(`{D20${attackBonus >= 0 ? '+' : ''}${attackBonus} vs AC ${objectAc}${objectDisadvantage ? ' (disadvantage)' : ''}: ${roll2 == null ? roll : `${roll},${roll2} -> ${value}`}}`);
+        }
+        if (!hit) continue;
+        hits += 1;
+        const damageRoll = rollDamageDetailed(dice, Math.random);
+        const damage = damageRoll.total;
+        totalDamage += damage;
+        objectHp = Math.max(0, objectHp - damage);
+        rollLines.push(`${dice}: ${damageRoll.faces.join(',')} = ${damage}`);
+      }
+      const destroyed = objectHp <= 0;
+      let nextGroundZones = destroyed
+        ? groundZones.filter(z => z.key !== objectTarget.key)
+        : groundZones.map(z => z.key === objectTarget.key ? { ...z, hp: objectHp } : z);
+      const subSteps: SubStep[] = [{
+        type: 'SHIP',
+        unitId: attacker.id,
+        description: `${shipDisplayName(attacker)} fired ${card.weapon.name} at floating ${objectTarget.mine ? 'mine' : 'cargo'}`,
+        changes: [
+          { field: 'reload', from: attacker.reload ?? {}, to: { ...(attacker.reload ?? {}), [cardKey]: fireShipWeapon() } },
+          { field: 'cardState', from: attacker.cardState ?? {}, to: nextCardState },
+        ],
+      }];
+      if (!approvedNegative) {
+        for (const hero of payers) {
+          subSteps.push({
+            type: 'OTHER_ACTION',
+            unitId: hero.id,
+            description: `${hero.unitName} spent an action firing ${card.weapon.name}`,
+            changes: [{ field: 'actionsAvailable', from: hero.actionsAvailable, to: hero.actionsAvailable - 1 }],
+          });
+        }
+      }
+      let explosionNote = '';
+      if (destroyed && objectTarget.mine && objectTarget.armed) {
+        const spec = cargoHazardSpec(objectTarget.hazard, 0, 0);
+        const exploded = rollDamageDetailed(spec.dice, Math.random);
+        const raw = exploded.total;
+        const shipInHex = shipRuntime.find(s =>
+          !s.isDeleted && s.hex
+          && s.hex.q === targetHex.q && s.hex.r === targetHex.r,
+        );
+        const dt = shipInHex?.snapshot?.stats?.damageThreshold ?? 15;
+        const applied = spec.bypassDt ? raw : damagePastThreshold(raw, dt);
+        if (shipInHex && applied > 0) {
+          const hpTo = Math.max(0, shipInHex.shipHp - applied);
+          subSteps.push({
+            type: 'SHIP',
+            unitId: shipInHex.id,
+            description: `${shipDisplayName(shipInHex)} caught in the space mine blast for ${applied}`,
+            changes: [
+              { field: 'shipHp', from: shipInHex.shipHp, to: hpTo },
+              { field: 'minHpAttained', from: shipInHex.minHpAttained, to: minHpAfterDamage(shipInHex.minHpAttained, hpTo) },
+            ],
+          });
+        }
+        explosionNote = `; mine detonated ${spec.dice}: ${exploded.faces.join(',')} = ${raw}${spec.bypassDt || applied === raw ? '' : ` (${applied} after DT ${dt})`}`;
+      }
+      subSteps.push({
+        type: 'ZONE',
+        unitId: scenarioId,
+        description: `${shipDisplayName(attacker)}: floating ${objectTarget.mine ? 'mine' : 'cargo'} hit`,
+        changes: [{ field: 'ground_effects', from: groundZones, to: nextGroundZones }],
+      });
+      const text = `${shipDisplayName(attacker)} fired ${card.weapon.name} at floating ${objectTarget.mine ? 'mine' : 'cargo'} - ${totalDamage} damage${destroyed ? ' (destroyed)' : ` (${objectHp}/${objectMaxHp} HP)`}${explosionNote}`;
+      const verbose = [text, ...rollLines].join('\n');
+      await execute('ATTACK', subSteps, text, { message: text, verboseMessage: verbose });
+      if (approvedNegative) await logNegativeActions(text, payers);
+      setShipFireMode(null);
+      return;
+    }
     const deckTarget = !!deckTargetUnit;
     const shotUnit = deckTargetUnit ?? targetUnit;
     // Pick the struck component before the attack roll. Card AC/DT are the
@@ -5677,34 +6195,50 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           addedBarrels = destroyedWithCargo.length;
           if (targetShip.hex && result.destroyedItems.length > 0) {
             const hex = targetShip.hex;
+            const destroyedCargo = result.destroyedItems.filter(item => item.category !== 'space_mine');
+            const destroyedMines = result.destroyedItems.filter(item => item.category === 'space_mine');
             const existing = groundZones.filter(z =>
-              z.kind === 'cargo_debris' && z.q === hex.q && z.r === hex.r);
-            const merged: GroundEffect = {
-              key: existing[0]?.key ?? newEffectKey(),
-              q: hex.q,
-              r: hex.r,
-              name: 'Floating cargo barrel',
-              color: '#b45309',
-              kind: 'cargo_debris',
-              transparentBackground: true,
-              layer: 'above',
-              elevation: existing[0]?.elevation ?? cargoDebrisElevation(hex, shipMode, structures, structureTemplates),
-              zIndex: existing[0]?.zIndex ?? 50,
-              duration: 0,
-              turnsLeft: 0,
-              permanent: true,
-              cargo: mergeCargoItems([
-                ...existing.flatMap(z => z.cargo ?? []),
-                ...result.destroyedItems,
-              ]),
-              barrelCount: existing.reduce((sum, z) => sum + Math.max(1, Number(z.barrelCount ?? 1)), 0)
-                + addedBarrels,
-              salvageFraction: 0.5,
-            };
-            nextGroundZones = [
-              ...groundZones.filter(z => !(z.kind === 'cargo_debris' && z.q === hex.q && z.r === hex.r)),
-              merged,
-            ];
+              z.kind === 'cargo_debris' && !z.mine && z.q === hex.q && z.r === hex.r);
+            const cargoBoxCount = result.destroyedBoxes
+              .filter(items => items.some(item => item.category !== 'space_mine')).length;
+            addedBarrels = cargoBoxCount;
+            const kept = groundZones.filter(z => !(z.kind === 'cargo_debris' && !z.mine && z.q === hex.q && z.r === hex.r));
+            const next: GroundEffect[] = [...kept];
+            if (destroyedCargo.length > 0) {
+              next.push({
+                key: existing[0]?.key ?? newEffectKey(),
+                q: hex.q,
+                r: hex.r,
+                name: 'Floating cargo barrel',
+                color: '#b45309',
+                kind: 'cargo_debris',
+                transparentBackground: true,
+                layer: 'above',
+                elevation: existing[0]?.elevation ?? cargoDebrisElevation(hex, shipMode, structures, structureTemplates),
+                zIndex: existing[0]?.zIndex ?? 50,
+                duration: 0,
+                turnsLeft: 0,
+                permanent: true,
+                cargo: mergeCargoItems([
+                  ...existing.flatMap(z => z.cargo ?? []),
+                  ...destroyedCargo,
+                ]),
+                barrelCount: existing.reduce((sum, z) => sum + Math.max(1, Number(z.barrelCount ?? 1)), 0)
+                  + cargoBoxCount,
+                salvageFraction: 0.5,
+                ac: 15,
+                hp: existing[0]?.hp ?? 10,
+                maxHp: existing[0]?.maxHp ?? 10,
+              });
+            }
+            const mineElevation = existing[0]?.elevation ?? cargoDebrisElevation(hex, shipMode, structures, structureTemplates);
+            for (const mine of destroyedMines) {
+              const count = Math.max(1, Math.round(mine.quantity));
+              for (let i = 0; i < count; i += 1) {
+                next.push(spaceMineZone(hex, mineElevation, [{ ...mine, quantity: 1 }], 0.5));
+              }
+            }
+            nextGroundZones = next;
             cargoDebrisChanged = true;
           }
         }
@@ -8549,7 +9083,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     effectEdit || entryPrompt || zoneMenu || hexEffectsModal || showStats || sharedStats ||
     otherActionHero || structureEditKey ||
     pendingDescent ||
-    pendingMove || pendingAttack || pendingAttackCap || pendingShipWeaponDeck || pendingHeroAttachConversion ||
+    pendingMove || pendingAttack || pendingAttackCap || pendingShipWeaponDeck || pendingShipObjectTarget || pendingHeroAttachConversion ||
     pendingAttachOverBudget ||
     pendingFormation || pendingCastOverBudget || pendingChargeAttack ||
     pendingRotate ||
@@ -11137,6 +11671,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                 { field: 'boxState', from: dryDockShip.boxState ?? {}, to: nextBoxState },
                 { field: 'crewState', from: dryDockShip.crewState ?? {}, to: crewState },
                 { field: 'stations', from: dryDockShip.stations ?? {}, to: stations },
+                { field: 'cardState', from: dryDockShip.cardState ?? {}, to: clearCardJams(dryDockShip.cardState) },
                 { field: 'loadedCargo', from: dryDockShip.loadedCargo ?? 0, to: cargoManifestMass(args.cargo) },
                 { field: 'imageUrl', from: dryDockShip.imageUrl, to: args.snapshot.template.imageUrl },
                 { field: 'keelLength', from: dryDockShip.keelLength, to: args.snapshot.template.keelLength },
@@ -11189,6 +11724,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
               .from('ship_spelljammer')
               .update({
                 stations,
+                card_state: clearCardJams(dryDockShip.cardState),
                 loaded_cargo: cargoManifestMass(args.cargo),
                 image_url: args.snapshot.template.imageUrl,
                 keel_length: args.snapshot.template.keelLength,
@@ -11355,6 +11891,52 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         );
       })()}
 
+      {pendingShipObjectTarget && (() => {
+        const p = pendingShipObjectTarget;
+        return (
+          <div className="fixed inset-0 z-[270] grid place-items-center bg-black/60 p-4" onMouseDown={() => setPendingShipObjectTarget(null)}>
+            <div className="w-full max-w-sm rounded-lg border border-gray-600 bg-gray-800 p-3 shadow-xl" onMouseDown={e => e.stopPropagation()}>
+              <div className="mb-1 text-sm font-semibold text-amber-200">
+                Fire at floating object - choose target
+              </div>
+              <p className="mb-2 text-[11px] text-gray-400">
+                Space objects use AC 15 / HP 10; area magic auto-hits.
+              </p>
+              <div className="flex flex-col gap-1">
+                {p.hasShip && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingShipObjectTarget(null);
+                      void resolveShipShot(p.shipId, p.cardKey, p.targetHex, p.approvedNegative, p.payer, { kind: 'ship' });
+                    }}
+                    className="rounded border border-amber-700 px-2 py-1 text-left text-xs text-amber-100 hover:bg-amber-900/40"
+                  >
+                    Attack ship in this hex
+                  </button>
+                )}
+                {p.objects.map(object => (
+                  <button
+                    key={object.key}
+                    type="button"
+                    onClick={() => {
+                      setPendingShipObjectTarget(null);
+                      void resolveShipShot(p.shipId, p.cardKey, p.targetHex, p.approvedNegative, p.payer, { kind: 'ship' }, object.key);
+                    }}
+                    className={`rounded border px-2 py-1 text-left text-xs ${object.mine ? 'border-red-700 text-red-100 hover:bg-red-900/40' : 'border-amber-700 text-amber-100 hover:bg-amber-900/40'}`}
+                  >
+                    {object.mine ? 'Space mine' : 'Floating cargo'} - {object.hp ?? object.maxHp ?? 10}/{object.maxHp ?? 10} HP{object.mine && object.armed ? ' (armed)' : ''}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 flex justify-end">
+                <button type="button" onClick={() => setPendingShipObjectTarget(null)} className="rounded border border-gray-600 px-2 py-1 text-xs text-gray-300 hover:bg-gray-700">Cancel</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {shipWindow && (
         <ShipWindow
           ship={shipWindow}
@@ -11419,6 +12001,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         onAutoAssignCrew={keys => void handleAutoAssignCrew(shipWindow.id, keys)}
         onClearCrew={() => void handleClearCrew(shipWindow.id)}
         onUpdateManifest={items => void handleUpdateManifest(shipWindow.id, items)}
+        onJettisonCargo={index => void handleJettisonCargo(shipWindow.id, index)}
         onFillStation={cardKey => void handleFillStation(shipWindow.id, cardKey)}
         onEmptyStation={cardKey => void handleEmptyStation(shipWindow.id, cardKey)}
         revealAllCards={!!shipWindowAccess?.revealAllCards}
@@ -11557,6 +12140,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           .filter(z => z.q === zoneMenu.hex.q && z.r === zoneMenu.hex.r)
           .sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
         if (zones.length === 0) return null;
+        const areaCaster = selectedUnit && canControlUnit(selectedUnit) ? selectedUnit : null;
+        const areaWeapon = areaCaster
+          ? parseWeapons(areaCaster.weaponString || '').find(w =>
+            (w.magicDimension ?? 0) > 0 && !w.warMachine && !w.isHealing
+            && hexDistance(areaCaster.hex, zoneMenu.hex) <= (w.maxRange ?? w.range ?? 1))
+          : undefined;
         return (
           <>
             <div className="fixed inset-0 z-[240]" onMouseDown={() => setZoneMenu(null)} />
@@ -11576,8 +12165,22 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: z.color }} />
                     <span className="flex-1 text-yellow-200">
-                      {z.kind === 'cargo_debris' ? 'Floating cargo' : z.name}
+                      {z.kind === 'cargo_debris'
+                        ? (z.mine ? (z.armed ? 'Armed space mine' : 'Space mine') : 'Floating cargo')
+                        : z.name}
                     </span>
+                    {areaCaster && areaWeapon && z.kind === 'cargo_debris' && (z.hp ?? 10) > 0 && (
+                      <button
+                        className="px-1.5 py-0.5 text-[11px] rounded bg-sky-900/60 hover:bg-sky-800"
+                        title={`${areaWeapon.name} auto-hits floating objects`}
+                        onClick={() => {
+                          setZoneMenu(null);
+                          void handleAreaObjectAttack(areaCaster, z, areaWeapon);
+                        }}
+                      >
+                        Cast
+                      </button>
+                    )}
                     {canManageZone(z) && (
                       <button
                         className="px-1.5 py-0.5 text-[11px] rounded bg-red-900/60 hover:bg-red-800"
@@ -11589,7 +12192,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                   </div>
                   <div className="pl-4 text-[10px] text-gray-400">
                     {z.kind === 'cargo_debris'
-                      ? (z.cargo?.length ? `50% of ${cargoDamageSummary(z.cargo)}` : 'empty')
+                      ? `${z.mine ? 'mine' : 'cargo'} - AC ${z.ac ?? 15}, ${z.hp ?? 10}/${z.maxHp ?? 10} HP${z.cargo?.length ? ` - ${z.salvageFraction === 1 ? '100%' : '50%'} of ${cargoDamageSummary(z.cargo)}` : ' - empty'}`
                       : `${z.dice ?? ''}${z.healing ? ' heal' : ''}`}
                   </div>
                 </div>

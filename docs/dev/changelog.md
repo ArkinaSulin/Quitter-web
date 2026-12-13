@@ -1,5 +1,36 @@
 # QuiTTER Changelog
 
+## Cargo jettison, hidden cargo crew, space mines, shootable objects (2026-12-13)
+**Files:** src/types/{ship.ts,gameProtocol.ts}, src/packages/ships/lib/{cargoManifest.ts,cargoDamage.ts,cardSteps.ts,shipCombat.ts}, src/packages/ships/tests/shipCombat.test.ts, src/components/ShipRenderer/{CargoManifest.tsx,ShipLayout.tsx,ShipComponentCard.tsx}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx,MapInfoTooltip.tsx,useCanvasDraw.ts}, docs/dev/{21,changelog}.md, AGENTS.md
+
+- Added the **Space mine** cargo category (1 mine = 1 ton) to the manifest picker
+  and cargo formatting.
+- Cargo now has **three hidden jettison-crew slots**, mirroring Hull: empty
+  slots are invisible, assigned crew/heroes render, they do not count toward
+  minimum crew, and Auto never fills them. Jettison requires **3 crew or 2 crew
+  + a hero** on the Cargo card.
+- Added the **Jettison** button and 1-ton picker. It spends one Cargo card step
+  + one hero action + once per turn, using the normal payer home-card rule
+  (Cargo hero = Cargo step; captain = Bridge + Cargo; helmsman = Helm + Cargo).
+  No check.
+- Jettisoned ordinary cargo merges into an intact floating-cargo object (100%
+  salvage) with AC 15 / 10 HP. Jettisoned mines are separate objects, unarmed
+  until the jettisoning ship leaves the hex. Destroyed-cargo mines are inert.
+- Wildspace jettisons have a **10% jam** chance after ejecting. A broken-gear
+  icon appears on the Cargo card; jettison is blocked. Component repair (DC 15,
+  kit, once/turn) clears the jam as its repair box; dry dock clears jams free.
+  Only jettison is blocked.
+- Floating cargo/mines can be shot by **ship weapons** (AC 15 / 10 HP, no DT; a
+  target picker when several share a hex). **Area magic auto-hits** directly and
+  applies its damage. An armed mine destroyed by a shot detonates; an unarmed
+  mine or ordinary cargo is destroyed harmlessly. Ordinary single-target hero/
+  unit ranged attacks cannot target objects.
+- Armed mines detonate when any ship enters/passes through their hex (no Helm
+  dodge) or when destroyed: **16d10 to the ship in the hex only, DT-gated**, then
+  removed. Cargo-hazard specs now support fixed dice (`dice: '16d10'`).
+- No migration: `jammed`/`jettisonTurn` live in the existing `cardState` jsonb;
+  object stats live in the existing `ground_effects` jsonb.
+
 ## Ram/collision rework: drop-only ram, DT gate, straight-line speed (2026-12-13)
 **Files:** src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx}, src/packages/ships/lib/shipCombat.ts, src/packages/ships/tests/shipCombat.test.ts, src/types/gameProtocol.ts, docs/dev/{21,changelog}.md, AGENTS.md
 

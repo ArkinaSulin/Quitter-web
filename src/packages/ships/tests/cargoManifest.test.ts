@@ -3,6 +3,8 @@ import {
   addCargoLine,
   cargoManifestMass,
   cargoQuantity,
+  cargoUnitLabel,
+  cargoUnitMass,
   consumeCargoQuantity,
   foodWaterPersonDays,
   normalizeCargoManifest,
@@ -18,6 +20,13 @@ describe('cargo manifest', () => {
     expect(roundCargoQuantity('ship_repair_kit', 2.4)).toBe(2);
     expect(roundCargoQuantity('general_cargo', 1.24)).toBe(1.2);
     expect(roundCargoQuantity('mission_cargo', -1)).toBe(0);
+    expect(roundCargoQuantity('space_mine', 2.4)).toBe(2);
+  });
+
+  it('treats one space mine as one ton', () => {
+    expect(cargoUnitLabel('space_mine')).toBe('mines');
+    expect(cargoUnitMass('space_mine')).toBe(1);
+    expect(cargoManifestMass([{ name: 'Space mine', category: 'space_mine', quantity: 2 }])).toBe(2);
   });
 
   it('derives mass from category quantities', () => {

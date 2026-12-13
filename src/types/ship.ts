@@ -178,7 +178,8 @@ export type CargoCategory =
   | 'ammunition'
   | 'food_water'
   | 'mission_cargo'
-  | 'general_cargo';
+  | 'general_cargo'
+  | 'space_mine';
 
 /** One cargo manifest line (no ownership/team; quantity uses the category unit). */
 export interface CargoManifestItem {

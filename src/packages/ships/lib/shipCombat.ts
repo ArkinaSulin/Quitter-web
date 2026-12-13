@@ -116,9 +116,9 @@ export function cargoHazardSpec(
   hazard: CargoHazard | undefined,
   ton: number,
   speed: number,
-): { dice: string; fixed?: number; bypassDt: boolean } {
-  if (hazard?.kind === 'fixed') {
-    return { dice: '', fixed: Math.max(0, Math.floor(hazard.amount)), bypassDt: true };
+): { dice: string; bypassDt: boolean } {
+  if (hazard?.kind === 'dice') {
+    return { dice: hazard.dice, bypassDt: hazard.bypassDt ?? true };
   }
   const collision = shipCollisionDamage(ton, speed);
   return { dice: `${collision.count}d${collision.faces}`, bypassDt: false };

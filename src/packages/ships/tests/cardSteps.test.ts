@@ -101,6 +101,20 @@ describe('card command bonus', () => {
     expect(cardCommandBonus(cleared, 'hull', 2)).toBeUndefined();
   });
 
+  it('preserves cargo jams and jettison turn through step/command changes', () => {
+    const state = {
+      'component:cargo': { turn: 2, step: 1, stepsUsed: 1, jammed: true, jettisonTurn: 2 },
+    };
+    const spent = spendCardSteps(state, 'component:cargo', 2, 2, 'wildspace', 1);
+    expect(spent['component:cargo'].jammed).toBe(true);
+    expect(spent['component:cargo'].jettisonTurn).toBe(2);
+    const bonus = setCardCommandBonus(state, 'component:cargo', 2, 1, 3);
+    expect(bonus['component:cargo'].jammed).toBe(true);
+    const normalized = normalizeCardStepState(spent);
+    expect(normalized['component:cargo'].jammed).toBe(true);
+    expect(normalized['component:cargo'].jettisonTurn).toBe(2);
+  });
+
   it('round-trips through the stored card-state sanitiser', () => {
     const normalized = normalizeCardStepState({
       sail: { turn: 2, step: 1, stepsUsed: 1, commandBonus: 4 },

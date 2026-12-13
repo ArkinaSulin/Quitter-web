@@ -11,6 +11,7 @@ export const CARGO_CATEGORIES: CargoCategory[] = [
   'ammunition',
   'mission_cargo',
   'general_cargo',
+  'space_mine',
 ];
 
 export const CARGO_CATEGORY_LABELS: Record<CargoCategory, string> = {
@@ -19,6 +20,7 @@ export const CARGO_CATEGORY_LABELS: Record<CargoCategory, string> = {
   food_water: 'Food & water',
   mission_cargo: 'Mission cargo',
   general_cargo: 'General cargo',
+  space_mine: 'Space mine',
 };
 
 /** 1 ton = 5 crew x 40 days (dried food/water). */
@@ -32,6 +34,7 @@ const CATEGORY_UNIT_LABELS: Record<CargoCategory, string> = {
   food_water: 'person-days',
   mission_cargo: 'tons',
   general_cargo: 'tons',
+  space_mine: 'mines',
 };
 
 export function cargoUnitLabel(category: CargoCategory): string {
@@ -75,7 +78,7 @@ export function cargoUnitMass(category: CargoCategory): number {
 /** Round a quantity to the category's smallest unit. */
 export function roundCargoQuantity(category: CargoCategory, value: number): number {
   const n = Number(value) || 0;
-  if (category === 'food_water' || category === 'ship_repair_kit') {
+  if (category === 'food_water' || category === 'ship_repair_kit' || category === 'space_mine') {
     return Math.max(0, Math.round(n));
   }
   return Math.max(0, Math.round(n * 10) / 10);

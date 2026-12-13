@@ -17,6 +17,10 @@ export interface ShipCardStepEntry {
    * (docs/dev/21). A card holds at most one pending bonus; it may be negative.
    */
   commandBonus?: number;
+  /** Cargo mechanism jam: blocks jettison until component repair/dry dock. */
+  jammed?: boolean;
+  /** Turn a cargo jettison was used (0/absent = not used this turn). */
+  jettisonTurn?: number;
 }
 
 export type ShipCardStepState = Record<string, ShipCardStepEntry>;
@@ -108,6 +112,8 @@ export function spendCardSteps(
       step,
       stepsUsed: next,
       ...(commandBonus !== undefined ? { commandBonus } : {}),
+      ...(entry?.jammed ? { jammed: true } : {}),
+      ...(entry?.jettisonTurn ? { jettisonTurn: entry.jettisonTurn } : {}),
     },
   };
 }
@@ -140,6 +146,8 @@ export function setCardCommandBonus(
       step: sameTurn ? (entry?.step ?? step) : step,
       stepsUsed: sameTurn ? clampSteps(entry?.stepsUsed) : 0,
       commandBonus: Math.round(bonus),
+      ...(entry?.jammed ? { jammed: true } : {}),
+      ...(entry?.jettisonTurn ? { jettisonTurn: entry.jettisonTurn } : {}),
     },
   };
 }
@@ -192,6 +200,10 @@ export function normalizeCardStepState(raw: unknown): ShipCardStepState {
       step: Math.max(0, Math.floor(Number(entry.step) || 0)),
       stepsUsed: clampSteps(entry.stepsUsed),
       ...(commandBonus !== undefined ? { commandBonus } : {}),
+      ...(entry.jammed === true ? { jammed: true } : {}),
+      ...(entry.jettisonTurn != null
+        ? { jettisonTurn: Math.max(0, Math.floor(Number(entry.jettisonTurn) || 0)) }
+        : {}),
     };
   }
   return out;

@@ -31,6 +31,7 @@ import {
   shipHullDestroyed,
   shipDeckCardKey,
   shipRepairableComponentCards,
+  shipHitCards,
   repairHpCap,
   shipStationCards,
   type ShipHitCard,
@@ -140,6 +141,7 @@ export interface ShipWindowProps {
   onAutoAssignCrew: (enabledKeys: string[]) => void;
   onClearCrew: () => void;
   onUpdateManifest: (items: CargoManifestItem[]) => void;
+  onJettisonCargo: (index: number) => void;
   onFillStation: (cardKey: string) => void;
   onEmptyStation: (cardKey: string) => void;
   revealAllCards: boolean;
@@ -200,6 +202,7 @@ export function ShipWindow({
   onAutoAssignCrew,
   onClearCrew,
   onUpdateManifest,
+  onJettisonCargo,
   onFillStation,
   onEmptyStation,
   revealAllCards,
@@ -319,6 +322,13 @@ export function ShipWindow({
   const cargoCardKey = build ? findCardKeyForComponent(build, 'Cargo') : null;
   const deckCardKey = build ? shipDeckCardKey(build) : null;
   const hullCardKey = build ? shipHullCardKey(build) : null;
+  const jammedCards = Object.entries(ship.cardState ?? {})
+    .filter(([, entry]) => !!entry.jammed)
+    .map(([key]) => key);
+  const cargoCard = cargoCardKey && build
+    ? shipHitCards(build).find(card => card.key === cargoCardKey)
+    : undefined;
+  const cargoDestroyed = !!cargoCard && Number(ship.boxState?.[cargoCardKey!] ?? 0) >= cargoCard.tons;
   const canRepairHull = !!hullCardKey
     && (canManageCrew || manageableCardKeys.includes(hullCardKey));
   // A hull with 0 boxes is a dry-dock job: field repair is disabled while the
@@ -327,7 +337,18 @@ export function ShipWindow({
   const hullWreck = shipHullDestroyed(ship.snapshot, ship.boxState);
   const componentRepairAvailable = !(turnNumber > 0 && ship.componentRepairTurn === turnNumber);
   const hpBelowCap = ship.shipHp < repairHpCap(ship.shipHpMax);
-  const hasComponentDamage = !!build && shipRepairableComponentCards(build, ship.boxState).length > 0;
+  const jammedRepairCards = build
+    ? jammedCards
+      .map(key => shipHitCards(build).find(card => card.key === key))
+      .filter((card): card is NonNullable<typeof card> => !!card)
+    : [];
+  const repairableComponentCards = build
+    ? [
+        ...shipRepairableComponentCards(build, ship.boxState),
+        ...jammedRepairCards.filter(card => !shipRepairableComponentCards(build, ship.boxState).some(d => d.key === card.key)),
+      ]
+    : [];
+  const hasComponentDamage = repairableComponentCards.length > 0;
   const repairableHull = !hullWreck && (hpBelowCap || (componentRepairAvailable && hasComponentDamage));
   const hullStation = hullCardKey ? ship.stations?.[hullCardKey] : undefined;
   const hullLivingCrew = (hullStation?.crewIds ?? []).filter(id => !crewState[id]?.dead).length;
@@ -459,6 +480,54 @@ export function ShipWindow({
   const commandCaptain = build ? shipCaptainHero(ship, boardedUnits) : null;
   const commandCaptainHasAction = (commandCaptain?.actionsAvailable ?? 0) >= 1;
   const helmsman = build ? shipHelmsmanHero(ship, boardedUnits) : null;
+  // Cargo jettison crew: three hidden slots mirroring Hull. Not added to the
+  // station list (so no Auto/min-crew), but Fill/Empty on the card and heroes
+  // placed there are counted.
+  const cargoStation = cargoCardKey ? ship.stations?.[cargoCardKey] : undefined;
+  const cargoCrewIds = (cargoStation?.crewIds ?? []).filter(id => !crewState[id]?.dead);
+  const cargoHeroIds = Array.from(new Set([
+    ...(cargoStation?.heroIds ?? []),
+    ...(cargoStation?.heroId ? [cargoStation.heroId] : []),
+  ])).filter(id => {
+    const hero = boardedHeroes.find(h => h.id === id);
+    return !!hero && (hero.unit.currentUnitHp ?? 1) > 0;
+  });
+  const cargoCrewCount = cargoCrewIds.length;
+  const cargoHeroCount = cargoHeroIds.length;
+  const cargoReady = cargoCrewCount >= 3 || (cargoCrewCount >= 2 && cargoHeroCount >= 1);
+  const cargoJammed = !!cargoCardKey && !!ship.cardState?.[cargoCardKey]?.jammed;
+  const cargoJettisonUsed = !!cargoCardKey
+    && ship.cardState?.[cargoCardKey]?.jettisonTurn === turnNumber;
+  const cargoStepsAvailable = !!cargoCardKey
+    && shipCanSpendCardStep(ship, cargoCardKey, turnNumber, shipStep, shipMode);
+  const cargoLocalHero = cargoHeroIds
+    .map(id => boardedHeroes.find(h => h.id === id)?.unit)
+    .find(unit => !!unit && (unit.actionsAvailable ?? 0) >= 1 && (isGM || unit.team === viewerTeam)) ?? null;
+  const cargoPayer = cargoLocalHero
+    ?? ((bridgeCaptain?.actionsAvailable ?? 0) >= 1 && (isGM || bridgeCaptain?.team === viewerTeam) ? bridgeCaptain : null)
+    ?? ((helmsman?.actionsAvailable ?? 0) >= 1 && (isGM || helmsman?.team === viewerTeam) ? helmsman : null);
+  const cargoJettisonReason = readOnly
+    ? 'Read only'
+    : !cargoCardKey
+      ? 'This ship has no Cargo card'
+      : !canManageCrew && !manageableCardKeys.includes(cargoCardKey)
+        ? 'Only a hero on the Cargo card, the captain, a helmsman, or the DM can jettison'
+        : cargoDestroyed
+          ? 'The Cargo card is destroyed'
+          : cargoJammed
+            ? 'The cargo mechanism is jammed; repair it first'
+            : cargoJettisonUsed
+              ? 'Already jettisoned this turn'
+              : !cargoReady
+                ? 'Needs 3 crew or 2 crew + a hero on the Cargo card'
+                : !cargoStepsAvailable
+                  ? 'No Cargo card step left this turn'
+                  : !cargoPayer
+                    ? 'No Cargo/captain/helm hero has an action'
+                    : manifest.length === 0
+                      ? 'No cargo to jettison'
+                      : undefined;
+  const cargoCanJettison = !cargoJettisonReason;
   const anyBoardedHero = livingBoardedHeroes.length > 0;
   for (const card of weaponCards) {
     const reload = ship.reload?.[card.key] ?? { progress: 0, armed: false };
@@ -893,7 +962,7 @@ export function ShipWindow({
               if (!build) return;
               if (repairTargetMode) { setRepairTargetMode(null); return; }
               const damaged = componentRepairAvailable
-                ? shipRepairableComponentCards(build, ship.boxState)
+                ? repairableComponentCards
                 : [];
               const needsActionApproval = needsRepairActionApproval;
               if (damaged.length === 0 && !needsActionApproval && stepsAvailable) {
@@ -1184,6 +1253,11 @@ export function ShipWindow({
             foodWaterDays={foodWaterDays}
             people={livingCrew + livingHeroes}
             onChange={onUpdateManifest}
+            canJettison={cargoCanJettison}
+            jettisonDisabledReason={cargoJettisonReason}
+            jettisonCrewLabel={`${cargoCrewCount + cargoHeroCount}/3`}
+            jammed={cargoJammed}
+            onJettison={onJettisonCargo}
           />
 
         </div>
@@ -1218,6 +1292,7 @@ export function ShipWindow({
               cardChecks={cardChecks}
               commandBonusByCard={commandBonusByCard}
               targetOverlay={targetOverlay}
+              jammedCards={jammedCards}
               revealAllCards={revealAllCards}
               visibleCardKeys={visibleCardKeys}
               onSlotContextMenu={(event, _region, _index, card) => {

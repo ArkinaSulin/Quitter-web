@@ -49,6 +49,23 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **Cargo jettison, hidden cargo crew, space mines, shootable objects (2026-12-13)**:
+  added the **Space mine** cargo category (1 t/mine) and three hidden Cargo
+  crew slots mirroring Hull (invisible empty, assigned slots render, not in
+  min crew/Auto). Jettison button + 1-ton picker costs one Cargo step + one hero
+  action (Cargo hero, else captain + Bridge, else helmsman + Helm) and is once
+  per turn; requires 3 crew or 2 crew + a hero. Wildspace jettisons have a 10%
+  jam (broken-gear icon on Cargo; component repair clears it, dry dock free;
+  only jettison blocked). Jettisoned cargo is intact floating cargo (100%
+  salvage); jettisoned mines are separate objects, unarmed until the ship
+  leaves. Floating objects use AC 15 / 10 HP and can be shot by ship weapons
+  (picker when several) and auto-hit by area magic; armed mines detonate for
+  16d10 DT-gated to the ship in the hex when entered/passed or destroyed.
+  Destroyed-cargo mines are inert. No migration. **Files:**
+  `cargoManifest.ts`, `cargoDamage.ts`, `cardSteps.ts`, `shipCombat.ts`,
+  `CargoManifest.tsx`, `ShipLayout.tsx`, `ShipComponentCard.tsx`,
+  `ScenarioMap.tsx`, `ShipWindow.tsx`, `MapInfoTooltip.tsx`, `useCanvasDraw.ts`,
+  types, docs/dev/21.
 - **Ram/collision rework: drop-only ram, DT gate, straight-line speed (2026-12-13)**:
   ram is now a ship drop onto a hostile ship or blocking structure (the Ram
   button/mode is gone). Requires movement; costs 1 helmsman action + Helm step

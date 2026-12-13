@@ -297,6 +297,7 @@ export function ShipLayout({
   commandBonusByCard,
   targetOverlay,
   onHoverWeaponCard,
+  jammedCards,
 }: {
   build: ShipBuild;
   stats: ShipDerivedStats;
@@ -360,6 +361,8 @@ export function ShipLayout({
   } | null;
   /** Hover a weapon card: preview its firing area on the scenario map. */
   onHoverWeaponCard?: (cardKey: string | null) => void;
+  /** Card keys with a jammed mechanism (cargo jettison). */
+  jammedCards?: string[];
 }) {
   const c = build.components;
   const m = stats.massBreakdown;
@@ -587,7 +590,11 @@ export function ShipLayout({
 
   if (m.cargo > 0) {
     const comp = componentByName(c, COMPONENT_NAMES.cargo);
-    addComponentCard(`component:${comp.id || 'cargo'}`, 'Cargo', m.cargo, 0, comp);
+    const cargoKey = `component:${comp.id || 'cargo'}`;
+    addComponentCard(cargoKey, 'Cargo', m.cargo, 3, comp);
+    // Three hidden jettison-crew slots, mirroring the Hull card: empty slots are
+    // invisible, assigned crew/heroes still render.
+    cards[cargoKey].crewSlots = [];
   }
 
   for (const row of build.templateWeapons) {
@@ -648,6 +655,9 @@ export function ShipLayout({
       while (slots.length < capacity) slots.push({ assigned: false });
       card.crewSlots = slots;
     }
+  }
+  for (const key of jammedCards ?? []) {
+    if (cards[key]) cards[key].jammed = true;
   }
 
   const isRenderableCard = (key: string | null | undefined): boolean => {

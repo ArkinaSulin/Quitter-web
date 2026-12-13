@@ -14,10 +14,12 @@ import {
   cargoItemMass,
   cargoManifestMass,
   cargoUnitLabel,
+  cargoUnitMass,
   formatCargoMass,
   removeCargoLine,
   updateCargoLine,
 } from '@/packages/ships';
+import { ModalShell, ModalCard } from '@/components/shared/ModalShell';
 import { CargoManifestDialog, CargoManifestDraft } from './CargoManifestDialog';
 
 export function WarningTriangle({ className = '' }: { className?: string }) {
@@ -83,6 +85,12 @@ export interface CargoManifestProps {
   /** Current people count for the Food & water edit hint. */
   people?: number;
   onChange?: (items: CargoManifestItem[]) => void;
+  /** Cargo jettison (scenario ship window only). */
+  canJettison?: boolean;
+  jettisonDisabledReason?: string;
+  jettisonCrewLabel?: string;
+  jammed?: boolean;
+  onJettison?: (index: number) => void;
 }
 
 export function CargoManifest({
@@ -94,6 +102,11 @@ export function CargoManifest({
   foodWaterDays,
   people = 0,
   onChange,
+  canJettison = false,
+  jettisonDisabledReason,
+  jettisonCrewLabel,
+  jammed = false,
+  onJettison,
 }: CargoManifestProps) {
   const [dialog, setDialog] = useState<{
     category: CargoCategory;
@@ -101,6 +114,7 @@ export function CargoManifest({
     quantity: number;
     index?: number;
   } | null>(null);
+  const [jettisonIndex, setJettisonIndex] = useState<number | null>(null);
 
   const total = cargoManifestMass(items);
   const over = total > capacity;
@@ -145,6 +159,17 @@ export function CargoManifest({
               + Add cargo
             </button>
           )}
+          {onJettison && (
+            <button
+              type="button"
+              onClick={() => setJettisonIndex(visible[0]?.index ?? null)}
+              disabled={!canJettison || visible.length === 0}
+              title={jettisonDisabledReason}
+              className="shrink-0 px-2 py-0.5 text-[11px] bg-red-900/70 border border-red-500 text-red-100 rounded hover:bg-red-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Jettison
+            </button>
+          )}
         </div>
         {foodWaterDays !== undefined && (
           <div className="mt-0.5 flex items-center justify-between text-[9px] text-gray-500">
@@ -152,6 +177,14 @@ export function CargoManifest({
             <span className={foodWaterDays === 0 ? 'text-red-300' : foodWaterDays != null && foodWaterDays <= 7 ? 'text-amber-300' : 'text-gray-300'}>
               {foodWaterDays == null ? '-' : `${foodWaterDays} days`}
             </span>
+          </div>
+        )}
+        {onJettison && (
+          <div className="mt-0.5 flex items-center justify-between text-[9px]">
+            <span className={jammed ? 'text-amber-300' : 'text-gray-500'}>
+              {jammed ? 'Cargo mechanism jammed' : 'Jettison crew'}
+            </span>
+            <span className="text-gray-400">{jettisonCrewLabel ?? '-'}</span>
           </div>
         )}
         <div className={`mt-0.5 ${grid} text-[9px] uppercase tracking-wide text-gray-500`}>
@@ -209,6 +242,54 @@ export function CargoManifest({
           } : undefined}
         />
       )}
+
+      {jettisonIndex != null && onJettison && (() => {
+        const item = items[jettisonIndex];
+        if (!item) return null;
+        const units = Math.min(item.quantity, 1 / cargoUnitMass(item.category));
+        const mass = Math.min(1, cargoItemMass(item));
+        return (
+          <ModalShell z={360} onBackdropMouseDown={() => setJettisonIndex(null)}>
+            <ModalCard className="w-full max-w-sm p-4 text-sm">
+              <div className="mb-2 font-semibold text-amber-200">Jettison cargo</div>
+              <select
+                value={jettisonIndex}
+                onChange={e => setJettisonIndex(Number(e.target.value))}
+                className="mb-2 w-full rounded border border-gray-700 bg-gray-800 px-2 py-1 text-xs text-white"
+              >
+                {visible.map(({ item: line, index }) => (
+                  <option key={index} value={index}>
+                    {line.name} ({line.quantity} {cargoUnitLabel(line.category)})
+                  </option>
+                ))}
+              </select>
+              <p className="mb-3 text-[11px] text-gray-400">
+                Jettison {formatCargoMass(mass)} t ({Math.round(units * 10) / 10} {cargoUnitLabel(item.category)}) into the ship&apos;s hex.
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setJettisonIndex(null)}
+                  className="rounded border border-gray-600 px-3 py-1 text-xs text-gray-300 hover:bg-gray-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const index = jettisonIndex;
+                    setJettisonIndex(null);
+                    onJettison(index);
+                  }}
+                  className="rounded border border-red-500 bg-red-900/70 px-3 py-1 text-xs text-red-100 hover:bg-red-800"
+                >
+                  Jettison
+                </button>
+              </div>
+            </ModalCard>
+          </ModalShell>
+        );
+      })()}
     </div>
   );
 }

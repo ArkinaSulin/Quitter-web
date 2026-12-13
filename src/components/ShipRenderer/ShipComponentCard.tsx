@@ -38,6 +38,8 @@ export interface ShipComponentCardData {
   minimal?: boolean;
   /** Pending Int captaincy bonus for this card's next d20 roll. */
   commandBonus?: number;
+  /** A jammed mechanism (cargo jettison); blocks only that function. */
+  jammed?: boolean;
   onAdd?: () => void;
   onContextMenu?: (event: React.MouseEvent, data: ShipComponentCardData) => void;
 }
@@ -115,6 +117,17 @@ export function ShipComponentCard({ data, weaponInfo, functions }: { data: ShipC
       <div className="flex items-start justify-between gap-1">
         <div className="min-w-0 text-[9px] font-semibold text-gray-200 break-words" title={data.name}>
           {data.name}
+          {data.jammed && (
+            <span
+              className="ml-1 inline-flex align-middle"
+              title="Cargo mechanism jammed - repair it to jettison again"
+            >
+              <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5" fill="#7f1d1d" stroke="#f87171" strokeWidth="1" />
+                <path d="M9.5 3.5 L6 8 L9 8 L6.5 12.5" fill="none" stroke="#fecaca" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+          )}
         </div>
         {data.kind === 'weapon' && data.arcs && <WeaponArcDial arcs={data.arcs} rotation={data.arcRotation ?? 0} />}
       </div>

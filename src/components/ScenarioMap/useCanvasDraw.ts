@@ -299,6 +299,38 @@ function drawCargoBarrel(
   ctx.restore();
 }
 
+/** Draw one floating space mine. Armed mines get a red ring/bright core. */
+function drawSpaceMine(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  armed: boolean,
+): void {
+  const r = scale * 0.55;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = armed ? '#fca5a5' : '#9ca3af';
+  ctx.fillStyle = armed ? '#7f1d1d' : '#374151';
+  ctx.lineWidth = Math.max(1, scale * 0.09);
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i * Math.PI) / 4;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7);
+    ctx.lineTo(Math.cos(a) * r * 1.45, Math.sin(a) * r * 1.45);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+  ctx.fillStyle = armed ? '#fbbf24' : '#6b7280';
+  ctx.fill();
+  ctx.restore();
+}
+
 export function useCanvasDraw(deps: CanvasDrawDeps) {
   const {
     canvasRef,
@@ -530,7 +562,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       // Floating cargo: up to three barrels in a deterministic hex-seeded cluster.
       const barrelHexes = new Map<string, { q: number; r: number; count: number }>();
       for (const z of groundZones) {
-        if (z.kind !== 'cargo_debris') continue;
+        if (z.kind !== 'cargo_debris' || z.mine) continue;
         const key = `${z.q},${z.r}`;
         if (isFogHidden(key)) continue;
         const current = barrelHexes.get(key);
@@ -561,6 +593,22 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
           );
         }
       }
+      // Separate space mines: one icon per mine object, spread around the hex.
+      const mineZones = groundZones.filter(z => z.kind === 'cargo_debris' && z.mine && !isFogHidden(`${z.q},${z.r}`));
+      mineZones.forEach((mine) => {
+        const { cx, cy } = hexCenter({ q: mine.q, r: mine.r, s: -mine.q - mine.r });
+        const sameHex = mineZones.filter(other => other.q === mine.q && other.r === mine.r);
+        const slot = sameHex.findIndex(other => other.key === mine.key);
+        const angle = (slot / Math.max(1, sameHex.length)) * Math.PI * 2;
+        const offset = sameHex.length > 1 ? Math.max(5, 10 * currentZoom) : 0;
+        drawSpaceMine(
+          ctx,
+          cx + Math.cos(angle) * offset,
+          cy + Math.sin(angle) * offset,
+          Math.max(6, 12 * currentZoom),
+          !!mine.armed,
+        );
+      });
     }
     // MP-cost numbers (foot/mounted) from hex structures + mp_cost zones - the
     // "higher of the two" board label. Drawn beneath the hex structures and tokens.

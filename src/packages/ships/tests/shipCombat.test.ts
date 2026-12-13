@@ -142,10 +142,10 @@ describe('damage formulas', () => {
     expect(damagePastThreshold(5, 0)).toBe(5);
   });
 
-  it('uses half-ram collision dice for cargo and fixed damage for a future mine', () => {
+  it('uses half-ram collision dice for cargo and a fixed dice hazard for a mine', () => {
     expect(cargoHazardSpec(undefined, 80, 6)).toEqual({ dice: '8d10', bypassDt: false });
     expect(cargoHazardSpec({ kind: 'collision' }, 80, 6)).toEqual({ dice: '8d10', bypassDt: false });
-    expect(cargoHazardSpec({ kind: 'fixed', amount: 40 }, 80, 6)).toEqual({ dice: '', fixed: 40, bypassDt: true });
+    expect(cargoHazardSpec({ kind: 'dice', dice: '16d10', bypassDt: false }, 80, 6)).toEqual({ dice: '16d10', bypassDt: false });
   });
 
   it('rolls deterministic dice', () => {

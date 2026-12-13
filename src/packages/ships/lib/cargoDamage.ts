@@ -194,6 +194,10 @@ function formatCargoQuantity(item: CargoManifestItem): string {
     const qty = Math.round(item.quantity);
     return `${qty} kit${qty === 1 ? '' : 's'}`;
   }
+  if (item.category === 'space_mine') {
+    const qty = Math.round(item.quantity);
+    return `${qty} mine${qty === 1 ? '' : 's'}`;
+  }
   const qty = Math.round(item.quantity);
   return `${qty} person-day${qty === 1 ? '' : 's'}`;
 }

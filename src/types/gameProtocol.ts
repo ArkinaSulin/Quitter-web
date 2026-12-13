@@ -302,10 +302,12 @@ export interface UnitEffect {
  */
 /**
  * What happens when a ship enters a floating-cargo marker. `collision` uses the
- * normal half-ram collision roll; `fixed` is a future hazard (e.g. a space mine)
- * that deals a set amount and bypasses the damage threshold.
+ * normal half-ram collision roll; `dice` is a fixed hazard roll (e.g. a space
+ * mine's 16d10) that can optionally bypass the damage threshold.
  */
-export type CargoHazard = { kind: 'collision' } | { kind: 'fixed'; amount: number };
+export type CargoHazard =
+  | { kind: 'collision' }
+  | { kind: 'dice'; dice: string; bypassDt?: boolean };
 
 export interface GroundEffect {
   key: string;  q: number;
@@ -348,9 +350,18 @@ export interface GroundEffect {
   salvageFraction?: number;
   /** `cargo_debris`: number of original boxes merged into this marker. */
   barrelCount?: number;
-  /** `cargo_debris`: hazard on contact (absent = normal collision). A future
-   *  space mine can use `{ kind: 'fixed', amount }` to bypass the DT gate. */
+  /** `cargo_debris`: hazard on contact (absent = normal collision). */
   hazard?: CargoHazard;
+  /** `cargo_debris`: space-object combat stats (uniform 15 AC / 10 HP). */
+  ac?: number;
+  hp?: number;
+  maxHp?: number;
+  /** `cargo_debris`: a separate space mine object. */
+  mine?: boolean;
+  /** `cargo_debris`: a jettisoned mine arms after its ship leaves the hex. */
+  armed?: boolean;
+  /** `cargo_debris`: the ship that jettisoned an unarmed mine. */
+  ownerShipId?: string | null;
 }
 
 // --- Scenario ---

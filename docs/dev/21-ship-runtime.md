@@ -1483,8 +1483,47 @@ hex (not its declared/atmospheric speed). The ship's own damage threshold gates
 the hit (below DT = no damage); the merged barrel is destroyed after contact
 either way. The barrel is too small to stop the ship. One check is made per
 barrel hex on the movement path. The damage is centralised as a cargo-hazard
-spec so a future **space mine** can use a `fixed` amount that bypasses the DT
-gate without changing the movement code.
+spec (`collision`, or a fixed dice hazard such as a space mine's `16d10`).
+
+**Cargo jettison, cargo crew, and space mines.** The Cargo card has **three
+hidden crew slots**, mirroring the Hull card: empty slots are invisible, assigned
+crew/heroes render, the three slots do **not** count toward minimum crew, and
+they are **not filled by Auto**. They are managed like any other station through
+the card's Fill/Empty. Jettison needs **3 crew** or **2 crew + a hero** on the
+Cargo card. *Justification:* jettison is a ship action, but the hold should not
+inflate the ship's sailing crew or steal bodies during Auto.
+
+A **Jettison** button in the cargo header opens a 1-ton picker. It spends one
+Cargo card step, one hero action and is limited to once per turn. Payer priority:
+a hero on Cargo, else the captain, else the helmsman; the normal home-card rule
+applies (Cargo hero = Cargo step only; captain = Bridge + Cargo; helmsman = Helm
++ Cargo). No check is rolled. *Example:* a Cargo hero plus two crew can jettison
+one ton of ore while the captain is busy.
+
+- Jettisoned ordinary cargo becomes an intact floating-cargo object in the
+  ship's hex (100% salvage, merged with any existing non-mine cargo there) with
+  **AC 15 / 10 HP** and the normal collision hazard. Destroyed cargo from a hit
+  keeps its 50% salvage.
+- A **space mine** is its own cargo category (1 mine = 1 ton). Jettisoning one
+  creates a **separate** mine object (AC 15 / 10 HP) in the ship's hex. It starts
+  **unarmed** and arms when the jettisoning ship leaves the hex. An unarmed mine
+  is destroyed harmlessly when shot. A mine dropped as cargo debris from a ship
+  hit is always unarmed and never arms.
+- In **wildspace only**, each jettison has a **10%** chance to jam the cargo
+  mechanism after the cargo ejects. The broken-gear icon appears on the Cargo
+  card; jettison is blocked until a component repair. Manifest edits and
+  loading/unloading still work. A component repair (DC 15, repair kit, once per
+  turn) clears the jam as its one repair box; dry dock clears jams for free.
+- An **armed mine** detonates when any ship enters or passes through its hex (no
+  Helm dodge) or when the mine is destroyed by an attack. It deals **16d10** to
+  the ship in that hex only, **DT-gated**, then is removed. It does not damage
+  units, heroes, or structures.
+- **Shooting objects:** ship weapons can target floating cargo/mines in a hex
+  with no unit/ship (a picker when several share the hex); attack vs AC 15, no
+  DT, 10 HP. Area magic auto-hits directly (no attack roll or window) and applies
+  its damage to the object. An armed mine destroyed by a shot detonates; an
+  unarmed mine or ordinary cargo is simply destroyed. Ordinary single-target
+  hero/unit ranged attacks do not target floating objects.
 
 **Ram / collision.**
 

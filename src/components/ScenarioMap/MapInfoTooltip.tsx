@@ -55,8 +55,10 @@ function EffectInfo({ zone }: { zone: GroundEffect }) {
 }
 
 function CargoDebrisInfo({ zones }: { zones: GroundEffect[] }) {
+  const cargoZones = zones.filter(z => !z.mine);
+  const mineZones = zones.filter(z => z.mine);
   const merged = new Map<string, CargoManifestItem>();
-  for (const zone of zones) {
+  for (const zone of cargoZones) {
     for (const item of zone.cargo ?? []) {
       const key = `${item.category}|${item.name.trim().toLowerCase()}`;
       const current = merged.get(key);
@@ -64,14 +66,28 @@ function CargoDebrisInfo({ zones }: { zones: GroundEffect[] }) {
       else merged.set(key, { ...item });
     }
   }
+  const salvage = cargoZones[0]?.salvageFraction ?? 0.5;
   const summary = cargoDamageSummary(Array.from(merged.values()));
   return (
-    <div className="mb-1 last:mb-0">
-      <div className="font-semibold text-amber-300">Floating cargo</div>
-      <div className="text-gray-300">
-        {summary ? `50% of ${summary}` : 'Empty'}
-      </div>
-      <div className="text-gray-500">Dodge DC 15 when a ship enters this hex</div>
+    <div className="mb-1 last:mb-0 space-y-1">
+      {cargoZones.length > 0 && (
+        <div>
+          <div className="font-semibold text-amber-300">Floating cargo</div>
+          <div className="text-gray-300">
+            {summary ? `${Math.round(salvage * 100)}% of ${summary}` : 'Empty'}
+          </div>
+          <div className="text-gray-500">AC 15, {cargoZones[0]?.hp ?? 10}/{cargoZones[0]?.maxHp ?? 10} HP - dodge DC 15 on entry</div>
+        </div>
+      )}
+      {mineZones.map(mine => (
+        <div key={mine.key}>
+          <div className="font-semibold text-red-300">Space mine</div>
+          <div className="text-gray-300">
+            {mine.armed ? 'Armed - detonates on entry or when destroyed' : 'Inert until its ship leaves the hex'}
+          </div>
+          <div className="text-gray-500">AC 15, {mine.hp ?? 10}/{mine.maxHp ?? 10} HP - 16d10 to a ship in this hex</div>
+        </div>
+      ))}
     </div>
   );
 }
