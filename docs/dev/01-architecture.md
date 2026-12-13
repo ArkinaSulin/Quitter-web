@@ -146,6 +146,14 @@ rendering during the async image loads), then uploaded to the
 `scenario_screenshots` bucket under `scenario_{id}.png` (upsert). Lobby cards
 show the latest thumbnail.
 
+The fit bounds come from `screenshotBounds.ts`: **visible standalone unit
+tokens** (full token rectangle), **visible attached heroes** at their rendered
+position, and **visible ships** as rotated image rectangles (keel height, image
+aspect, offset and readout margin). Deleted, boarded and hidden tokens are
+excluded from both the fit and the screenshot; ships without an image are
+excluded too. If no visible token exists, the whole grid is fitted. The live
+canvas rendering is unchanged.
+
 ## Invariants worth knowing
 
 - A unit is never hard-deleted; delete writes `isDeleted` (undo restores).

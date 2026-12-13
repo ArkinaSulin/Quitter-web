@@ -1,5 +1,22 @@
 # QuiTTER Changelog
 
+## DM-exit screenshot fits all visible tokens, including ships (2026-12-13)
+**Files:** src/components/ScenarioMap/{useCanvasDraw.ts,screenshotBounds.ts,screenshotBounds.test.ts}, docs/dev/{01,changelog}.md, AGENTS.md
+
+- The screenshot fit bounds now use the new `screenshotBounds.ts` helper, which
+  unions the **visible standalone unit tokens** (full token rectangles), visible
+  **attached heroes** at their rendered host-relative positions, and visible
+  **ships** as rotated image rectangles (keel height, image aspect, offset and
+  readout margin). Previously only unit hex centres were used, so a spelljammer
+  could sit outside the fitted screenshot.
+- Deleted, boarded (`attachedToShipId`) and hidden tokens are excluded from the
+  fit **and** from the screenshot, so the lobby image shows only visible content.
+  The full grid is still the fallback when no visible token exists.
+- The image preload now runs before the bounds calculation so ship aspect ratios
+  are known. Live canvas rendering is unchanged.
+- Tests: ship-only fit, unit + distant ship union, hidden/deleted/boarded
+  exclusion, attached hero inclusion, padding and empty fallback. No migration.
+
 ## Cargo jettison, hidden cargo crew, space mines, shootable objects (2026-12-13)
 **Files:** src/types/{ship.ts,gameProtocol.ts}, src/packages/ships/lib/{cargoManifest.ts,cargoDamage.ts,cardSteps.ts,shipCombat.ts}, src/packages/ships/tests/shipCombat.test.ts, src/components/ShipRenderer/{CargoManifest.tsx,ShipLayout.tsx,ShipComponentCard.tsx}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx,MapInfoTooltip.tsx,useCanvasDraw.ts}, docs/dev/{21,changelog}.md, AGENTS.md
 

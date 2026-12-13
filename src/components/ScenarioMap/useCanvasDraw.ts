@@ -25,6 +25,7 @@ import { StructureTemplate } from '@/types/structure';
 import { strokeFillText, fillHexPath, strokeHexPath, traceHexPath, MP_COST_GREY, edgeStructureVisuals, mapTextStyles, MONO, drawHexStructure, drawEffectMark, climbLabelText, drawClimbLabel, hexClimbLabels, CLIMB_LABEL_OFFSET } from '@/components/shared/mapFeatureDraw';
 import { AiOverlayData } from './aiTypes';
 import { OVERLAY } from './overlayColors';
+import { screenshotWorldBounds } from './screenshotBounds';
 
 /** Compact deployed war-machine card drawn inside a unit token. */
 function drawDeployedWarMachineCard(
@@ -1504,25 +1505,38 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       const displayWidth = rect.width;
       const displayHeight = rect.height;
 
-      // Calculate bounds (units or full grid)
+      // Preload token/ship images before bounds so the ship image aspect is
+      // known to the fit calculation.
+      const imageUrls = new Set<string>();
+      for (const unit of units) {
+        if (unit.isDeleted) continue;
+        if (unit.raceIconUrl) imageUrls.add(unit.raceIconUrl);
+        if (unit.unitTypeIconUrl) imageUrls.add(unit.unitTypeIconUrl);
+        if (unit.customImageUrl) imageUrls.add(unit.customImageUrl);
+      }
+      for (const ship of ships ?? []) if (ship.imageUrl) imageUrls.add(ship.imageUrl);
+      await Promise.all(Array.from(imageUrls).map(url => loadImage(url).catch(() => {})));
+
+      // Bounds include every visible token the screenshot draws: standalone
+      // units, visible attached heroes, and visible ships. Deleted/boarded/
+      // hidden tokens are excluded.
+      const tokenBounds = screenshotWorldBounds({
+        units,
+        ships: ships ?? [],
+        shipAspect: ship => {
+          const img = getLoadedImage(ship.imageUrl);
+          return img && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : null;
+        },
+      });
       let minX = Infinity,
         minY = Infinity,
         maxX = -Infinity,
         maxY = -Infinity;
-
-      if (units.length > 0) {
-        for (const unit of units) {
-          const pos = hexToPixel(unit.hex, HEX_SIZE);
-          minX = Math.min(minX, pos.x);
-          minY = Math.min(minY, pos.y);
-          maxX = Math.max(maxX, pos.x);
-          maxY = Math.max(maxY, pos.y);
-        }
-        const padding = Math.max((maxX - minX) * 0.2, 100);
-        minX -= padding;
-        minY -= padding;
-        maxX += padding;
-        maxY += padding;
+      if (tokenBounds) {
+        minX = tokenBounds.minX;
+        minY = tokenBounds.minY;
+        maxX = tokenBounds.maxX;
+        maxY = tokenBounds.maxY;
       } else {
         const gridRadius = backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS;
         const hexes: Hex[] = [];
@@ -1610,24 +1624,11 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
 
       for (const hex of hexes) drawHex(hex);
 
-      // Preload token images so all draws are synchronous
-      const imageUrls = new Set<string>();
-      for (const unit of units) {
-        if (unit.isDeleted) continue;
-        if (unit.raceIconUrl) imageUrls.add(unit.raceIconUrl);
-        if (unit.unitTypeIconUrl) imageUrls.add(unit.unitTypeIconUrl);
-        if (unit.customImageUrl) imageUrls.add(unit.customImageUrl);
-      }
-      for (const ship of ships ?? []) if (ship.imageUrl) imageUrls.add(ship.imageUrl);
-      await Promise.all(Array.from(imageUrls).map(url => loadImage(url).catch(() => {})));
-
       // Placed ship images sit beneath the unit tokens.
       for (const ship of ships ?? []) {
-        if (!ship.imageUrl) continue;
+        if (!ship.imageUrl || ship.hidden) continue;
         const img = getLoadedImage(ship.imageUrl);
         if (!img) continue;
-        const hidden = !!ship.hidden;
-        if (hidden && !isGM) continue;
         const pos = hexToPixel(ship.hex, HEX_SIZE);
         const cx = pos.x * fitZoom + fitOffsetX;
         const cy = pos.y * fitZoom + fitOffsetY;
@@ -1636,7 +1637,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
         const offset = shipImageOffsetPx(ship.imageOffsetY, HEX_SIZE) * fitZoom;
         if (ship.airborne && ship.elevationOffset !== false) {
           ctx.save();
-          ctx.globalAlpha = hidden ? 0.3 : 0.35;
+          ctx.globalAlpha = 0.35;
           ctx.fillStyle = '#000';
           ctx.translate(cx, cy);
           ctx.rotate(shipFacingRadians(ship.facing));
@@ -1646,7 +1647,6 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
           ctx.restore();
         }
         ctx.save();
-        if (hidden) ctx.globalAlpha = 0.3;
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(shipFacingRadians(ship.facing));
@@ -1663,11 +1663,7 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
       const screenshotDrawOrder = [...units].sort(tokenDrawOrder);
 
       for (const unit of screenshotDrawOrder) {
-        if (unit.isDeleted || unit.attachedToUnitId || unit.attachedToShipId) continue;
-        if (unit.hidden) {
-          ctx.save();
-          ctx.globalAlpha = 0.3;
-        }
+        if (unit.isDeleted || unit.hidden || unit.attachedToUnitId || unit.attachedToShipId) continue;
         const pos = hexToPixel(unit.hex, HEX_SIZE);
         const cx = pos.x * fitZoom + fitOffsetX;
         const cy = pos.y * fitZoom + fitOffsetY;
@@ -1688,9 +1684,9 @@ export function useCanvasDraw(deps: CanvasDrawDeps) {
         } catch (err) {
           console.error(`[Screenshot] Error drawing token ${unit.id}:`, err);
         }
-        if (unit.hidden) ctx.restore();
 
-        const attachedHero = units.find(u => u.attachedToUnitId === unit.id && !u.isDeleted);
+        const attachedHero = units.find(u =>
+          u.attachedToUnitId === unit.id && !u.isDeleted && !u.hidden);
         if (attachedHero) {
           const heroPos = getAttachedHeroPos(unit.hex, unit.facing, attachedHero.attachedPosition, unit.sizeCategory);
           const heroCx = heroPos.x * fitZoom + fitOffsetX;

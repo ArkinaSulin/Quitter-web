@@ -49,6 +49,15 @@ reusable maps. Here's the state:
 
 ### Completed
 
+- **DM-exit screenshot fits all visible tokens, including ships (2026-12-13)**:
+  the screenshot fit now uses `screenshotBounds.ts` to union visible standalone
+  unit tokens, visible attached heroes and visible ships (rotated image
+  rectangles with keel height/aspect/offset/readout margin). Previously only
+  unit hex centres were used, so a ship could be cut off. Deleted, boarded and
+  hidden tokens are excluded from both the fit and the screenshot; no visible
+  token falls back to the full grid. Image preload runs before the bounds
+  calculation. Tests added. **Files:** `useCanvasDraw.ts`,
+  `screenshotBounds.ts`, tests, docs/dev/01. No migration.
 - **Cargo jettison, hidden cargo crew, space mines, shootable objects (2026-12-13)**:
   added the **Space mine** cargo category (1 t/mine) and three hidden Cargo
   crew slots mirroring Hull (invisible empty, assigned slots render, not in
