@@ -1011,8 +1011,9 @@ this ship step; it can act again next step (N left this turn).`, re-enabling nex
 step. Once a card is at 5/5, an approved **negative action** may still use
 it: the function happens, but no card step is spent and the hero action is logged
 as a separate `OTHER_ACTION` command. Fill/Empty station is free for the captain,
-the DM, and a hero on their own card; a helmsman pays 1 action + 1 Helm step per
-send/recall. A **destroyed
+the DM, and a hero on their own card; a helmsman working a different card pays 1
+action + 1 Helm step per send/recall, but a card with a living hero on it is
+"local" and free (the helmsman is remote-controlling). A **destroyed
 ship at 0 HP with at least one Hull box has 0 steps on every card except the
 Hull**; a **hull wreck (0 Hull boxes) has 0 steps on every card, the Hull
 included**. Weapons follow the same rule as every other card. The stored ledger
@@ -1229,10 +1230,11 @@ share the role).
   card name+boundary only.
 - **Crew management (Fill/Empty, Auto, Clear, Fill Helm, crew team):** the DM
   and a captain manage every card freely. A helmsman may always **Send Crew /
-  Recall crew** on any card (1 helmsman action + 1 Helm step per send/recall; no
-  destination-card step); the other crew-management controls remain available
-  only while no captain exists. Any other stationed hero manages only their own
-  card(s).
+  Recall crew** on any card (1 helmsman action + 1 Helm step per send/recall on a
+  card with no hero on it; no destination-card step); a card with a living hero
+  on it is **local** and free. The other crew-management controls remain
+  available only while no captain exists. Any other stationed hero manages only
+  their own card(s).
 
 | Order | Command (Bridge captain) | Helm (helmsman) | Hero on the weapon card | Crew (DM, no hero aboard) |
 |---|---|---|---|---|
@@ -1245,7 +1247,7 @@ share the role).
 | Helm Fire | - | 1 action + Helm step + 1 weapon step | - | - |
 | Crew Fire | - | - | - | 1 weapon step |
 | See all cards | free | free | own card only | - |
-| Redirect crew | free | 1 action + Helm step | own card only (free) | free |
+| Redirect crew | free | 1 action + Helm step (free on a card with a hero) | own card only (free) | free |
 | Move ship | current helm-control rule; spends the pool, no action/step | free of action/step; spends the pool | - | - |
 | Turn ship | captain action + Bridge step + Helm step (NPC helm) | 1 action + Helm step | - | - |
 | Command bonus | 1 action + Bridge step; positive Int only | - | - | - |

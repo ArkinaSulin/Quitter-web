@@ -1,5 +1,16 @@
 # QuiTTER Changelog
 
+## Crew moves are free on a card with a hero on it (2026-12-13)
+**Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21,changelog}.md
+
+- **Send Crew / Recall crew** (Fill/Empty station) is now **free** when a living
+  hero is physically on the target card: no hero action and no Helm card step.
+  This is the "local" case; the hero on the card is handling it directly.
+- A helmsman working a **different card** is remote-controlling and still pays
+  one action + one Helm card step, unchanged. Captain/DM free authority is
+  unchanged.
+- No rule change to the crew requirement itself and no migration.
+
 ## Hull and Cargo cards only flag partially manned stations (2026-12-13)
 **Files:** src/components/ShipRenderer/ShipLayout.tsx, docs/dev/{21,changelog}.md
 

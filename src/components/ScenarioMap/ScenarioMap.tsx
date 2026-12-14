@@ -3252,9 +3252,20 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Only the captain, a helmsman, or the DM can fill this station.');
       return;
     }
-    // A helmsman may redirect crew by hand; the captain's authority (Free) wins
-    // when a same-team captain is aboard. One action + one Helm step otherwise.
-    const chargeHelmsman = isHelmsmanViewer && !captainAuthority;
+    // A crew operation is free when a living hero is physically on the target
+    // card ("local" control). A helmsman working another card is remote and pays
+    // one action + one Helm step, unless a same-team captain's free authority
+    // applies.
+    const station = ship.stations?.[cardKey] ?? {};
+    const stationHeroIds = Array.from(new Set([
+      ...(station.heroIds ?? []),
+      ...(station.heroId ? [station.heroId] : []),
+    ]));
+    const hasLocalHero = stationHeroIds.some(id => {
+      const h = units.find(u => u.id === id && !u.isDeleted);
+      return !!h && (h.currentUnitHp ?? 1) > 0;
+    });
+    const chargeHelmsman = isHelmsmanViewer && !captainAuthority && !hasLocalHero;
     if (chargeHelmsman && (helmsman?.actionsAvailable ?? 0) < 1) {
       addError(`${helmsman?.unitName ?? 'The helmsman'} has no action left to send crew.`);
       return;
@@ -3262,7 +3273,6 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const stationCard = shipStationCards(build, { boxState: ship.boxState }).find(c => c.key === cardKey);
     const capacity = stationCard ? stationCard.crewRequired : shipCardHeroCapacity(ship, cardKey);
     if (!Number.isFinite(capacity) || capacity <= 0) return;
-    const station = ship.stations?.[cardKey] ?? {};
     const heroes = new Set([...(station.heroIds ?? []), ...(station.heroId ? [station.heroId] : [])]);
     const present = (station.crewIds?.length ?? 0) + heroes.size;
     const free = Math.max(0, capacity - present);
@@ -3340,12 +3350,23 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addError('Only the captain, a helmsman, or the DM can empty this station.');
       return;
     }
-    const chargeHelmsman = isHelmsmanViewer && !captainAuthority;
+    // Same local/remote rule as Fill: a living hero on the target card makes the
+    // recall free; a remote helmsman pays one action + one Helm step, unless a
+    // same-team captain's free authority applies.
+    const station = ship.stations?.[cardKey] ?? {};
+    const stationHeroIds = Array.from(new Set([
+      ...(station.heroIds ?? []),
+      ...(station.heroId ? [station.heroId] : []),
+    ]));
+    const hasLocalHero = stationHeroIds.some(id => {
+      const h = units.find(u => u.id === id && !u.isDeleted);
+      return !!h && (h.currentUnitHp ?? 1) > 0;
+    });
+    const chargeHelmsman = isHelmsmanViewer && !captainAuthority && !hasLocalHero;
     if (chargeHelmsman && (helmsman?.actionsAvailable ?? 0) < 1) {
       addError(`${helmsman?.unitName ?? 'The helmsman'} has no action left to recall crew.`);
       return;
     }
-    const station = ship.stations?.[cardKey] ?? {};
     const crewIds = station.crewIds ?? [];
     if (crewIds.length === 0) return;
     const nextStations = { ...ship.stations, [cardKey]: { ...station, crewIds: [] } };
