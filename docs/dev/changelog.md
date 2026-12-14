@@ -1,5 +1,14 @@
 # QuiTTER Changelog
 
+## Clearer occupied-hex message when a ship tries to ram an ally (2026-12-14)
+**Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/changelog.md
+
+- Dropping a ship onto a ship of the **same alliance** is refused (same-alliance
+  ships are allies and cannot ram). The refusal now reads
+  `That hex is occupied by a unit or ship of same alliance; you can pass through
+  but not stop there.` instead of the generic occupied message, so the reason is
+  obvious. The mechanic itself is unchanged. No migration.
+
 ## Crew moves are free on a card with a hero on it (2026-12-13)
 **Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/{21,changelog}.md
 

@@ -1976,7 +1976,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     if (!entry || !entry.endable) {
       const targetKey = `${targetHex.q},${targetHex.r}`;
       if (occupied.has(targetKey)) {
-        addError('That hex is occupied by a unit or ship; you can pass through but not stop there.');
+        const sameAllianceShip = !!ramShip
+          && ramShipAlliance !== null
+          && ramShipAlliance === ownAlliance;
+        addError(sameAllianceShip
+          ? 'That hex is occupied by a unit or ship of same alliance; you can pass through but not stop there.'
+          : 'That hex is occupied by a unit or ship; you can pass through but not stop there.');
       } else if (blocked(targetHex.q, targetHex.r)) {
         addError('A structure blocks that hex for this ship.');
       } else if (!entry) {
