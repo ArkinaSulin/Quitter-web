@@ -54,6 +54,7 @@ import type { ShipCardFunction, ShipCardWeaponInfo } from '@/components/ShipRend
 import { ShipLayout } from '@/components/ShipRenderer/ShipLayout';
 import { CrewRoster } from '@/components/ShipRenderer/CrewRoster';
 import { CargoManifest } from '@/components/ShipRenderer/CargoManifest';
+import { CargoJettisonDialog } from '@/components/ShipRenderer/CargoJettisonDialog';
 import type { CrewDraft } from '@/components/ShipRenderer/CrewAdjustDialog';
 import { DraggablePanel } from '@/components/shared/DraggablePanel';
 import { Floating } from './Floating';
@@ -247,6 +248,8 @@ export function ShipWindow({
   }
   const [autoArmed, setAutoArmed] = useState(false);
   const [autoEnabled, setAutoEnabled] = useState<Record<string, boolean>>({});
+  /** Cargo jettison picker (opened from the Cargo deck card). */
+  const [jettisonOpen, setJettisonOpen] = useState(false);
   /** Bridge Command bonus: true while the viewer is choosing a target card. */
   const [commandTargetMode, setCommandTargetMode] = useState(false);
   const [cardMenu, setCardMenu] = useState<{
@@ -978,6 +981,16 @@ export function ShipWindow({
             },
           },
         ];
+      } else if (component.name === 'Cargo' && key === cargoCardKey) {
+        cardFunctions[key] = [
+          {
+            label: 'Jettison',
+            enabled: !readOnly && cargoCanJettison,
+            title: cargoJettisonReason
+              ?? `Jettison 1 ton of cargo. Cargo crew ${cargoCrewCount + cargoHeroCount}/3.`,
+            onClick: () => setJettisonOpen(true),
+          },
+        ];
       } else if (component.name === 'Helm') {
         const spelljamUsed = turnNumber > 0 && ship.spelljamTurn === turnNumber;
         const spelljamTitle = readOnly
@@ -1253,12 +1266,18 @@ export function ShipWindow({
             foodWaterDays={foodWaterDays}
             people={livingCrew + livingHeroes}
             onChange={onUpdateManifest}
-            canJettison={cargoCanJettison}
-            jettisonDisabledReason={cargoJettisonReason}
-            jettisonCrewLabel={`${cargoCrewCount + cargoHeroCount}/3`}
-            jammed={cargoJammed}
-            onJettison={onJettisonCargo}
           />
+
+          {jettisonOpen && (
+            <CargoJettisonDialog
+              items={manifest}
+              onCancel={() => setJettisonOpen(false)}
+              onConfirm={index => {
+                setJettisonOpen(false);
+                onJettisonCargo(index);
+              }}
+            />
+          )}
 
         </div>
 

@@ -1,5 +1,17 @@
 # QuiTTER Changelog
 
+## Jettison button moved onto the Cargo deck card (2026-12-13)
+**Files:** src/components/ScenarioMap/ShipWindow.tsx, src/components/ShipRenderer/{CargoManifest.tsx,CargoJettisonDialog.tsx}, docs/dev/{21,changelog}.md
+
+- The **Jettison** button now sits among the Cargo card's deck functions instead
+  of the cargo manifest header. It is enabled only when a jettison is currently
+  legal, and its tooltip carries the blocking reason plus the Cargo crew count
+  (`Cargo crew N/3`).
+- The 1-ton picker moved into a small `CargoJettisonDialog`, opened from the
+  Cargo card; the manifest block no longer has any jettison controls or the
+  crew/jam status row (the jam still shows as the broken-gear icon on the card).
+- No rule change and no migration.
+
 ## DM-exit screenshot fits all visible tokens, including ships (2026-12-13)
 **Files:** src/components/ScenarioMap/{useCanvasDraw.ts,screenshotBounds.ts,screenshotBounds.test.ts}, docs/dev/{01,changelog}.md, AGENTS.md
 

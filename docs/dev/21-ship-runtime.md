@@ -1493,7 +1493,7 @@ the card's Fill/Empty. Jettison needs **3 crew** or **2 crew + a hero** on the
 Cargo card. *Justification:* jettison is a ship action, but the hold should not
 inflate the ship's sailing crew or steal bodies during Auto.
 
-A **Jettison** button in the cargo header opens a 1-ton picker. It spends one
+A **Jettison** button on the Cargo deck card opens a 1-ton picker. It spends one
 Cargo card step, one hero action and is limited to once per turn. Payer priority:
 a hero on Cargo, else the captain, else the helmsman; the normal home-card rule
 applies (Cargo hero = Cargo step only; captain = Bridge + Cargo; helmsman = Helm
