@@ -682,8 +682,13 @@ export function ShipLayout({
       if (present <= 0) return 'red';
       return present >= card.crewRequired ? 'normal' : 'yellow';
     }
-    // The hull is a repair station, not a crewed operating station.
-    if (card.name === 'Hull') return 'normal';
+    // Hull (repair station) and Cargo (jettison station) are optional stations:
+    // no crew is a valid empty state, and full crew is ready. Only a partially
+    // crewed station is flagged red so a half-manned attempt is noticed.
+    if (card.name === 'Hull' || card.name === 'Cargo') {
+      if (card.crewRequired <= 0 || present <= 0) return 'normal';
+      return present >= card.crewRequired ? 'normal' : 'red';
+    }
     if (card.crewRequired > 0) {
       const required = Math.max(1, Math.ceil(card.crewRequired * (remaining / card.tons)));
       if (present <= 0) return 'red';

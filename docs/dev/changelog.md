@@ -1,5 +1,15 @@
 # QuiTTER Changelog
 
+## Hull and Cargo cards only flag partially manned stations (2026-12-13)
+**Files:** src/components/ShipRenderer/ShipLayout.tsx, docs/dev/{21,changelog}.md
+
+- Hull and Cargo are optional stations, so an **empty** station (no crew) and a
+  **full** station now show the normal card status. A **partially crewed** Hull
+  or Cargo card gets the red overlay instead; previously Cargo went red with no
+  crew while Hull never flagged partial manning.
+- Other card rules are unchanged (weapons red until fully crewed; sails/rudders
+  red when unmanned, yellow when partial). No rule change and no migration.
+
 ## Jettison button moved onto the Cargo deck card (2026-12-13)
 **Files:** src/components/ScenarioMap/ShipWindow.tsx, src/components/ShipRenderer/{CargoManifest.tsx,CargoJettisonDialog.tsx}, docs/dev/{21,changelog}.md
 

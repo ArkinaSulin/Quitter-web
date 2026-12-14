@@ -1525,6 +1525,13 @@ one ton of ore while the captain is busy.
   unarmed mine or ordinary cargo is simply destroyed. Ordinary single-target
   hero/unit ranged attacks do not target floating objects.
 
+**Hull and Cargo card status.** Both are optional stations, so an **empty**
+station (no crew) and a **full** station are shown normally. Only a **partially
+crewed** Hull (3 slots) or Cargo (3 slots) gets the red status overlay, so a
+half-manned repair/jettison attempt is visible at a glance. Every other crewed
+card keeps its own rule (weapons red until fully crewed, sails/rudders red when
+unmanned and yellow when partially manned).
+
 **Ram / collision.**
 
 Ram is a **ship drop**, not a card button: drag the attacking ship onto a
