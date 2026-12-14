@@ -60,7 +60,7 @@ function ship(
   } as ShipRuntime;
 }
 
-function hero(id: string, station: string, team = 'red'): Unit {
+function hero(id: string, station: string | null, team = 'red'): Unit {
   return {
     id,
     unitName: id,
@@ -89,6 +89,12 @@ describe('shipViewerAccess', () => {
     expect(access.manageAllCards).toBe(false);
     expect(access.visibleCardKeys).toEqual([]);
     expect(access.manageableCardKeys).toEqual([]);
+  });
+
+  it('includes the Deck fallback card for a hero with no station key', () => {
+    const deckKey = shipDeckCardKey(build())!;
+    const access = shipViewerAccess(ship({}), [hero('h1', null)], 'red', false);
+    expect(access.visibleCardKeys).toEqual([deckKey]);
   });
 
   it('treats a hero on a full bridge as captain (sees and manages all)', () => {
@@ -240,6 +246,14 @@ describe('shipExposedDeckHeroes', () => {
     expect(tons).toBeGreaterThan(0);
     const runtime = ship({ [deckKey]: { heroIds: ['deck'] } }, { [deckKey]: tons });
     expect(shipExposedDeckHeroes(runtime, [hero('deck', deckKey)])).toEqual([]);
+  });
+
+  it('includes a hero with no station key who renders on the Deck', () => {
+    const value = shipExposedDeckHeroes(
+      ship({ [deckKey]: { heroIds: ['first'] } }),
+      [hero('first', deckKey), hero('orphan', null)],
+    );
+    expect(value.map(u => u.id)).toEqual(['first', 'orphan']);
   });
 });
 

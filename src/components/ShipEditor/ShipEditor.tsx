@@ -1737,6 +1737,7 @@ export default function ShipEditor({
                     build={build}
                     stats={stats}
                     readOnly={readOnly}
+                    boxState={damageBoxState as Record<string, number> | undefined}
                     onDeckChange={(layout) => updateFormData('deckLayout', layout)}
                     onSlotContextMenu={readOnly ? undefined : handleSlotContextMenu}
                     onEmptySlotClick={readOnly ? undefined : handleEmptySlotClick}

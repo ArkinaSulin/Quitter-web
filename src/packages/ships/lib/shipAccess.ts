@@ -6,9 +6,24 @@
 // no captain exists. Any other stationed hero sees/manages only their own card.
 
 import type { Hex, Unit } from '@/types/gameProtocol';
-import { ShipRuntime, shipDeckCardKey } from './shipRuntime';
+import { ShipRuntime, findCardKeyForComponent, shipDeckCardKey } from './shipRuntime';
 import { shipStationCards } from './shipStations';
 import { shipHitCards } from './shipCombat';
+
+/**
+ * The card a boarded hero renders on: their station card, else the Deck card,
+ * else the Cargo card. Shared by the Ship Window and viewer access so a hero
+ * with no station key still makes their fallback card visible to their player.
+ */
+export function shipHeroCardKey(
+  ship: ShipRuntime,
+  hero: Pick<Unit, 'shipStationKey'>,
+): string | null {
+  if (hero.shipStationKey) return hero.shipStationKey;
+  const build = ship.snapshot?.build;
+  if (!build) return null;
+  return shipDeckCardKey(build) ?? findCardKeyForComponent(build, 'Cargo');
+}
 
 /** The minimum ship fields needed to resolve a boarded unit's combat position. */
 export type ShipOriginSource = Pick<ShipRuntime, 'id' | 'hex' | 'elevation' | 'isDeleted'>;
@@ -38,20 +53,26 @@ export function shipExposedDeckHeroes(ship: ShipRuntime, units: Unit[]): Unit[] 
   if (!deckKey) return [];
   const deckCard = shipHitCards(build).find(c => c.key === deckKey);
   if (deckCard && Number(ship.boxState?.[deckKey] ?? 0) >= deckCard.tons) return [];
+  const livingAboard = (u: Unit) =>
+    !u.isDeleted
+    && !u.hidden
+    && u.isHero
+    && u.attachedToShipId === ship.id
+    && (u.currentUnitHp ?? 1) > 0;
   const station = ship.stations?.[deckKey];
-  if (!station) return [];
-  const ids = [...(station.heroIds ?? [])];
-  if (station.heroId && !ids.includes(station.heroId)) ids.push(station.heroId);
+  const ids = [...(station?.heroIds ?? [])];
+  if (station?.heroId && !ids.includes(station.heroId)) ids.push(station.heroId);
   const heroes: Unit[] = [];
   for (const id of ids) {
-    const hero = units.find(u =>
-      u.id === id
-      && !u.isDeleted
-      && !u.hidden
-      && u.isHero
-      && u.attachedToShipId === ship.id
-      && (u.currentUnitHp ?? 1) > 0);
+    const hero = units.find(u => u.id === id && livingAboard(u));
     if (hero) heroes.push(hero);
+  }
+  // Heroes with no station key render on the Deck card (same fallback as the
+  // Ship Window), so they are exposed exactly like Deck-station heroes.
+  for (const unit of units) {
+    if (unit.shipStationKey) continue;
+    if (heroes.some(h => h.id === unit.id)) continue;
+    if (livingAboard(unit)) heroes.push(unit);
   }
   return heroes;
 }
@@ -318,7 +339,7 @@ export function shipViewerAccess(
   const heroes = units.filter(u => !u.isDeleted && u.isHero && u.attachedToShipId === ship.id);
   const myHeroes = myTeam ? heroes.filter(u => u.team === myTeam) : [];
   const myStationKeys = Array.from(new Set(
-    myHeroes.map(u => u.shipStationKey).filter((key): key is string => !!key),
+    myHeroes.map(u => shipHeroCardKey(ship, u)).filter((key): key is string => !!key),
   ));
 
   const bridgeKeys = new Set(bridgeCards.map(card => card.key));

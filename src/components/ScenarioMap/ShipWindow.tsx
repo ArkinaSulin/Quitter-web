@@ -30,6 +30,7 @@ import {
   shipIsDestroyed,
   shipHullDestroyed,
   shipDeckCardKey,
+  shipHeroCardKey,
   shipRepairableComponentCards,
   shipHitCards,
   repairHpCap,
@@ -366,14 +367,14 @@ export function ShipWindow({
   const needsRepairActionApproval = hullActionHeroes.some(h => (h.unit.actionsAvailable ?? 0) < 1);
   const heroesByCard: Record<string, BoardedHero[]> = {};
   for (const h of boardedHeroes) {
-    const key = h.shipStationKey || deckCardKey || cargoCardKey;
+    const key = shipHeroCardKey(ship, h.unit);
     if (!key) continue;
     (heroesByCard[key] ??= []).push(h);
   }
 
   const occupantsByCard: Record<string, { id: string; name: string; isHero: boolean }[]> = {};
   for (const h of boardedHeroes) {
-    const key = h.shipStationKey || deckCardKey || cargoCardKey;
+    const key = shipHeroCardKey(ship, h.unit);
     if (!key) continue;
     (occupantsByCard[key] ??= []).push({ id: h.id, name: h.name, isHero: true });
   }

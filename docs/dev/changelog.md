@@ -1,5 +1,26 @@
 # QuiTTER Changelog
 
+## Ship-window visibility fixes + public destroyed-card marker (2026-12-14)
+**Files:** src/packages/ships/{lib/shipAccess.ts,tests/shipAccess.test.ts}, src/components/ScenarioMap/ShipWindow.tsx, src/components/ShipRenderer/ShipLayout.tsx, src/components/ShipEditor/ShipEditor.tsx, docs/dev/{21,changelog}.md
+
+- **Hero visibility:** a player sees full detail (and full hero tooltips) on every
+  card occupied by any of their heroes. `shipViewerAccess` now resolves a hero's
+  card through the same fallback the Ship Window uses (station key, else Deck,
+  else Cargo), so a hero with no station key no longer leaves their fallback card
+  minimal and their own hero hidden. No special own-hero-on-hidden-card mode.
+- **Public Deck heroes:** on a minimal Deck card every viewer now sees the Deck
+  heroes as **icon + name only** (the token canvas without details; no tooltip,
+  context menu, drag or card detail). Other minimal cards still show no hero
+  tokens. A hero with no station key shown on the Deck counts as exposed for
+  targeting/deck magic (`shipExposedDeckHeroes`).
+- **Destroyed cards:** any card with 0 remaining boxes (Hull included) now draws
+  a thin **X + dark tint** across the slot, visible to every viewer including the
+  minimal name+boundary view and dry-dock previews (`damageBoxState` passed to
+  `ShipLayout`). Destroyed cards no longer use the red crew-status tint, so
+  "destroyed" is distinct from "functional card without/with partial crew (red)".
+- Tests added for the Deck fallback visibility and null-station exposed hero. No
+  migration.
+
 ## Deck area-magic verbose messages show dice and saves (2026-12-14)
 **Files:** src/components/ScenarioMap/{deckMagic.ts,deckMagic.test.ts,useCastActions.ts,ScenarioMap.tsx}, docs/dev/{21,changelog}.md
 

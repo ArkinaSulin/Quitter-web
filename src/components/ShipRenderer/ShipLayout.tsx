@@ -129,6 +129,7 @@ function HeroTokenLayer({
   heroes,
   teamAlliances,
   hideHeroTokens,
+  restricted = false,
   deckZoom,
   onHeroDrop,
   onHeroDropToMap,
@@ -140,6 +141,8 @@ function HeroTokenLayer({
   heroes: ShipHeroToken[];
   teamAlliances?: Record<string, AllianceGroup>;
   hideHeroTokens?: boolean;
+  /** Public deck view: icon + name only; no tooltip, menu or drag. */
+  restricted?: boolean;
   deckZoom: number;
   onHeroDrop?: (heroId: string, fromCardKey: string, toCardKey: string, xPct: number, yPct: number) => void;
   onHeroDropToMap?: (heroId: string, clientX: number, clientY: number, shiftKey: boolean) => void;
@@ -226,10 +229,10 @@ function HeroTokenLayer({
           <div
             key={h.id}
             className={`absolute z-20 ${hideHeroTokens ? 'pointer-events-none opacity-0' : ''}`}
-            onMouseEnter={e => { e.stopPropagation(); onHeroHover?.(h, e); }}
-            onMouseMove={e => { e.stopPropagation(); onHeroHover?.(h, e); }}
-            onMouseLeave={e => { e.stopPropagation(); onHeroLeave?.(); }}
-            onContextMenu={e => openHeroMenu(e, h)}
+            onMouseEnter={restricted ? undefined : e => { e.stopPropagation(); onHeroHover?.(h, e); }}
+            onMouseMove={restricted ? undefined : e => { e.stopPropagation(); onHeroHover?.(h, e); }}
+            onMouseLeave={restricted ? undefined : e => { e.stopPropagation(); onHeroLeave?.(); }}
+            onContextMenu={restricted ? undefined : e => openHeroMenu(e, h)}
             style={{
               left: `${left}%`,
               top: `${top}%`,
@@ -241,12 +244,14 @@ function HeroTokenLayer({
             <div className="pointer-events-none">
               <HeroTokenCanvas unit={h.unit} teamAlliances={teamAlliances} width={tokenW} height={tokenH} />
             </div>
-            <div
-              className="absolute left-1/2 top-1/2 cursor-grab rounded-full"
-              style={{ width: hitW, height: hitH, transform: 'translate(-50%, -50%)', pointerEvents: 'auto' }}
-              onPointerDown={e => startDrag(e, h)}
-              onContextMenu={e => openHeroMenu(e, h)}
-            />
+            {!restricted && (
+              <div
+                className="absolute left-1/2 top-1/2 cursor-grab rounded-full"
+                style={{ width: hitW, height: hitH, transform: 'translate(-50%, -50%)', pointerEvents: 'auto' }}
+                onPointerDown={e => startDrag(e, h)}
+                onContextMenu={e => openHeroMenu(e, h)}
+              />
+            )}
           </div>
         );
       })}
@@ -804,6 +809,10 @@ export function ShipLayout({
     const card = slotCard(s, region, index);
     const minimal = !revealAllCards && !!card.cardKey && !visibleCardSet.has(card.cardKey);
     const status = minimal ? 'normal' : cardStatus(card);
+    // Public destroyed state: computed from boxState for every viewer, including
+    // the minimal (name-only) view and non-runtime previews.
+    const destroyed = !card.empty && !!card.cardKey && card.tons > 0
+      && Number(boxState?.[card.cardKey] ?? 0) >= card.tons;
     const destroyedBoxes = !minimal && card.cardKey
       ? Math.max(0, Math.min(Math.round(card.tons), Number(boxState?.[card.cardKey] ?? 0)))
       : 0;
@@ -874,25 +883,37 @@ export function ShipLayout({
             {cardToggles[card.cardKey] ? '\u2713' : '-'}
           </button>
         )}
-        {status !== 'normal' && (
+        {status !== 'normal' && !destroyed && (
           <div
             className={`pointer-events-none absolute inset-0 rounded-2xl ${
               status === 'red' ? 'bg-red-600/25' : 'bg-yellow-500/20'
             }`}
           />
         )}
-        {!minimal && card.cardKey && heroesByCard?.[card.cardKey]?.length ? (
+        {destroyed && (
+          <div
+            title="Destroyed"
+            className="pointer-events-none absolute inset-0 z-[25] overflow-hidden rounded-2xl bg-black/40"
+          >
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
+              <line x1="2" y1="2" x2="98" y2="98" stroke="#fca5a5" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+              <line x1="98" y1="2" x2="2" y2="98" stroke="#fca5a5" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+            </svg>
+          </div>
+        )}
+        {card.cardKey && heroesByCard?.[card.cardKey]?.length && (!minimal || card.cardKey === deckKey) ? (
           <HeroTokenLayer
             cardKey={card.cardKey}
             heroes={heroesByCard[card.cardKey]}
             teamAlliances={teamAlliances}
             hideHeroTokens={hideHeroTokens}
+            restricted={minimal}
             deckZoom={camera.zoom}
-            onHeroDrop={onHeroDrop}
-            onHeroDropToMap={onHeroDropToMap}
-            onHeroHover={(hero, event) => setTooltip({ x: event.clientX, y: event.clientY, node: heroTooltip(hero) })}
-            onHeroLeave={() => setTooltip(null)}
-            onHeroContextMenu={onHeroContextMenu}
+            onHeroDrop={minimal ? undefined : onHeroDrop}
+            onHeroDropToMap={minimal ? undefined : onHeroDropToMap}
+            onHeroHover={minimal ? undefined : (hero, event) => setTooltip({ x: event.clientX, y: event.clientY, node: heroTooltip(hero) })}
+            onHeroLeave={minimal ? undefined : () => setTooltip(null)}
+            onHeroContextMenu={minimal ? undefined : onHeroContextMenu}
           />
         ) : null}
       </div>

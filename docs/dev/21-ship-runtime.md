@@ -677,10 +677,11 @@ Dragging a hero token from a ship card onto the map:
 - **Shift + drop** on a wall/gate/tower -> the normal structure attack rules;
 - empty ground -> the existing disembark.
 
-Only living heroes on the **Deck card** are exposed. Helm, Bridge, weapon, sail
-and cargo heroes stay concealed and are only hit by the existing ship
-crew-damage roll. Exposed deck heroes are visible to every outside observer and
-can be targeted by land units, other ships and other deck heroes.
+Only living heroes on the **Deck card** are exposed. A hero with no station key
+that falls back onto the Deck card counts as a Deck hero too. Helm, Bridge,
+weapon, sail and cargo heroes stay concealed and are only hit by the existing
+ship crew-damage roll. Exposed deck heroes are visible to every outside observer
+and can be targeted by land units, other ships and other deck heroes.
 
 - Any attack against a deck hero is **ranged only** (no melee, even at
   adjacency). The ship deck gives **half cover, +2 AC**, maxed with other cover
@@ -1229,11 +1230,23 @@ share the role).
   has 0 crew slots, **Fill station** is rejected, and heroes cannot be moved onto
   it. The cleanup rides the same command as the damage, so undo restores the
   occupants.
-- **Visibility:** the DM, a captain, **or a helmsman** sees every card in full.
-  Any other stationed hero sees only their own card(s) in full; every other card
-  renders **name + boundary only** (no boxes, AC/DT, crew, weapon info, card functions,
-  status tint, hero tokens, or tooltip). A player with no hero aboard sees every
-  card name+boundary only.
+- **Visibility:** the DM, a captain, **or a helmsman** sees every card in full
+  and every hero on every card. Any other player sees **full detail on every card
+  one of their heroes occupies** (full hero tooltips there too); a hero with no
+  station key falls back to Deck/Cargo, and that fallback card counts as theirs.
+  Every other card renders **name + boundary only** (no boxes, AC/DT, crew,
+  weapon info, card functions, status tint, hero tokens, or tooltip). One public
+  exception: heroes on the **Deck card** are identifiable to every viewer even on
+  a minimal Deck card, as **icon + name only** (no tooltip, context menu, drag,
+  or card detail). A player with no hero aboard sees every card name+boundary
+  only, plus those public Deck heroes.
+- **Destroyed-card marker:** a card whose remaining tonnage is 0 (boxState >=
+  tons; Hull included at 0 boxes) draws a thin **X across the card** with a dark
+  tint. It is public to every viewer, including the minimal name+boundary view
+  and dry-dock previews (from the version's `damage`), and it **replaces** the red
+  crew-status tint on that card so "destroyed" and "functional but uncrewed /
+  partially crewed (red)" are visually distinct. Functional cards keep their red
+  (uncrewed/under-crewed) and yellow (partial crew) tints for detail viewers.
 - **Crew management (Fill/Empty, Auto, Clear, Fill Helm, crew team):** the DM
   and a captain manage every card freely. A helmsman may always **Send Crew /
   Recall crew** on any card (1 helmsman action + 1 Helm step per send/recall on a
