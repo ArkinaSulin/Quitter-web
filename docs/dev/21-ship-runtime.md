@@ -722,6 +722,12 @@ can be targeted by land units, other ships and other deck heroes.
   an area effect physically covers the deck, so it must not magically stop at
   one hero. *Example:* a 10-ft radius spell dropped on a deck with four exposed
   heroes covers two of them; only those two save and take damage.
+- **Verbose messages** for a deck blast add the shared damage dice faces and each
+  covered hero's save total -> damage, e.g.
+  `{16d10: 3,4,...} base 32 DC 15 -> Algleglex A 18->16, Flying fish B 9->32`
+  (markers are `;`-separated; a no-save blast prints `Name damage` instead). Both
+  the hero-cast path and the area ship-weapon-deck path use
+  `formatDeckMagicDetail` (`deckMagic.ts`).
 - The deck window draws each exposed hero as one **compact team-coloured marker**
   with its **hero portrait** (custom image, else race icon; the team shape is the
   small badge and the no-image fallback) and the name below, in a single

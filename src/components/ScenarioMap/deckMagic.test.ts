@@ -4,6 +4,7 @@ import {
   deckMagicTarget,
   deckMarkerLayout,
   deckMarkerSize,
+  formatDeckMagicDetail,
   resolveDeckHeroDamage,
   type DeckHeroSaveProfile,
 } from './deckMagic';
@@ -103,6 +104,11 @@ describe('resolveDeckHeroDamage', () => {
     expect(result.totalBase).toBe(1);
     expect(result.totalDamage).toBe(2);
     expect(result.lines).toEqual(['Aria 1', 'Borin 1']);
+    expect(result.details).toHaveLength(1);
+    expect(result.details[0].faces).toEqual([1]);
+    expect(result.details[0].saves.map(s => [s.name, s.damage])).toEqual([['Aria', 1], ['Borin', 1]]);
+    expect(formatDeckMagicDetail(result.details, '1d6', 20, true))
+      .toBe('{1d6: 1} base 1 -> Aria 1, Borin 1');
   });
 
   it('halves on a successful save', () => {
@@ -120,6 +126,9 @@ describe('resolveDeckHeroDamage', () => {
     // base 1 -> half floors to 0, but a landed hit is clamped to at least 1.
     expect(result.hits[0].damage).toBe(1);
     expect(result.saved.has('hero-1')).toBe(true);
+    expect(result.details[0].saves[0]).toMatchObject({ saveResult: 51, success: true, damage: 1 });
+    expect(formatDeckMagicDetail(result.details, '1d6', 10, false))
+      .toBe('{1d6: 1} base 1 DC 10 -> Aria 51->1');
   });
 
   it('accumulates damage when one hero is covered by several markers', () => {

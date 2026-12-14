@@ -100,6 +100,49 @@ export interface DeckHeroDamageResult {
   downed: Set<string>;
   steps: SubStep[];
   lines: string[];
+  /** Per-marker roll detail for verbose messages. */
+  details: DeckMarkerDetail[];
+}
+
+/** One covered hero's save outcome for verbose output. */
+export interface DeckMarkerSaveDetail {
+  unitId: string;
+  name: string;
+  saveResult: number;
+  success: boolean;
+  damage: number;
+}
+
+/** One blast marker's shared damage roll and each covered hero's save. */
+export interface DeckMarkerDetail {
+  base: number;
+  faces: number[];
+  saves: DeckMarkerSaveDetail[];
+}
+
+/**
+ * Verbose roll line for a deck area blast: each marker's shared damage roll
+ * (faces) and every covered hero's save total -> damage. Mirrors the unit-spell
+ * `formatSpellRollLine` style. e.g.
+ * `{16d10: 1,2,3} base 32 DC 15 -> Aria 18->16, Borin 9->32`
+ */
+export function formatDeckMagicDetail(
+  details: readonly DeckMarkerDetail[],
+  damageDice: string,
+  saveDC: number,
+  noSave: boolean,
+): string {
+  const sorted = (nums: readonly number[]) => [...nums].sort((a, b) => a - b);
+  return details.map(detail => {
+    const roll = detail.faces.length > 0
+      ? `{${damageDice}: ${sorted(detail.faces).join(',')}} base ${detail.base}`
+      : `base ${detail.base}`;
+    if (detail.saves.length === 0) return roll;
+    if (noSave) {
+      return `${roll} -> ${detail.saves.map(s => `${s.name} ${s.damage}`).join(', ')}`;
+    }
+    return `${roll} DC ${saveDC} -> ${detail.saves.map(s => `${s.name} ${s.saveResult}->${s.damage}`).join(', ')}`;
+  }).join('; ');
 }
 
 /**
@@ -131,6 +174,7 @@ export function resolveDeckHeroDamage(params: {
   const downed = new Set<string>();
   const steps: SubStep[] = [];
   const lines: string[] = [];
+  const details: DeckMarkerDetail[] = [];
   let totalBase = 0;
   let totalDamage = 0;
 
@@ -140,6 +184,7 @@ export function resolveDeckHeroDamage(params: {
     const rolled = rollDamageDetailed(damageDice, rng);
     const base = Math.max(1, rolled.total);
     totalBase += base;
+    const detail: DeckMarkerDetail = { base, faces: [...rolled.faces], saves: [] };
     for (const unitId of ids) {
       const profile = byId.get(unitId);
       if (!profile) continue;
@@ -184,6 +229,14 @@ export function resolveDeckHeroDamage(params: {
         downed: defeated,
         level: profile.level,
       });
+      const save = result.perTroop[0];
+      detail.saves.push({
+        unitId,
+        name: profile.name,
+        saveResult: save?.saveResult ?? 0,
+        success: save?.success ?? false,
+        damage,
+      });
       steps.push({
         type: 'DAMAGE',
         unitId,
@@ -195,7 +248,8 @@ export function resolveDeckHeroDamage(params: {
         payload: { killerUnitId, victimLevel: profile.level },
       });
     }
+    details.push(detail);
   }
 
-  return { hits, totalBase, totalDamage, saved, failed, downed, steps, lines };
+  return { hits, totalBase, totalDamage, saved, failed, downed, steps, lines, details };
 }

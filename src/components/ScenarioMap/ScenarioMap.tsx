@@ -247,7 +247,7 @@ import { useReactionActions } from './useReactionActions';
 import { useMoveActions } from './useMoveActions';
 import { useCastActions } from './useCastActions';
 import { useCombatActions } from './useCombatActions';
-import { deckMagicTargets, resolveDeckHeroDamage } from './deckMagic';
+import { deckMagicTargets, resolveDeckHeroDamage, formatDeckMagicDetail } from './deckMagic';
 import { computeOverlayMap } from './useOverlay';
 import { TopBar } from './TopBar';
 import { SoftEnforcementModals, type PendingWallAttack, type PendingRotate } from './SoftEnforcementModals';
@@ -6508,10 +6508,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           level: hero.level,
         }];
       });
+      const deckWeaponDice = resolveShipWeaponDamage(card.weapon);
       const deckDamage = resolveDeckHeroDamage({
         markers: cast.markers,
         profiles,
-        damageDice: resolveShipWeaponDamage(card.weapon),
+        damageDice: deckWeaponDice,
         saveDC: cast.saveDC,
         halfOnSave: cast.halfOnSave,
         noSave,
@@ -6560,7 +6561,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       const verbose = [
         desc,
         formatShipAttackDetail(shot.attackRolls, shot.attackBonus, shot.targetAc, shot.disadvantage),
-        `base ${totalBase} - ${lines.join(', ')}`,
+        formatDeckMagicDetail(deckDamage.details, deckWeaponDice, cast.saveDC, noSave),
       ].join('\n');
       await execute('ATTACK', subSteps, desc, { message: desc, verboseMessage: verbose });
       if (shot.approvedNegative) await logNegativeActions(desc, payers);

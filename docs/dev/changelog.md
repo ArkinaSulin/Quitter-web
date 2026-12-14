@@ -1,5 +1,19 @@
 # QuiTTER Changelog
 
+## Deck area-magic verbose messages show dice and saves (2026-12-14)
+**Files:** src/components/ScenarioMap/{deckMagic.ts,deckMagic.test.ts,useCastActions.ts,ScenarioMap.tsx}, docs/dev/{21,changelog}.md
+
+- A deck area spell now records its **shared damage roll** (each marker's dice
+  faces and base) and **each covered hero's save total -> damage** in verbose
+  mode, e.g. `{16d10: 3,4,...} base 32 DC 15 -> Algleglex A 18->16, Flying fish
+  B 9->32`. Plain messages are unchanged.
+- `resolveDeckHeroDamage` returns the new `details` (per marker faces + saves)
+  and `formatDeckMagicDetail` renders the verbose line; both the hero-cast deck
+  path and the area ship-weapon-deck path use it. Multi-marker blasts are
+  `;`-separated; no-save blasts print `Name damage`.
+- Tests cover the recorded faces/saves and the saved/no-save formatting. No
+  migration.
+
 ## Clearer occupied-hex message when a ship tries to ram an ally (2026-12-14)
 **Files:** src/components/ScenarioMap/ScenarioMap.tsx, docs/dev/changelog.md
 

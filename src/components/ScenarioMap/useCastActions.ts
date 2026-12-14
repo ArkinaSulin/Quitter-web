@@ -15,7 +15,7 @@ import { heroAuraBonus } from '@/packages/units';
 import { useMagicCast } from '@/hooks/useMagicCast';
 import type { MagicCastState } from '@/hooks/useMagicCast';
 import { ExecuteFn, routeUnit } from './routeUnit';
-import { resolveDeckHeroDamage } from './deckMagic';
+import { resolveDeckHeroDamage, formatDeckMagicDetail } from './deckMagic';
 
 interface CastActionsDeps {
   magicCast: ReturnType<typeof useMagicCast>;
@@ -111,7 +111,8 @@ export function useCastActions(deps: CastActionsDeps) {
     const markerNote = cast.markers.length > 1 ? `${cast.markers.length} markers, ` : '';
     const saveNote = noSave ? ' (no save)' : `, ${deckDamage.saved.size} saved, ${deckDamage.failed.size} failed`;
     const desc = `${caster.unitName} casts ${cast.weapon.name} on ${cast.targetUnitName} - base ${deckDamage.totalBase}, ${markerNote}${affectedHeroes} ${heroWord} affected${saveNote} - ${deckDamage.totalDamage} total damage (${deckDamage.downed.size} downed)`;
-    await execute('CAST', subSteps, desc, { verboseMessage: desc });
+    const verbose = `${desc} ${formatDeckMagicDetail(deckDamage.details, cast.weapon.damageDice, cast.saveDC, noSave)}`;
+    await execute('CAST', subSteps, desc, { verboseMessage: verbose });
 
     // Morale: a surviving damaged hero may rout; a downed hero stays on deck.
     const lastHit = new Map<string, (typeof deckDamage.hits)[number]>();
