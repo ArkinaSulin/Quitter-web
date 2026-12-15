@@ -6,8 +6,10 @@ import {
   cardStepsUsed,
   cardStepUsedInStep,
   cardLockedByRepair,
+  cardRepairLockActive,
   clearCardCommandBonus,
   clearCommandBonuses,
+  clearRepairLocks,
   normalizeCardStepState,
   setCardCommandBonus,
   setCardRepairLock,
@@ -95,6 +97,14 @@ describe('repair lock', () => {
     expect(locked['weapon:1:0'].stepsUsed).toBe(2);
     expect(locked['weapon:1:0'].step).toBe(1);
     expect(cardLockedByRepair(locked, 'weapon:1:0', 2)).toBe(true);
+  });
+
+  it('clears repair locks at the turn boundary', () => {
+    const locked = setCardRepairLock({}, 'component:helm', 2);
+    expect(cardRepairLockActive(locked, 'component:helm')).toBe(true);
+    const cleared = clearRepairLocks(locked);
+    expect(cardRepairLockActive(cleared, 'component:helm')).toBe(false);
+    expect(cardLockedByRepair(cleared, 'component:helm', 2)).toBe(false);
   });
 });
 

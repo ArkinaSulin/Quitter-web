@@ -1,5 +1,13 @@
 # QuiTTER Changelog
 
+## Repairing cards: 5-step badge, non-functional repairing Helm, repairing marker (2026-12-14)
+
+**Files:** src/packages/ships/{lib/{cardSteps.ts,shipAccess.ts},tests/{cardSteps.test.ts,shipAccess.test.ts}}, src/hooks/useGameEngine.ts, src/components/ScenarioMap/ShipWindow.tsx, src/components/ScenarioMap/ScenarioMap.tsx, src/components/ShipRenderer/{ShipComponentCard.tsx,ShipLayout.tsx}, docs/dev/{21,changelog}.md
+
+- A repair-locked card's Ship Window badge reads **5/5** steps while repairing; all buttons stay disabled.
+- A repairing Helm is treated as non-functional for ship control until next turn (`shipHasPilot`, `shipHelmOwner`, `shipHelmsmanHero`, viewer helm access); if no other Helm works the ship becomes helmless/drifts. Repair locks are cleared at the turn boundary (`clearRepairLocks`).
+- Marker/tooltip/disabled titles say `Repairing - usable next turn`; repair message says `repairing - usable next turn`; Ship Window adds a `Helm under repair - usable next turn.` / cannot-be-steered note. Tests added; no migration.
+
 ## Helmless drift, repaired card re-destroyable, multi-line end-of-turn messages (2026-12-14)
 
 **Files:** src/packages/ships/{lib/{shipDrift.ts,shipAutoLoad.ts},tests/shipDrift.test.ts,index.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx,MessagesPanel.tsx}, src/hooks/useGameEngine.ts, docs/dev/{21,changelog}.md

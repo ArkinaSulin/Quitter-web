@@ -3,7 +3,7 @@ import type { Unit } from '@/types/gameProtocol';
 import type { ShipBuild } from '@/packages/ships/lib/shipStats';
 import type { ShipRuntime } from '@/packages/ships/lib/shipRuntime';
 import { shipDeckCardKey } from '@/packages/ships/lib/shipRuntime';
-import { shipCardFunctionHeroes, shipCardLeaderTeam, shipCaptainBridgeAutoload, shipCommandHero, shipExposedDeckHeroes, shipHasPilot, shipHelmOwner, shipRamPayer, shipViewerAccess, unitCombatPosition } from '@/packages/ships/lib/shipAccess';
+import { shipCardFunctionHeroes, shipCardLeaderTeam, shipCaptainBridgeAutoload, shipCommandHero, shipExposedDeckHeroes, shipHasPilot, shipHelmOwner, shipHelmsmanHero, shipRamPayer, shipViewerAccess, unitCombatPosition } from '@/packages/ships/lib/shipAccess';
 import { shipHitCards } from '@/packages/ships/lib/shipCombat';
 
 const COMPONENTS = [
@@ -50,6 +50,7 @@ function build(): ShipBuild {
 function ship(
   stations: ShipRuntime['stations'],
   boxState: Record<string, unknown> = {},
+  cardState: Record<string, unknown> = {},
 ): ShipRuntime {
   return {
     id: 's1',
@@ -57,6 +58,7 @@ function ship(
     stations,
     crewState: {},
     boxState,
+    cardState,
   } as ShipRuntime;
 }
 
@@ -414,5 +416,16 @@ describe('shipHasPilot', () => {
 
   it('is false with an empty helm', () => {
     expect(shipHasPilot(ship({ [HELM]: { crewIds: [] } }), [])).toBe(false);
+  });
+
+  it('treats a repairing Helm card as non-functional for ship control', () => {
+    const lockedHelm = ship(
+      { [HELM]: { heroId: 'h1' } },
+      {},
+      { [HELM]: { turn: 3, step: 0, stepsUsed: 0, repairLockTurn: 3 } },
+    );
+    expect(shipHasPilot(lockedHelm, [hero('h1', HELM)])).toBe(false);
+    expect(shipHelmOwner(lockedHelm, [hero('h1', HELM)]).cardKey).toBeNull();
+    expect(shipHelmsmanHero(lockedHelm, [hero('h1', HELM)])).toBeNull();
   });
 });

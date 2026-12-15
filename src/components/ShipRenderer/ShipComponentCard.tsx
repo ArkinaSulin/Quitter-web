@@ -136,10 +136,10 @@ export function ShipComponentCard({ data, weaponInfo, functions }: { data: ShipC
 
       {data.repairLocked && (
         <div
-          title="This card was repaired from destroyed this turn; it cannot act again until next turn."
+          title="This card is being repaired from destroyed; it cannot act until next turn."
           className="mt-0.5 rounded border border-amber-700/60 bg-amber-950/30 px-1 py-0.5 text-[7px] leading-tight text-amber-200"
         >
-          Repaired - usable next turn
+          Repairing - usable next turn
         </div>
       )}
 

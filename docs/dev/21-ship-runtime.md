@@ -1038,15 +1038,24 @@ repair bonus when it applied, and the component `D20` vs DC 15 roll.
 (every box gone) and is restored to functional by a field repair cannot be used
 again until the **next turn** (in wildspace that means the next round's turn -
 the rest of this round's steps are locked; in atmosphere it means the next
-turn). The card shows `Repaired - usable next turn`; its weapon and card
-functions are disabled with the same reason, and negative-action approval cannot
-bypass the lock. Repairing a damaged-but-not-destroyed card does not lock it.
+turn). The card shows `Repairing - usable next turn`; its step badge reads
+**5/5** while repairing, its weapon and card functions are disabled with the
+same reason, and negative-action approval cannot bypass the lock. Repairing a
+damaged-but-not-destroyed card does not lock it. A **repairing Helm** is
+non-functional for ship control until next turn: it provides no helm ownership,
+pilot, speed declaration, helmsman role or captain-through-helm control; if no
+other functional crewed Helm exists the ship becomes helmless (drifts) until
+next turn. The Ship Window shows `Helm under repair - usable next turn.` (and
+that the ship cannot be steered) so players know why the repaired card does
+nothing.
 *Justification:* a wrecked component that was rebuilt in the field needs the
 crew's attention for the rest of the turn, and it prevents a destroy-repair-fire
 loop in the same step. *Example:* a Ballista with both boxes destroyed is
-restored by a Hull repair during wildspace step 1; it is marked `Repaired -
+restored by a Hull repair during wildspace step 1; it is marked `Repairing -
 usable next turn` and cannot Load or Fire in steps 1-5, becoming usable on the
 next round's turn. The card marker tells players why the buttons are disabled.
+If a Helm card is restored the same way, the ship is treated as helmless for the
+rest of the turn; the repair lock is cleared at the next turn boundary.
 The repair lock only blocks the card's **actions**: the restored box is a normal
 target and can be destroyed again while the card waits for next turn (the
 destroyed X returns when its last box is gone).

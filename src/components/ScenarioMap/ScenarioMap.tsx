@@ -4364,7 +4364,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         : null,
       jamCleared ? 'cleared the cargo mechanism jam (no further component repairs this turn)' : null,
       boxRestored
-        ? `restored 1 ton of ${restoredName} (no further component repairs this turn${repairedFromDestroyed ? '; usable next turn' : ''})`
+        ? `restored 1 ton of ${restoredName} (no further component repairs this turn${repairedFromDestroyed ? '; repairing - usable next turn' : ''})`
         : null,
       damageTarget && !componentSuccess ? 'component repair check failed (DC 15)' : null,
     ].filter(Boolean).join(' and ');
@@ -4380,7 +4380,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         `component repair check ${formatShipCheckDetail([componentRoll], actor.bonus + (commandBonus ?? 0), 15)}${commandNote} ${componentSuccess
           ? (jamTarget
             ? 'cleared the cargo mechanism jam (no further component repairs this turn)'
-            : `restored 1 ton of ${restoredName} (no further component repairs this turn${repairedFromDestroyed ? '; usable next turn' : ''})`)
+            : `restored 1 ton of ${restoredName} (no further component repairs this turn${repairedFromDestroyed ? '; repairing - usable next turn' : ''})`)
           : 'component repair check failed'}`,
       );
     }

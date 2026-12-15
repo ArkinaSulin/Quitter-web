@@ -18,6 +18,7 @@ import { ActionType, SubStep, CommandLogRow, UndoState, parseSubSteps } from '@/
 import { ALLIANCE_ORDER, getActiveGroups, advanceTurn, advanceShipStep } from '@/packages/world';
 import {
   clearCommandBonuses,
+  clearRepairLocks,
   planShipAutoLoad,
   shipHelmOwner,
   type ShipRuntime,
@@ -1305,7 +1306,8 @@ export function useGameEngine({
       for (const ship of args.ships ?? []) {
         if (ship.isDeleted) continue;
         const changes: { field: string; from: unknown; to: unknown }[] = [];
-        const shipTeam = shipHelmOwner(ship, args.units).team ?? ship.crewTeam ?? ship.team ?? null;
+        const shipForTeam = turnAdvanced ? { ...ship, cardState: clearRepairLocks(ship.cardState) } : ship;
+        const shipTeam = shipHelmOwner(shipForTeam, args.units).team ?? ship.crewTeam ?? ship.team ?? null;
         const shipAlliance = shipTeam ? allianceOf(shipTeam, args.alliances) : null;
         const shipSideActive = !!shipAlliance && activeGroups.includes(shipAlliance);
         const shipTurnBegins = shipSideActive ? shipAlliance === next : turnAdvanced;
@@ -1352,10 +1354,12 @@ export function useGameEngine({
         // An unspent captaincy bonus expires at end of turn (clear it on the
         // auto-load result so both changes ride the same cardState replacement).
         if (autoCardState) {
-          const nextCardState = turnAdvanced ? clearCommandBonuses(autoCardState) : autoCardState;
+          const nextCardState = turnAdvanced
+            ? clearRepairLocks(clearCommandBonuses(autoCardState))
+            : autoCardState;
           changes.push({ field: 'cardState', from: ship.cardState ?? {}, to: nextCardState });
         } else if (turnAdvanced) {
-          const clearedBonuses = clearCommandBonuses(ship.cardState);
+          const clearedBonuses = clearRepairLocks(clearCommandBonuses(ship.cardState));
           if (clearedBonuses !== ship.cardState) {
             changes.push({ field: 'cardState', from: ship.cardState ?? {}, to: clearedBonuses });
           }

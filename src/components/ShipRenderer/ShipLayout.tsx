@@ -759,7 +759,7 @@ export function ShipLayout({
       <div className="space-y-0.5">
         <div className="text-[11px] font-semibold text-amber-200">{card.name}</div>
         {card.repairLocked && (
-          <div className="text-amber-300">Repaired - usable next turn</div>
+          <div className="text-amber-300">Repairing - usable next turn</div>
         )}
         <div className="text-gray-400">
           {card.tons}t - AC {card.ac} - DT {card.dt}

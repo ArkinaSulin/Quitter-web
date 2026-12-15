@@ -9,6 +9,7 @@ import type { Hex, Unit } from '@/types/gameProtocol';
 import { ShipRuntime, findCardKeyForComponent, shipDeckCardKey } from './shipRuntime';
 import { shipStationCards } from './shipStations';
 import { shipHitCards } from './shipCombat';
+import { cardRepairLockActive } from './cardSteps';
 
 /**
  * The card a boarded hero renders on: their station card, else the Deck card,
@@ -146,7 +147,7 @@ export function shipHelmOwner(ship: ShipRuntime, units: Unit[]): ShipHelmOwner {
   const helmCards = functionalStationCards(
     ship,
     shipStationCards(build, { boxState: ship.boxState }).filter(card => card.kind === 'helm'),
-  );
+  ).filter(card => !cardRepairLockActive(ship.cardState, card.key));
   const read = (key: string) => {
     const station = ship.stations?.[key];
     const heroId = station?.heroIds?.[0] ?? station?.heroId;
@@ -221,7 +222,7 @@ export function shipHelmsmanHero(ship: ShipRuntime, units: Unit[]): Unit | null 
     functionalStationCards(
       ship,
       shipStationCards(build, { boxState: ship.boxState }).filter(card => card.kind === 'helm'),
-    ).map(card => card.key),
+    ).filter(card => !cardRepairLockActive(ship.cardState, card.key)).map(card => card.key),
   );
   if (helmKeys.size === 0) return null;
   return units.find(u =>
@@ -278,6 +279,7 @@ export function shipHasPilot(ship: ShipRuntime, units: Unit[]): boolean {
   const hits = new Map(shipHitCards(build).map(card => [card.key, card.tons]));
   const helmCards = shipStationCards(build, { boxState: ship.boxState }).filter(card => card.kind === 'helm');
   return helmCards.some(card => {
+    if (cardRepairLockActive(ship.cardState, card.key)) return false;
     const tons = hits.get(card.key) ?? 0;
     const destroyed = tons > 0 && Number(ship.boxState?.[card.key] ?? 0) >= tons;
     return !destroyed && shipCardCrewCount(ship, units, card.key) > 0;
@@ -347,7 +349,7 @@ export function shipViewerAccess(
     functionalStationCards(
       ship,
       stationCards.filter(card => card.kind === 'helm'),
-    ).map(card => card.key),
+    ).filter(card => !cardRepairLockActive(ship.cardState, card.key)).map(card => card.key),
   );
   const myCaptain = bridgeFull && myHeroes.some(u => u.shipStationKey && bridgeKeys.has(u.shipStationKey));
   const myHelmsman = myHeroes.some(u => u.shipStationKey && helmKeys.has(u.shipStationKey));

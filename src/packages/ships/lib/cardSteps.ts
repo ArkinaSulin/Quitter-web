@@ -92,6 +92,33 @@ export function cardLockedByRepair(
   return !!entry && entry.repairLockTurn != null && entry.repairLockTurn === turn;
 }
 
+/** Repair lock without a turn argument: valid because END_TURN clears old locks. */
+export function cardRepairLockActive(
+  cardState: ShipCardStepState | null | undefined,
+  cardKey: string,
+): boolean {
+  return cardState?.[cardKey]?.repairLockTurn != null;
+}
+
+/** Drop every repair lock at the turn boundary (the card is usable next turn). */
+export function clearRepairLocks(
+  cardState: ShipCardStepState | null | undefined,
+): ShipCardStepState {
+  if (!cardState) return {};
+  let changed = false;
+  const out: ShipCardStepState = {};
+  for (const [key, entry] of Object.entries(cardState)) {
+    if (entry.repairLockTurn != null) {
+      changed = true;
+      const { repairLockTurn: _unused, ...rest } = entry;
+      out[key] = rest;
+    } else {
+      out[key] = entry;
+    }
+  }
+  return changed ? out : cardState;
+}
+
 /** Lock a card repaired from destroyed for the rest of the current turn. */
 export function setCardRepairLock(
   cardState: ShipCardStepState | null | undefined,

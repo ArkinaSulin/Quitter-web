@@ -14,6 +14,7 @@ import {
   deckOrderedCardKeys,
   ensureDeckSlot,
   findCardKeyForComponent,
+  findCardKeysForComponent,
   resolveShipWeaponDamage,
   SHIP_HULL_REPAIR_CAPACITY,
   shipCardFunctionHeroes,
@@ -25,6 +26,7 @@ import {
   shipCanSpendCardStep,
   shipCardRepairLocked,
   shipCardStepsRemaining,
+  SHIP_CARD_STEPS_PER_TURN,
   cardCommandBonus,
   shipTurnDistance,
   spellSlotCostForHexes,
@@ -249,7 +251,9 @@ export function ShipWindow({
   if (build?.deckLayout) {
     // Every card that can spend a step (Helm included now that turning costs one).
     for (const key of deckOrderedCardKeys(build.deckLayout)) {
-      cardStepsByCard[key] = shipCardStepsRemaining(ship, key, turnNumber, shipStep, shipMode);
+      cardStepsByCard[key] = shipCardRepairLocked(ship, key, turnNumber)
+        ? SHIP_CARD_STEPS_PER_TURN
+        : shipCardStepsRemaining(ship, key, turnNumber, shipStep, shipMode);
     }
   }
   const [autoArmed, setAutoArmed] = useState(false);
@@ -338,7 +342,11 @@ export function ShipWindow({
     ? deckOrderedCardKeys(build.deckLayout)
       .filter(key => shipCardRepairLocked(ship, key, turnNumber))
     : [];
-  const repairLockTitle = 'Repaired from destroyed this turn; usable next turn.';
+  const repairLockTitle = 'Repairing - usable next turn.';
+  const repairingHelmCards = build
+    ? findCardKeysForComponent(build, 'Helm').filter(key => shipCardRepairLocked(ship, key, turnNumber))
+    : [];
+  const helmUnderRepair = repairingHelmCards.length > 0;
   const cargoCard = cargoCardKey && build
     ? shipHitCards(build).find(card => card.key === cargoCardKey)
     : undefined;
@@ -1119,6 +1127,12 @@ export function ShipWindow({
             {shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp) && (
               <div className="mb-1 rounded border border-red-700/60 bg-red-950/30 px-1.5 py-1 text-[10px] text-red-200">
                 Destroyed - immobile. Restore a hull box and HP to return to service.
+              </div>
+            )}
+            {helmUnderRepair && (
+              <div className="mb-1 rounded border border-amber-700/60 bg-amber-950/30 px-1.5 py-1 text-[10px] text-amber-200">
+                Helm under repair - usable next turn.
+                {helmlessDrift ? ' No functional Helm: the ship cannot be steered until next turn.' : ''}
               </div>
             )}
             {helmlessDrift && (
