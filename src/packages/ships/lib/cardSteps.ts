@@ -24,6 +24,8 @@ export interface ShipCardStepEntry {
   /** Turn a fully destroyed card was field-repaired back to functional;
    *  blocks every card action until the next turn (docs/dev/21). */
   repairLockTurn?: number;
+  /** Cumulative spell slots channelled through this Helm card (never resets). */
+  spellSlotsUsed?: number;
 }
 
 export type ShipCardStepState = Record<string, ShipCardStepEntry>;
@@ -86,10 +88,11 @@ export function cardStepsRemaining(
 export function cardLockedByRepair(
   cardState: ShipCardStepState | null | undefined,
   cardKey: string,
-  turn: number,
+  _turn: number,
 ): boolean {
-  const entry = cardState?.[cardKey];
-  return !!entry && entry.repairLockTurn != null && entry.repairLockTurn === turn;
+  // Locks are cleared by END_TURN at the turn boundary (clearRepairLocks), so
+  // any present lock is active for the current turn.
+  return cardRepairLockActive(cardState, cardKey);
 }
 
 /** Repair lock without a turn argument: valid because END_TURN clears old locks. */
@@ -139,7 +142,46 @@ export function setCardRepairLock(
           stepsUsed: 0,
           ...(entry?.jammed ? { jammed: true } : {}),
           ...(entry?.jettisonTurn ? { jettisonTurn: entry.jettisonTurn } : {}),
+          ...(entry?.spellSlotsUsed != null
+            ? { spellSlotsUsed: Math.max(0, Math.floor(Number(entry.spellSlotsUsed) || 0)) }
+            : {}),
           repairLockTurn: turn,
+        },
+  };
+}
+
+/** Cumulative spell slots channelled through one Helm card. */
+export function helmSpellSlotsUsed(
+  cardState: ShipCardStepState | null | undefined,
+  cardKey: string,
+): number {
+  return Math.max(0, Math.floor(Number(cardState?.[cardKey]?.spellSlotsUsed) || 0));
+}
+
+/** Add spent spell slots to one Helm card's cumulative counter. */
+export function addHelmSpellSlots(
+  cardState: ShipCardStepState | null | undefined,
+  cardKey: string,
+  turn: number,
+  slots: number,
+): ShipCardStepState {
+  const add = Math.max(0, Math.floor(Number(slots) || 0));
+  if (add <= 0) return cardState ?? {};
+  const entry = cardState?.[cardKey];
+  const total = Math.max(0, Math.floor(Number(entry?.spellSlotsUsed) || 0)) + add;
+  const sameTurn = entry?.turn === turn;
+  return {
+    ...(cardState ?? {}),
+    [cardKey]: sameTurn
+      ? { ...entry, spellSlotsUsed: total }
+      : {
+          turn,
+          step: 0,
+          stepsUsed: 0,
+          ...(entry?.jammed ? { jammed: true } : {}),
+          ...(entry?.jettisonTurn ? { jettisonTurn: entry.jettisonTurn } : {}),
+          ...(entry?.repairLockTurn != null ? { repairLockTurn: entry.repairLockTurn } : {}),
+          spellSlotsUsed: total,
         },
   };
 }
@@ -180,6 +222,9 @@ export function spendCardSteps(
       ...(entry?.jammed ? { jammed: true } : {}),
       ...(entry?.jettisonTurn ? { jettisonTurn: entry.jettisonTurn } : {}),
       ...(entry?.repairLockTurn != null ? { repairLockTurn: entry.repairLockTurn } : {}),
+      ...(entry?.spellSlotsUsed != null
+        ? { spellSlotsUsed: Math.max(0, Math.floor(Number(entry.spellSlotsUsed) || 0)) }
+        : {}),
     },
   };
 }
@@ -215,6 +260,9 @@ export function setCardCommandBonus(
       ...(entry?.jammed ? { jammed: true } : {}),
       ...(entry?.jettisonTurn ? { jettisonTurn: entry.jettisonTurn } : {}),
       ...(entry?.repairLockTurn != null ? { repairLockTurn: entry.repairLockTurn } : {}),
+      ...(entry?.spellSlotsUsed != null
+        ? { spellSlotsUsed: Math.max(0, Math.floor(Number(entry.spellSlotsUsed) || 0)) }
+        : {}),
     },
   };
 }
@@ -273,6 +321,9 @@ export function normalizeCardStepState(raw: unknown): ShipCardStepState {
         : {}),
       ...(entry.repairLockTurn != null
         ? { repairLockTurn: Math.max(0, Math.floor(Number(entry.repairLockTurn) || 0)) }
+        : {}),
+      ...(entry.spellSlotsUsed != null
+        ? { spellSlotsUsed: Math.max(0, Math.floor(Number(entry.spellSlotsUsed) || 0)) }
         : {}),
     };
   }

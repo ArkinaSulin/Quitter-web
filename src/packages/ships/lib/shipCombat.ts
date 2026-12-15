@@ -296,8 +296,8 @@ export function shipHitCards(build: ShipBuild): ShipHitCard[] {
         case COMPONENT_NAMES.sail: tons = perUnit ? Math.round(component.mass) : m.sails; break;
         case COMPONENT_NAMES.rudder: tons = perUnit ? Math.round(component.mass) : m.rudders; break;
         case COMPONENT_NAMES.cargo: tons = m.cargo; break;
-        case COMPONENT_NAMES.helm: tons = Math.round(build.helm * component.mass); break;
-        case COMPONENT_NAMES.commandBridge: tons = Math.round(build.commandBridge * component.mass); break;
+        case COMPONENT_NAMES.helm: tons = perUnit ? Math.round(component.mass) : Math.round(build.helm * component.mass); break;
+        case COMPONENT_NAMES.commandBridge: tons = perUnit ? Math.round(component.mass) : Math.round(build.commandBridge * component.mass); break;
         default: tons = Math.round(component.mass); break;
       }
       out.push({

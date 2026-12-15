@@ -5,8 +5,10 @@ import {
   cardStepsRemaining,
   cardStepsUsed,
   cardStepUsedInStep,
+  addHelmSpellSlots,
   cardLockedByRepair,
   cardRepairLockActive,
+  helmSpellSlotsUsed,
   clearCardCommandBonus,
   clearCommandBonuses,
   clearRepairLocks,
@@ -74,7 +76,7 @@ describe('repair lock', () => {
   it('blocks a card repaired from destroyed for the rest of the turn', () => {
     const locked = setCardRepairLock({}, 'weapon:1:0', 2);
     expect(cardLockedByRepair(locked, 'weapon:1:0', 2)).toBe(true);
-    expect(cardLockedByRepair(locked, 'weapon:1:0', 3)).toBe(false);
+    expect(cardLockedByRepair(locked, 'weapon:1:0', 3)).toBe(true);
     expect(canSpendCardStep(locked, 'weapon:1:0', 2, 1, 'wildspace')).toBe(true);
     expect(cardStepUsedInStep(locked, 'weapon:1:0', 2, 1, 'wildspace')).toBe(false);
   });
@@ -105,6 +107,26 @@ describe('repair lock', () => {
     const cleared = clearRepairLocks(locked);
     expect(cardRepairLockActive(cleared, 'component:helm')).toBe(false);
     expect(cardLockedByRepair(cleared, 'component:helm', 2)).toBe(false);
+  });
+});
+
+describe('Helm spell-slot counter', () => {
+  it('accumulates cumulatively and survives other card-state updates', () => {
+    let state = addHelmSpellSlots({}, 'component:helm', 2, 3);
+    expect(helmSpellSlotsUsed(state, 'component:helm')).toBe(3);
+    state = addHelmSpellSlots(state, 'component:helm', 2, 2);
+    expect(helmSpellSlotsUsed(state, 'component:helm')).toBe(5);
+    state = setCardRepairLock(state, 'component:helm', 2);
+    expect(helmSpellSlotsUsed(state, 'component:helm')).toBe(5);
+    state = spendCardSteps(state, 'component:helm', 2, 1, 'wildspace', 1);
+    expect(helmSpellSlotsUsed(state, 'component:helm')).toBe(5);
+    state = clearRepairLocks(clearCommandBonuses(state));
+    expect(helmSpellSlotsUsed(state, 'component:helm')).toBe(5);
+    const normalized = normalizeCardStepState(state);
+    expect(helmSpellSlotsUsed(normalized, 'component:helm')).toBe(5);
+    // New turn still keeps the cumulative total.
+    state = addHelmSpellSlots(normalized, 'component:helm', 3, 4);
+    expect(helmSpellSlotsUsed(state, 'component:helm')).toBe(9);
   });
 });
 

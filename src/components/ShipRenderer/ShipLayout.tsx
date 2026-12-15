@@ -304,6 +304,7 @@ export function ShipLayout({
   onHoverWeaponCard,
   jammedCards,
   repairLockedCards,
+  helmSpellSlotsByCard,
 }: {
   build: ShipBuild;
   stats: ShipDerivedStats;
@@ -371,6 +372,8 @@ export function ShipLayout({
   jammedCards?: string[];
   /** Card keys repaired back from destroyed this turn (usable next turn). */
   repairLockedCards?: string[];
+  /** Cumulative spell slots channelled per Helm card key. */
+  helmSpellSlotsByCard?: Record<string, number>;
 }) {
   const c = build.components;
   const m = stats.massBreakdown;
@@ -670,6 +673,9 @@ export function ShipLayout({
   for (const key of repairLockedCards ?? []) {
     if (cards[key]) cards[key].repairLocked = true;
   }
+  for (const [key, slots] of Object.entries(helmSpellSlotsByCard ?? {})) {
+    if (cards[key]) cards[key].spellSlotsUsed = Math.max(0, Math.floor(Number(slots) || 0));
+  }
 
   const isRenderableCard = (key: string | null | undefined): boolean => {
     if (!key) return false;
@@ -760,6 +766,9 @@ export function ShipLayout({
         <div className="text-[11px] font-semibold text-amber-200">{card.name}</div>
         {card.repairLocked && (
           <div className="text-amber-300">Repairing - usable next turn</div>
+        )}
+        {typeof card.spellSlotsUsed === 'number' && (
+          <div className="text-gray-400">Spell slots used: {card.spellSlotsUsed}</div>
         )}
         <div className="text-gray-400">
           {card.tons}t - AC {card.ac} - DT {card.dt}

@@ -1,5 +1,15 @@
 # QuiTTER Changelog
 
+## Spelljamming Helmsman action + cumulative Helm slots, Dodge removed, repairing marker fix (2026-12-14)
+
+**Files:** src/packages/ships/{lib/{cardSteps.ts,shipCombat.ts},tests/cardSteps.test.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx}, src/components/ShipRenderer/{ShipComponentCard.tsx,ShipLayout.tsx}, docs/dev/{21,changelog}.md
+
+- **Repairing marker fix:** repair-lock checks are unified on the active `cardState` lock (cleared at the turn boundary); locked-card lists and `Helm under repair` derive directly from cardState keys, and per-unit Helm/Bridge tonnage in `shipHitCards` uses the component's own mass. The `Repairing - usable next turn` card marker/tooltip and `Helm under repair` note now show for a repaired Helm.
+- **Dodge button removed** from the Helm card (Dodge remains the automatic Helm check).
+- **Spelljamming rule:** usable once per turn in both modes during the ship's own alliance step/turn (wildspace can alternatively use it in the step-0 declaration, which marks it used for that turn). Hero Helm costs 1 helmsman action + 1 Helm card step; NPC Helm requires a captain and costs 1 captain action + 1 Bridge card step + 1 Helm card step. Wildspace Helm use adjusts the current step budget like sail maxing. Dialog/tooltip/disabled titles updated with the rule and costs.
+- **Cumulative Helm spell-slot counter:** `spellSlotsUsed` stored per Helm in `cardState`, preserved through all card-state updates, incremented on declaration (active Helm) and Helm casts; shown on the Helm card, tooltip, Ship Window, and dialog.
+- Tests/changelog updated; no migration.
+
 ## Repairing cards: 5-step badge, non-functional repairing Helm, repairing marker (2026-12-14)
 
 **Files:** src/packages/ships/{lib/{cardSteps.ts,shipAccess.ts},tests/{cardSteps.test.ts,shipAccess.test.ts}}, src/hooks/useGameEngine.ts, src/components/ScenarioMap/ShipWindow.tsx, src/components/ScenarioMap/ScenarioMap.tsx, src/components/ShipRenderer/{ShipComponentCard.tsx,ShipLayout.tsx}, docs/dev/{21,changelog}.md

@@ -42,6 +42,8 @@ export interface ShipComponentCardData {
   jammed?: boolean;
   /** Repaired back from destroyed this turn; usable next turn. */
   repairLocked?: boolean;
+  /** Cumulative spell slots channelled through this Helm card. */
+  spellSlotsUsed?: number;
   onAdd?: () => void;
   onContextMenu?: (event: React.MouseEvent, data: ShipComponentCardData) => void;
 }
@@ -173,6 +175,14 @@ export function ShipComponentCard({ data, weaponInfo, functions }: { data: ShipC
         <span>DT: {data.dt}</span>
         {data.kind === 'weapon' && weaponInfo && <span>Dmg: {weaponInfo.damage}</span>}
       </div>
+      {typeof data.spellSlotsUsed === 'number' && (
+        <div
+          className="mt-0.5 text-[7px] text-gray-400"
+          title="Cumulative spell slots channelled through this Helm"
+        >
+          Spell slots used: {data.spellSlotsUsed}
+        </div>
+      )}
 
       {slots.length > 0 && (
         <div className="mt-0.5 space-y-0.5">

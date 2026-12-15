@@ -27,6 +27,7 @@ import {
   shipCardRepairLocked,
   shipCardStepsRemaining,
   SHIP_CARD_STEPS_PER_TURN,
+  helmSpellSlotsUsed,
   cardCommandBonus,
   shipTurnDistance,
   spellSlotCostForHexes,
@@ -246,7 +247,7 @@ export function ShipWindow({
   const stationCards = build ? shipStationCards(build, { boxState: ship.boxState }) : [];
   const stations = stationCards.map(card => ({ key: card.key, name: card.name, crew: card.crewRequired }));
   // Runtime-only card-step ledger: one digit per deck card (0..5 left this turn).
-  // Helm is excluded: its Dodge placeholder spends no card steps.
+  // Helm card steps are tracked now (turning, disengage and Spelljamming).
   const cardStepsByCard: Record<string, number> = {};
   if (build?.deckLayout) {
     // Every card that can spend a step (Helm included now that turning costs one).
@@ -338,15 +339,20 @@ export function ShipWindow({
   const jammedCards = Object.entries(ship.cardState ?? {})
     .filter(([, entry]) => !!entry.jammed)
     .map(([key]) => key);
-  const repairLockedCards = build?.deckLayout
-    ? deckOrderedCardKeys(build.deckLayout)
-      .filter(key => shipCardRepairLocked(ship, key, turnNumber))
-    : [];
+  const repairLockedCards = Object.keys(ship.cardState ?? {})
+    .filter(key => shipCardRepairLocked(ship, key, turnNumber));
   const repairLockTitle = 'Repairing - usable next turn.';
-  const repairingHelmCards = build
-    ? findCardKeysForComponent(build, 'Helm').filter(key => shipCardRepairLocked(ship, key, turnNumber))
-    : [];
+  const helmCardKeySet = new Set(
+    build ? shipHitCards(build).filter(card => card.name === 'Helm').map(card => card.key) : [],
+  );
+  const repairingHelmCards = repairLockedCards.filter(key => helmCardKeySet.has(key));
   const helmUnderRepair = repairingHelmCards.length > 0;
+  const helmCardKeysForSlots = build ? findCardKeysForComponent(build, 'Helm') : [];
+  const soleHelmKey = helmCardKeysForSlots.length === 1 ? helmCardKeysForSlots[0] : null;
+  const helmSpellSlotsByCard: Record<string, number> = {};
+  for (const key of helmCardKeysForSlots) {
+    helmSpellSlotsByCard[key] = helmSpellSlotsUsed(ship.cardState, key);
+  }
   const cargoCard = cargoCardKey && build
     ? shipHitCards(build).find(card => card.key === cargoCardKey)
     : undefined;
@@ -1026,32 +1032,56 @@ export function ShipWindow({
         ];
       } else if (component.name === 'Helm') {
         const spelljamUsed = turnNumber > 0 && ship.spelljamTurn === turnNumber;
-        const spelljamTitle = readOnly
-          ? undefined
-          : shipMode !== 'atmosphere'
-            ? 'Spelljamming speed is bought during the wildspace speed declaration.'
-            : !helmHero
-              ? 'A spellcaster on the Helm is required.'
+        const declarationNow = shipMode === 'wildspace' && shipStep === 0;
+        const helmHeroOnCard = shipHeroesOnCard(ship, boardedUnits, key)[0] ?? null;
+        const npcHelmCrew = !helmHeroOnCard && shipCardCrewCount(ship, boardedUnits, key) > 0;
+        const spelljamCaptain = npcHelmCrew ? bridgeCaptain : null;
+        const spelljamCaptainKey = spelljamCaptain?.shipStationKey ?? null;
+        const spelljamPayer = helmHeroOnCard ?? spelljamCaptain;
+        const payerActionOk = !!spelljamPayer && (spelljamPayer.actionsAvailable ?? 0) >= 1;
+        const payerSideOk = !!spelljamPayer && (isGM || spelljamPayer.team === viewerTeam);
+        const bridgeStepOk = !npcHelmCrew
+          || (!!spelljamCaptainKey && shipCanSpendCardStep(ship, spelljamCaptainKey, turnNumber, shipStep, shipMode));
+        const spelljamReason = readOnly
+          ? 'Read only.'
+          : declarationNow
+            ? 'SPELLJAM_DECLARATION'
+            : !weaponActionsAllowed
+              ? 'Spelljamming can only be used during this ship\'s own alliance step/turn.'
               : spelljamUsed
-                ? 'Spelljamming was already used this turn.'
-                : 'Spend spell slots for +/- speed (once per turn).';
+                ? 'Spelljamming was already used this turn (declaration or Helm).'
+                : !helmHeroOnCard && !npcHelmCrew
+                  ? 'No helmsman on this Helm.'
+                  : npcHelmCrew && !spelljamCaptain
+                    ? 'NPC Helm crew need a captain on the Bridge to order Spelljamming.'
+                    : !payerSideOk
+                      ? `Only ${spelljamPayer?.unitName ?? 'the helmsman'}'s player or the DM can use Spelljamming.`
+                      : !payerActionOk
+                        ? `${spelljamPayer?.unitName ?? 'The helmsman'} has no actions left.`
+                        : !stepsAvailable
+                          ? (repairLocked ? repairLockTitle : 'No Helm card step left.')
+                          : !bridgeStepOk
+                            ? 'No Bridge card step left for the captain to order Spelljamming.'
+                            : undefined;
+        const spelljamTitle = spelljamReason === 'SPELLJAM_DECLARATION'
+          ? 'Step 0 declaration: buy spelljamming speed in the speed declaration (or use the Helm Spelljamming button on this ship\'s own alliance step after step 0).'
+          : spelljamReason ?? (npcHelmCrew
+            ? 'Spelljamming (once per turn): NPC Helm crew cast it; costs 1 captain action + 1 Bridge card step + 1 Helm card step. In wildspace speed can also be bought in the step 0 declaration.'
+            : 'Spelljamming (once per turn): costs 1 helmsman action + 1 Helm card step. In wildspace speed can also be bought in the step 0 speed declaration.');
+        const spelljamEnabled = !readOnly && weaponActionsAllowed && !declarationNow && !spelljamUsed
+          && !!spelljamPayer && payerSideOk && payerActionOk && stepsAvailable && bridgeStepOk;
         cardFunctions[key] = [
-          locked
-            ? {
+          ...(locked
+            ? [{
                 label: 'Disengage',
                 enabled: !readOnly && canDisengage,
                 title: disengageTitle,
                 onClick: () => onDisengage?.(),
-              }
-            : {
-                label: 'Dodge',
-                enabled: false,
-                title: 'Dodge is not implemented yet.',
-                onClick: () => {},
-              },
+              }]
+            : []),
           {
             label: 'Spelljamming',
-            enabled: !readOnly && shipMode === 'atmosphere' && !!helmHero && !spelljamUsed,
+            enabled: spelljamEnabled,
             title: spelljamTitle,
             onClick: () => setSpelljamMode({ cardKey: key, amount: 1 }),
           },
@@ -1133,6 +1163,12 @@ export function ShipWindow({
               <div className="mb-1 rounded border border-amber-700/60 bg-amber-950/30 px-1.5 py-1 text-[10px] text-amber-200">
                 Helm under repair - usable next turn.
                 {helmlessDrift ? ' No functional Helm: the ship cannot be steered until next turn.' : ''}
+              </div>
+            )}
+            {soleHelmKey && (
+              <div className="mb-1 flex justify-between text-[10px]">
+                <span className="text-gray-400">Spell slots used (Helm)</span>
+                <span className="text-amber-200">{helmSpellSlotsByCard[soleHelmKey] ?? 0}</span>
               </div>
             )}
             {helmlessDrift && (
@@ -1374,6 +1410,7 @@ export function ShipWindow({
               targetOverlay={targetOverlay}
               jammedCards={jammedCards}
               repairLockedCards={repairLockedCards}
+              helmSpellSlotsByCard={helmSpellSlotsByCard}
               revealAllCards={revealAllCards}
               visibleCardKeys={visibleCardKeys}
               onSlotContextMenu={(event, _region, _index, card) => {
@@ -1503,6 +1540,11 @@ export function ShipWindow({
             <p className="mb-2 text-[11px] text-gray-300">
               The helmsman channels spell slots into the helm. Each hex costs
               <span className="text-amber-200"> max(1, round(mass/10)) </span> slots and the ship's speed changes for this turn.
+              Costs 1 helmsman action + 1 Helm card step (NPC Helm crew: also 1 captain action + 1 Bridge card step).
+              In wildspace speed can also be bought in the step 0 speed declaration (then this Helm action is unavailable until next turn).
+            </p>
+            <p className="mb-2 text-[10px] text-gray-400">
+              Spell slots used on this Helm so far: {helmSpellSlotsByCard[spelljamMode.cardKey] ?? 0}
             </p>
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-[11px] text-gray-400">Speed change</span>

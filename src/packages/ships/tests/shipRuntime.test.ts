@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultDeckLayout, shipCanSpendCardStep, setCardRepairLock, shipRowFromParts, helmTurnWindowActive, EMPTY_HELM_TURN_WINDOW } from '@/packages/ships';
+import { clearRepairLocks, createDefaultDeckLayout, shipCanSpendCardStep, setCardRepairLock, shipRowFromParts, helmTurnWindowActive, EMPTY_HELM_TURN_WINDOW } from '@/packages/ships';
 import type { ShipTemplate } from '@/types/ship';
 
 const template: ShipTemplate = {
@@ -65,7 +65,8 @@ describe('shipCanSpendCardStep repair lock', () => {
     };
     expect(shipCanSpendCardStep(ship, 'weapon:row:0', 2, 1, 'wildspace')).toBe(false);
     expect(shipCanSpendCardStep(ship, 'weapon:row:0', 2, 1, 'atmosphere')).toBe(false);
-    expect(shipCanSpendCardStep(ship, 'weapon:row:0', 3, 1, 'wildspace')).toBe(true);
+    const cleared = { ...ship, cardState: clearRepairLocks(ship.cardState) };
+    expect(shipCanSpendCardStep(cleared, 'weapon:row:0', 2, 1, 'wildspace')).toBe(true);
   });
 });
 

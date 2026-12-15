@@ -1008,14 +1008,42 @@ In verbose mode both sail checks name the action (`Sail maxing +1 speed`,
 `Sail trimming`) and show the `D20` face, bonus and **DC** (skill checks use a
 Difficulty Class, never Armour Class).
 
-**Spelljamming.** In atmosphere the helmsman may channel spell slots into the
-Helm any time during a turn, **once per game turn** (`spelljamTurn`); wildspace
-speed is still bought only at the speed declaration. The dialog takes any ±
-number of speed hexes and shows the live slot cost, `|hexes| × max(1,
-round(totalMass/10))` (`spellSlotCostForHexes`, the same formula the declaration
-uses). Casting adds the same `speedBonus` channel and is **soft-tracked**: the
-command message names the slots spent and the table deducts them on the sheet.
-It needs a hero spellcaster on the Helm; the DM cannot cast it without one.
+**Spelljamming.** Spelljamming is a **Helmsman-only action**, usable **once per
+turn** (`spelljamTurn`) in both modes:
+
+- **Wildspace:** during the ship's **own alliance step** (step 1-5), or during the
+  step-0 speed declaration (buying speed hexes as part of that declaration). If
+  the declaration uses spelljamming (`extraHexes != 0`), `spelljamTurn` is marked
+  used and the Helm Spelljamming button is unavailable for the rest of that turn.
+- **Atmosphere:** during the ship's **own turn**.
+
+**Payer cost.** A hero on the Helm pays **1 action + 1 Helm card step**. An
+**NPC-crewed Helm** needs a living **captain on the Bridge**; the captain pays
+**1 action + 1 Bridge card step**, and the Helm card pays **1 Helm card step**.
+With no hero on the Helm and no captain, Spelljamming is unavailable. The
+step-0 declaration spelljamming is part of the declaration (no extra action or
+card step; card actions are forbidden in step 0). The dialog takes any +/-
+speed hexes and shows the live slot cost, `|hexes| x max(1, round(totalMass/10))`
+(`spellSlotCostForHexes`, the same formula the declaration uses). A Helm action
+adds `speedBonus` and, in wildspace, shifts the current step budget by the same
+amount (`adjustStepBudget`, like sail maxing); in atmosphere `speedBonus` changes
+the pool as before.
+
+**Cumulative Helm spell slots.** Every Helm card records a cumulative
+`spellSlotsUsed` counter in its `cardState` entry (never reset by turns; preserved
+through locks, command bonuses and auto-load). Declaration spelljamming adds its
+slot cost to the **active Helm** (`shipHelmOwner` card key); Helm Spelljamming
+adds to the clicked Helm card. The counter is shown as `Spell slots used: N` on
+the Helm card and tooltip, in the Ship Window note, and in the Spelljamming
+dialog; the command message also names the slots spent. Slots are still
+soft-tracked on hero sheets (no hero spell-slot counter).
+*Justification:* an NPC helm crew still needs the captain's order (extra Bridge
+action/step), while a hero helmsman acts directly; a cumulative per-Helm counter
+records table spell-slot usage without tracking every hero sheet. *Example:* a
+hero on the Helm casts Spelljamming +2 on their own wildspace step: 1 Helm action
++ 1 Helm card step, speed +2 for the turn (current step budget +2), and the
+Helm's total rises by `2 x slot cost`. With an NPC Helm, the captain spends 1
+action + 1 Bridge step and the Helm spends 1 Helm step.
 
 Repair is the Hull card's card function. It needs **3 heroes/crew on the Hull
 card** and **one Ship repair kit**. The first **HP-healing** repair of the turn
@@ -1210,8 +1238,8 @@ destroyed or deleted, every lock involving it is cleared.
   of step 5 the leftover is lost as normal. In atmosphere the full atmospheric
   speed/pool is shown and not deducted while locked; as soon as the lock is
   broken the ship can use the full pool that turn.
-- **Disengage:** the Helm card shows **Disengage** while locked and hides the
-  Dodge placeholder. A target (or a piercing lock creator releasing its own
+- **Disengage:** the Helm card shows **Disengage** while locked (the Dodge button
+  is removed; Dodge is the automatic Helm check described below). A target (or a piercing lock creator releasing its own
   lock) makes one pilot check: **1 action + Helm card step** (a failed attempt is
   still spent), `max(Wis, Int) + PB + CrewSkill` vs `8 + the highest helm check
   among every ship it is locked to (incoming and outgoing)`. Success removes all
@@ -1582,8 +1610,8 @@ amber, and hexes below minimum range, outside the arc, or beyond maximum range a
 not filled. Every runtime deck card **with a
 card function** also shows a bottom-center badge with its **remaining card steps
 this turn** (0-5; red at 0), straddling the bottom border. Cards with no action
-(e.g. Deck/Cargo) omit the badge, as do the Helm card (Dodge placeholder spends
-no steps), the Ship Editor, and the dry dock (no turn ledger). Destroying every
+(e.g. Deck/Cargo) omit the badge, as do the Ship Editor and the dry dock (no turn
+ledger). Destroying every
 hull box **sinks the ship**: HP becomes 0 and it falls apart (see the hull rule
 above). At 0 HP with a Hull box left, every card except the Hull reads 0 steps
 (weapons included); a hull wreck (0 Hull boxes) stops every card and only a dry

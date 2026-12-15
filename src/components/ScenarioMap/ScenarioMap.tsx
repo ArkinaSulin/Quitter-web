@@ -74,6 +74,8 @@ import {
   shipStationStats,
   bestCheckBonus,
   cardCommandBonus,
+  addHelmSpellSlots,
+  helmSpellSlotsUsed,
   setCardCommandBonus,
   clearCardCommandBonus,
   shipCaptainHero,
@@ -116,6 +118,7 @@ import {
   shipHeroesOnCard,
   shipCardCrewCount,
   shipCanSpendCardStep,
+  shipCardRepairLocked,
   cardLockedByRepair,
   setCardRepairLock,
   spendCardSteps,
@@ -2536,6 +2539,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       ship,
       step: declarationPhase ? 1 : shipStep,
     });
+    const declStats = effectiveShipStats(ship, units);
+    const declaredSlots = args.extraHexes !== 0
+      ? spellSlotCostForHexes(args.extraHexes, declStats?.totalMass ?? 0)
+      : 0;
+    const activeHelmKey = shipHelmOwner(ship, units).cardKey;
+    const nextDeclCardState = declaredSlots > 0 && activeHelmKey
+      ? addHelmSpellSlots(ship.cardState, activeHelmKey, turnNumber, declaredSlots)
+      : ship.cardState;
     // During the declaration phase the value is secret: the broadcast message
     // must not carry it (the ship row still holds it; the UI hides it).
     const text = declarationPhase
@@ -2554,6 +2565,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           ? [{ field: 'lastSpeed', from: ship.lastSpeed, to: -1 }]
           : []),
         { field: 'stepBudget', from: ship.stepBudget, to: budget },
+        ...(declaredSlots > 0 && activeHelmKey
+          ? [
+              { field: 'spelljamTurn', from: ship.spelljamTurn ?? 0, to: turnNumber },
+              { field: 'cardState', from: ship.cardState ?? {}, to: nextDeclCardState },
+            ]
+          : []),
       ],
     }], text);
     return !!row;
@@ -4199,42 +4216,103 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }, [shipRuntime, units, myTeam, effectiveIsGM, shipStep, turnNumber, shipMode, execute, addError, addMessage, logNegativeActions, structures, structureTemplates]);
 
   /**
-   * Helmsman spelljamming (atmosphere, once per turn): spend spell slots for a
-   * +/- speed change through the same `speedBonus` channel as sail maxing.
-   * Spell slots are soft-tracked - the command message names the cost.
+   * Helmsman Spelljamming (once per turn): spend spell slots for a +/- speed
+   * change. Wildspace: own alliance step (speed can also be bought in the step 0
+   * declaration); atmosphere: own turn. Hero Helm: 1 helmsman action + 1 Helm
+   * card step. NPC Helm: also 1 captain action + 1 Bridge card step. Declaration
+   * use marks spelljamTurn and records slots on the active Helm.
    */
   const handleSpelljam = useCallback(async (shipId: string, cardKey: string, extraHexes: number) => {
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship) return;
-    if (shipMode !== 'atmosphere') {
-      addError('Spelljamming speed is bought during the wildspace speed declaration.');
+    if (declarationPhase || (shipMode === 'wildspace' && shipStep === 0)) {
+      addError('Spelljamming in step 0 is handled by the speed declaration; the Helm Spelljamming action starts in step 1.');
       return;
     }
     if (turnNumber > 0 && ship.spelljamTurn === turnNumber) {
-      addError('Spelljamming was already used this turn.');
+      addError('Spelljamming was already used this turn (declaration or Helm).');
       return;
     }
-    const caster = shipHelmsmanHero(ship, units);
-    if (!caster) {
-      addError('A spellcaster on the Helm is required.');
+    const build = ship.snapshot?.build;
+    const hitCard = build ? shipHitCards(build).find(card => card.key === cardKey) : null;
+    if (hitCard && Number(ship.boxState?.[cardKey] ?? 0) >= hitCard.tons) {
+      addError('That Helm is destroyed.');
+      return;
+    }
+    if (shipCardRepairLocked(ship, cardKey, turnNumber)) {
+      addError('That Helm is repairing - usable next turn.');
+      return;
+    }
+    const helmHero = shipHeroesOnCard(ship, units, cardKey)[0] ?? null;
+    const npcHelm = !helmHero && shipCardCrewCount(ship, units, cardKey) > 0;
+    let captain: Unit | null = null;
+    let payer: Unit | null = helmHero;
+    if (!payer && npcHelm) {
+      captain = shipCaptainHero(ship, units);
+      if (!captain) {
+        addError('NPC Helm crew need a captain on the Bridge to order Spelljamming.');
+        return;
+      }
+      payer = captain;
+    }
+    if (!payer) {
+      addError('No helmsman on that Helm.');
+      return;
+    }
+    if (!effectiveIsGM && (!myTeam || payer.team !== myTeam)) {
+      addError(`Only ${payer.unitName}'s player or the DM can use Spelljamming.`);
+      return;
+    }
+    const actorTeam = helmHero ? helmHero.team : (captain?.team ?? shipOperatingTeam(ship, units, alliances));
+    if (!canActOnShipCard(actorTeam, alliances, currentTurnAlliance)) {
+      addError('Spelljamming can only be used during this ship\'s own alliance step/turn.');
+      return;
+    }
+    if ((payer.actionsAvailable ?? 0) < 1) {
+      addError(`${payer.unitName} has no actions left to use Spelljamming.`);
+      return;
+    }
+    const homeBlock = homeStepBlocked(ship, payer, cardKey, turnNumber, shipStep, shipMode);
+    if (homeBlock) { addError(homeBlock); return; }
+    const cardUse = beginShipCardAction(ship, cardKey, payer, turnNumber, shipStep, shipMode, false);
+    if (!cardUse) {
+      addError(npcHelm ? 'No Helm or Bridge card step left for Spelljamming.' : 'No Helm card step left for Spelljamming.');
       return;
     }
     const amount = Math.trunc(extraHexes);
     if (amount === 0) return;
     const stats = effectiveShipStats(ship, units);
     const slots = spellSlotCostForHexes(amount, stats?.totalMass ?? 0);
+    const nextCardState = addHelmSpellSlots(cardUse.next, cardKey, turnNumber, slots);
+    const totalHelmSlots = helmSpellSlotsUsed(nextCardState, cardKey);
     const change = `${amount > 0 ? '+' : ''}${amount}`;
-    const text = `${shipDisplayName(ship)}: Spelljamming ${change} speed - ${caster.unitName} spends ${slots} spell slot${slots === 1 ? '' : 's'}.`;
-    await execute('SHIP', [{
-      type: 'SHIP',
-      unitId: ship.id,
-      description: `${shipDisplayName(ship)}: Spelljamming ${change} speed`,
-      changes: [
-        { field: 'speedBonus', from: ship.speedBonus ?? 0, to: Math.trunc(ship.speedBonus ?? 0) + amount },
-        { field: 'spelljamTurn', from: ship.spelljamTurn ?? 0, to: turnNumber },
-      ],
-    }], text, { message: text });
-  }, [shipRuntime, shipMode, turnNumber, units, execute, addError]);
+    const actor = helmHero
+      ? `${helmHero.unitName} on the Helm`
+      : `${captain!.unitName} orders the NPC Helm crew`;
+    const text = `${shipDisplayName(ship)}: Spelljamming ${change} speed - ${actor} spends ${slots} spell slot${slots === 1 ? '' : 's'} (Helm total ${totalHelmSlots}).`;
+    const changes: { field: string; from: unknown; to: unknown }[] = [
+      { field: 'speedBonus', from: ship.speedBonus ?? 0, to: Math.trunc(ship.speedBonus ?? 0) + amount },
+      { field: 'spelljamTurn', from: ship.spelljamTurn ?? 0, to: turnNumber },
+      { field: 'cardState', from: ship.cardState ?? {}, to: nextCardState },
+      ...(shipMode === 'wildspace'
+        ? [{ field: 'stepBudget', from: ship.stepBudget, to: adjustStepBudget(ship.stepBudget, shipStep, amount) }]
+        : []),
+    ];
+    await execute('SHIP', [
+      {
+        type: 'SHIP',
+        unitId: ship.id,
+        description: `${shipDisplayName(ship)}: Spelljamming ${change} speed`,
+        changes,
+      },
+      {
+        type: 'OTHER_ACTION',
+        unitId: payer.id,
+        description: `${payer.unitName} spent an action on Spelljamming`,
+        changes: [{ field: 'actionsAvailable', from: payer.actionsAvailable, to: payer.actionsAvailable - 1 }],
+      },
+    ], text, { message: text });
+  }, [shipRuntime, shipMode, shipStep, turnNumber, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance, declarationPhase, execute, addError]);
 
   const handleRepair = useCallback(async (shipId: string, cardKey: string, targetCardKey?: string | null, approvedNegative = false) => {
     const ship = shipRuntime.find(s => s.id === shipId);
