@@ -87,6 +87,11 @@ import {
   withoutGrappleLocks,
   withoutLocksTargeting,
   type ShipLockEdge,
+  shipCanDrift,
+  shipDriftSpeed,
+  shipDriftStepRemaining,
+  shipDriftHexes,
+  SHIP_DRIFT_COLLISION_DC,
   spellSlotCostForHexes,
   shipCardStepsRemaining,
   helmTurnWindowActive,
@@ -1324,6 +1329,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
 
   const [selectedShipId, setSelectedShipId] = useState<string | null>(null);
   const [shipWindowId, setShipWindowId] = useState<string | null>(null);
+  const [pendingDriftForfeit, setPendingDriftForfeit] = useState<{
+    blockers: { id: string; label: string }[];
+  } | null>(null);
   const [pendingShipElevation, setPendingShipElevation] = useState<{
     shipId: string;
     targetHex: Hex;
@@ -1820,6 +1828,273 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     return charge(unit, { airborne, maxMP: unitMaxMP(unit), flyMax: flyMax(unit) });
   }, [charge, structures, structureTemplates, formationsMap]);
 
+  // Helmless drift (wildspace): straight ahead along facing, last speed only,
+  // DM controlled on the crew side's step. Reuses no-Ram collision damage and
+  // adds flat d20 checks for uncontrolled targets/structures and Helm dodges
+  // for moving target ships (docs/dev/21).
+  const handleHelmlessDriftMove = useCallback(async (shipId: string, targetHex: Hex): Promise<boolean> => {
+    const ship = shipRuntime.find(s => s.id === shipId);
+    if (!ship || !ship.hex || !ship.snapshot?.build) return false;
+    const stats = effectiveShipStats(ship, units);
+    if (!stats) return false;
+    const remaining = shipDriftStepRemaining(ship, shipStep, turnNumber);
+    if (remaining <= 0) {
+      addError(shipDriftSpeed(ship, shipStep, turnNumber) <= 0
+        ? `${shipDisplayName(ship)} has speed 0 and is not drifting.`
+        : 'No drift movement left this step.');
+      return true;
+    }
+    const line = shipDriftHexes(ship.hex, ship.facing, remaining).filter(h =>
+      isHexOnGrid(h, backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS));
+    const targetIndex = line.findIndex(h => h.q === targetHex.q && h.r === targetHex.r);
+    if (targetIndex < 0) {
+      addError('A helmless ship can only drift straight ahead along its current facing; that hex is not on the drift line.');
+      return true;
+    }
+    const distance = targetIndex + 1;
+    const path = line.slice(0, distance);
+
+    type DriftDamageState = { hp: number; boxState: Record<string, unknown>; destroyedKey: string | null };
+    const subSteps: SubStep[] = [];
+    const normalNotes: string[] = [];
+    const verboseNotes: string[] = [];
+    const rollD20 = () => 1 + Math.floor(Math.random() * 20);
+    const applyDriftDamage = (victim: ShipRuntime, state: DriftDamageState, amount: number): DriftDamageState => {
+      const boxState = { ...state.boxState };
+      const cards = victim.snapshot?.build
+        ? shipHitCards(victim.snapshot.build)
+            .map(c => ({ ...c, tons: Math.max(0, c.tons - Number(boxState[c.key] ?? 0)) }))
+            .filter(c => c.tons > 0)
+        : [];
+      const card = pickShipComponent(cards);
+      let destroyedKey: string | null = null;
+      if (card) {
+        boxState[card.key] = Number(boxState[card.key] ?? 0) + 1;
+        if (card.tons <= 1) destroyedKey = card.key;
+      }
+      const hp = shipHullDestroyed(victim.snapshot, boxState)
+        ? 0
+        : Math.max(0, state.hp - amount);
+      return { hp, boxState, destroyedKey };
+    };
+    const clearDestroyedStation = (victim: ShipRuntime, destroyedKey: string | null) => {
+      if (!destroyedKey) return;
+      const nextStations = { ...(victim.stations ?? {}) };
+      const nextCrewState = { ...(victim.crewState ?? {}) };
+      const heroSteps = clearDestroyedCardOccupants(victim, destroyedKey, units, nextStations, nextCrewState);
+      subSteps.push({
+        type: 'SHIP',
+        unitId: victim.id,
+        description: `${shipDisplayName(victim)}: destroyed station cleared`,
+        changes: [
+          { field: 'crewState', from: victim.crewState ?? {}, to: nextCrewState },
+          { field: 'stations', from: victim.stations ?? {}, to: nextStations },
+        ],
+      });
+      subSteps.push(...heroSteps);
+    };
+    const driftMass = Math.max(1, stats.performanceMass || stats.totalMass || 1);
+    const selfDt = ship.snapshot?.stats?.damageThreshold ?? 15;
+    const rollCollision = (speed: number) => {
+      const dice = shipCollisionDamage(driftMass, Math.max(1, speed));
+      const rolled = rollDamageDetailed(`${dice.count}d${dice.faces}`, Math.random);
+      return { raw: Math.max(0, rolled.total), dice: `${dice.count}d${dice.faces}`, faces: rolled.faces };
+    };
+
+    let selfState: DriftDamageState = {
+      hp: ship.shipHp,
+      boxState: { ...(ship.boxState ?? {}) },
+      destroyedKey: null,
+    };
+    let finalHex: Hex = ship.hex;
+    let moved = 0;
+    let stopped = false;
+
+    for (let i = 0; i < path.length && !stopped; i += 1) {
+      const hex = path[i];
+      const speed = i + 1;
+      const key = `${hex.q},${hex.r}`;
+
+      // 1. Structures: flat d20 DC 9 (9-20 collides, 1-8 passes through).
+      const inst = structures?.[key];
+      const surface = structureSurfaceAt(hex, structures ?? {}, structureTemplates);
+      if (inst && surface > (ship.elevation ?? 0)) {
+        const roll = rollD20();
+        const hit = roll >= SHIP_DRIFT_COLLISION_DC;
+        const tpl = inst.templateId ? structureTemplates[inst.templateId] : undefined;
+        normalNotes.push(`collision check vs structure at ${key} DC ${SHIP_DRIFT_COLLISION_DC} (60%): ${roll >= SHIP_DRIFT_COLLISION_DC ? 'collision' : 'miss, passes through'}`);
+        verboseNotes.push(`structure ${key} collision check ${formatShipCheckDetail([roll], 0, SHIP_DRIFT_COLLISION_DC)}${hit ? ' -> hit' : ' -> miss'}`);
+        if (!hit) {
+          finalHex = hex;
+          moved = speed;
+          continue;
+        }
+        const dmg = rollCollision(speed);
+        const ownApplied = damagePastThreshold(dmg.raw, selfDt);
+        if (ownApplied > 0) selfState = applyDriftDamage(ship, selfState, ownApplied);
+        const hpNow = inst.hp ?? tpl?.maxHp ?? 0;
+        const structureApplied = damagePastThreshold(dmg.raw, tpl?.dt ?? 0);
+        const hpAfter = Math.max(0, hpNow - structureApplied);
+        if (structureApplied > 0) {
+          subSteps.push({
+            type: 'STRUCTURE', unitId: scenarioId,
+            description: `Structure at ${key} took ${structureApplied} drift collision damage`,
+            changes: [{ field: 'structures', key, from: inst, to: { ...inst, hp: hpAfter } }],
+          });
+        }
+        const destroyed = hpAfter <= 0;
+        normalNotes.push(`${shipDisplayName(ship)} hit the structure at ${key} for ${structureApplied}${structureApplied === 0 ? ` (deflected by DT ${tpl?.dt ?? 0})` : ''}, self ${ownApplied}${ownApplied === 0 ? ` (deflected by DT ${selfDt})` : ''}${destroyed ? '; structure destroyed, ship enters the hex and stops' : '; structure holds, ship stops before it'}`);
+        verboseNotes.push(`collision ${dmg.dice}: ${dmg.faces.join(',')} = ${dmg.raw} to structure ${structureApplied} and ${shipDisplayName(ship)} ${ownApplied}${destroyed ? '; destroyed' : ''}`);
+        if (destroyed) {
+          finalHex = hex;
+          moved = speed;
+        }
+        stopped = true;
+        break;
+      }
+
+      // 2. Ships: uncontrolled (speed 0 or no pilot) -> flat d20 DC 9;
+      //    moving target -> target Helm dodge (d20 + best Helm vs DC 15).
+      const other = shipRuntime.find(s =>
+        s.id !== ship.id && !s.isDeleted && !s.hidden && s.hex
+        && s.hex.q === hex.q && s.hex.r === hex.r);
+      if (other) {
+        const otherSpeed = shipDriftSpeed(other, shipStep, turnNumber);
+        const otherUncontrolled = otherSpeed <= 0 || !shipHasPilot(other, units);
+        let collide = false;
+        let consumedCardState: { from: Record<string, unknown>; to: Record<string, unknown> } | null = null;
+        if (otherUncontrolled) {
+          const roll = rollD20();
+          collide = roll >= SHIP_DRIFT_COLLISION_DC;
+          normalNotes.push(`collision check vs ${shipDisplayName(other)} at ${key} DC ${SHIP_DRIFT_COLLISION_DC} (60%): ${collide ? 'collision' : 'miss, passes through'}`);
+          verboseNotes.push(`${shipDisplayName(other)} collision check ${formatShipCheckDetail([roll], 0, SHIP_DRIFT_COLLISION_DC)}${collide ? ' -> hit' : ' -> miss'}`);
+        } else {
+          const otherBuild = other.snapshot?.build;
+          const helmKey = otherBuild ? findCardKeyForComponent(otherBuild, 'Helm') : null;
+          const dodgeBonus = helmKey ? bestShipActorBonus(other, helmKey, ['wis', 'int'], units)?.bonus ?? 0 : 0;
+          const pending = helmKey ? (cardCommandBonus(other.cardState, helmKey, turnNumber) ?? 0) : 0;
+          const roll = rollD20();
+          const total = roll + dodgeBonus + pending;
+          const dodged = total >= 15;
+          collide = !dodged;
+          const bonusNote = pending !== 0 ? ` (command ${pending > 0 ? '+' : ''}${pending})` : '';
+          normalNotes.push(`${shipDisplayName(other)} Helm dodge vs drift at ${key} (DC 15): ${dodged ? 'dodged, drift continues past' : 'failed, collision'}`);
+          verboseNotes.push(`${shipDisplayName(other)} Helm dodge ${formatShipCheckDetail([roll], dodgeBonus + pending, 15)}${bonusNote} -> ${dodged ? 'dodged' : 'failed'}`);
+          if (pending !== 0 && helmKey) {
+            consumedCardState = {
+              from: other.cardState ?? {},
+              to: clearCardCommandBonus(other.cardState, helmKey, turnNumber) as Record<string, unknown>,
+            };
+          }
+        }
+        if (!collide) {
+          if (consumedCardState) {
+            subSteps.push({
+              type: 'SHIP', unitId: other.id,
+              description: `${shipDisplayName(other)}: command bonus spent on Helm dodge`,
+              changes: [{ field: 'cardState', from: consumedCardState.from, to: consumedCardState.to }],
+            });
+          }
+          finalHex = hex;
+          moved = speed;
+          continue;
+        }
+        const dmg = rollCollision(speed);
+        const ownApplied = damagePastThreshold(dmg.raw, selfDt);
+        if (ownApplied > 0) selfState = applyDriftDamage(ship, selfState, ownApplied);
+        const otherDt = other.snapshot?.stats?.damageThreshold ?? 15;
+        const otherApplied = damagePastThreshold(dmg.raw, otherDt);
+        const otherState = otherApplied > 0
+          ? applyDriftDamage(other, { hp: other.shipHp, boxState: { ...(other.boxState ?? {}) }, destroyedKey: null }, otherApplied)
+          : null;
+        const otherChanges: { field: string; from: unknown; to: unknown }[] = [];
+        if (otherState) {
+          otherChanges.push(
+            { field: 'shipHp', from: other.shipHp, to: otherState.hp },
+            { field: 'minHpAttained', from: other.minHpAttained, to: minHpAfterDamage(other.minHpAttained, otherState.hp) },
+            { field: 'boxState', from: other.boxState ?? {}, to: otherState.boxState },
+          );
+        }
+        if (consumedCardState) otherChanges.push({ field: 'cardState', from: consumedCardState.from, to: consumedCardState.to });
+        if (otherChanges.length > 0) {
+          subSteps.push({
+            type: 'SHIP', unitId: other.id,
+            description: `${shipDisplayName(other)}: drift collision damage ${otherApplied}`,
+            changes: otherChanges,
+          });
+        }
+        if (otherState?.destroyedKey) clearDestroyedStation(other, otherState.destroyedKey);
+        if (otherState && otherState.hp <= 0) subSteps.push(...lockClearStepsForDestroyed(other, shipRuntime));
+        normalNotes.push(`${shipDisplayName(ship)} collided with ${shipDisplayName(other)} for ${otherApplied}${otherApplied === 0 ? ` (deflected by DT ${otherDt})` : ''}, self ${ownApplied}${ownApplied === 0 ? ` (deflected by DT ${selfDt})` : ''}; drift stops before ${key}`);
+        verboseNotes.push(`collision ${dmg.dice}: ${dmg.faces.join(',')} = ${dmg.raw} to ${shipDisplayName(other)} ${otherApplied} and ${shipDisplayName(ship)} ${ownApplied}`);
+        stopped = true;
+        break;
+      }
+
+      // 3. Land units: collision damage to every unit in the hex, drift continues.
+      const hexUnits = units.filter(u =>
+        !u.isDeleted && !u.attachedToShipId && !u.attachedToUnitId
+        && u.hex.q === hex.q && u.hex.r === hex.r);
+      if (hexUnits.length > 0) {
+        const dmg = rollCollision(speed);
+        for (const unit of hexUnits) {
+          const nextHp = Math.max(0, (unit.currentUnitHp ?? 0) - dmg.raw);
+          const changes: { field: string; from: unknown; to: unknown }[] = [
+            { field: 'currentUnitHp', from: unit.currentUnitHp, to: nextHp },
+          ];
+          if (!unit.isHero) {
+            changes.push({
+              field: 'currentTroopCount',
+              from: unit.currentTroopCount,
+              to: Math.ceil(nextHp / Math.max(1, unit.troopHp)),
+            });
+          }
+          subSteps.push({
+            type: 'OTHER_ACTION', unitId: unit.id,
+            description: `${unit.unitName} took ${dmg.raw} drift collision damage`,
+            changes,
+          });
+        }
+        normalNotes.push(`drift hit ${hexUnits.length} unit${hexUnits.length === 1 ? '' : 's'} at ${key} for ${dmg.raw} collision damage`);
+        verboseNotes.push(`unit collision ${dmg.dice}: ${dmg.faces.join(',')} = ${dmg.raw} at ${key}`);
+      }
+      finalHex = hex;
+      moved = speed;
+    }
+
+    const nextSpeedSpent = Math.max(0, ship.speedSpent ?? 0) + moved;
+    const ownChanges: { field: string; from: unknown; to: unknown }[] = [];
+    if (finalHex.q !== ship.hex.q || finalHex.r !== ship.hex.r) {
+      ownChanges.push({ field: 'hex', from: ship.hex, to: finalHex });
+    }
+    if (moved > 0) {
+      ownChanges.push(
+        { field: 'speedSpent', from: ship.speedSpent ?? 0, to: nextSpeedSpent },
+        { field: 'turnsSinceFacing', from: ship.turnsSinceFacing ?? 0, to: (ship.turnsSinceFacing ?? 0) + moved },
+      );
+    }
+    if (selfState.hp !== ship.shipHp) {
+      ownChanges.push(
+        { field: 'shipHp', from: ship.shipHp, to: selfState.hp },
+        { field: 'minHpAttained', from: ship.minHpAttained, to: minHpAfterDamage(ship.minHpAttained, selfState.hp) },
+        { field: 'boxState', from: ship.boxState ?? {}, to: selfState.boxState },
+      );
+    }
+    if (ownChanges.length > 0) {
+      subSteps.push({
+        type: 'SHIP', unitId: ship.id,
+        description: `${shipDisplayName(ship)} drifted ${moved} hex${moved === 1 ? '' : 'es'}`,
+        changes: ownChanges,
+      });
+      if (selfState.hp <= 0) subSteps.push(...lockClearStepsForDestroyed(ship, shipRuntime));
+    }
+    if (subSteps.length === 0) return true;
+    const moveText = `${shipDisplayName(ship)} drifted ${moved} hex${moved === 1 ? '' : 'es'} straight ahead (speed ${shipDriftSpeed(ship, shipStep, turnNumber)})${normalNotes.length > 0 ? ` - ${normalNotes.join('; ')}` : ''}`;
+    const verbose = `${shipDisplayName(ship)} helmless drift (${moved} hex${moved === 1 ? '' : 'es'}, speed ${shipDriftSpeed(ship, shipStep, turnNumber)})${verboseNotes.length > 0 ? `; ${verboseNotes.join('; ')}` : ''}`;
+    await execute('MOVE', subSteps, `${shipDisplayName(ship)} drifted`, { message: moveText, verboseMessage: verbose });
+    return true;
+  }, [shipRuntime, units, structures, structureTemplates, shipMode, shipStep, turnNumber, execute, addError, backgroundConfig, scenarioId]);
+
   // Ship drag: spend the current pool (step budget / atmospheric FP) and write a
   // SHIP command (undo/replay/realtime all ride it).
   const handleShipMove = useCallback(async (shipId: string, targetHex: Hex, chosenElevation?: number) => {
@@ -1831,6 +2106,30 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     if (shipIsLocked(ship, shipRuntime)) {
       addError('A locked ship cannot move. Disengage first.');
+      return;
+    }
+    const helmlessDrift = shipCanDrift(ship, units);
+    if (helmlessDrift) {
+      if (ship.dryDockOpen) { addError('This ship is in dry dock and cannot move.'); return; }
+      if (!effectiveIsGM) {
+        addError('A helmless ship cannot be moved by players; only the DM can drift it on its crew side\'s step.');
+        return;
+      }
+      if (shipMode !== 'wildspace') {
+        addError('A helmless ship in atmosphere stops and does not drift.');
+        return;
+      }
+      if (currentTurnAlliance === null) {
+        addError('A helmless ship can only drift during its crew side\'s step.');
+        return;
+      }
+      const crewAlliance = ship.crewTeam ? allianceOf(ship.crewTeam, alliances) : null;
+      if (crewAlliance !== currentTurnAlliance) {
+        addError(`${shipDisplayName(ship)} can only drift during its crew side's step.`);
+        return;
+      }
+      if (targetHex.q === ship.hex.q && targetHex.r === ship.hex.r) return;
+      await handleHelmlessDriftMove(shipId, targetHex);
       return;
     }
     if (!canControlShip(ship, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance)) {
@@ -2180,7 +2479,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       ? `${shipDisplayName(ship)} moved - ${dodgeNotes.join('; ')}${cratesDestroyed > 0 ? ` (${cratesDestroyed} barrel${cratesDestroyed === 1 ? '' : 's'} destroyed)` : ''}${armedNote}`
       : `${shipDisplayName(ship)} moved${armedNote}`;
     await execute('MOVE', moveSubSteps, moveText, { message: moveText });
-  }, [shipRuntime, units, structures, shipMode, shipStep, turnNumber, freeMove, execute, addError, currentTurnAlliance, backgroundConfig, isGM, effectiveIsGM, myTeam, alliances, groundZones, scenarioId, declarationPhase]);
+  }, [shipRuntime, units, structures, shipMode, shipStep, turnNumber, freeMove, execute, addError, currentTurnAlliance, backgroundConfig, isGM, effectiveIsGM, myTeam, alliances, groundZones, scenarioId, declarationPhase, handleHelmlessDriftMove]);
 
   const handleDeclareShipSpeed = useCallback(async (shipId: string, args: {
     declaredSpeed: number;
@@ -2189,6 +2488,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }): Promise<boolean> => {
     const ship = shipRuntime.find(s => s.id === shipId);
     if (!ship) return false;
+    if (!shipHasPilot(ship, units)) {
+      addError('A helmless ship cannot declare speed; it keeps drifting at its last speed. The DM can Stop drift (speed 0).');
+      return false;
+    }
     const canDeclare = declarationPhase
       ? (effectiveIsGM
         || (!!myTeam && (shipControlTeam(ship, units, alliances) === myTeam
@@ -2255,6 +2558,26 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }], text);
     return !!row;
   }, [shipRuntime, units, alliances, myTeam, effectiveIsGM, currentTurnAlliance, execute, turnNumber, shipStep, declarationPhase, addError]);
+
+  /** DM: stop a helmless ship's drift by setting its speed to 0. */
+  const handleStopDrift = useCallback(async (shipId: string) => {
+    const ship = shipRuntime.find(s => s.id === shipId);
+    if (!ship) return;
+    if (!effectiveIsGM) { addError('Only the DM can stop a ship\'s drift.'); return; }
+    const text = `${shipDisplayName(ship)} stops drifting (speed 0)`;
+    await execute('OTHER_ACTION', [{
+      type: 'SHIP',
+      unitId: shipId,
+      description: text,
+      changes: [
+        { field: 'lastSpeed', from: ship.lastSpeed, to: 0 },
+        { field: 'declaredSpeed', from: ship.declaredSpeed, to: 0 },
+        { field: 'declaredRound', from: ship.declaredRound ?? 0, to: turnNumber },
+        { field: 'stepBudget', from: ship.stepBudget, to: [0, 0, 0, 0, 0] },
+        { field: 'speedSpent', from: ship.speedSpent ?? 0, to: 0 },
+      ],
+    }], text, { message: text });
+  }, [shipRuntime, effectiveIsGM, execute, addError, turnNumber]);
 
   const handleRotateShip = useCallback(async (shipId: string, direction: 'left' | 'right') => {
     const ship = shipRuntime.find(s => s.id === shipId);
@@ -5221,6 +5544,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   const declarationRows: DeclarationRow[] = declarationPhase
     ? shipRuntime.filter(ship => {
         if (!shipEligibleForDeclaration(ship)) return false;
+        if (!shipHasPilot(ship, units)) return false;
         return effectiveIsGM || playerCanDeclare(ship);
       }).map(ship => {
         const heroLess = !shipHasLivingHero(ship, units);
@@ -7763,7 +8087,24 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     [alliances],
   );
 
-  const performEndTurn = useCallback(async () => {
+  const helmlessDriftBlockers = useCallback((): { id: string; label: string }[] => {
+    if (shipMode !== 'wildspace' || declarationPhase || currentTurnAlliance === null) return [];
+    const out: { id: string; label: string }[] = [];
+    for (const ship of shipRuntime) {
+      if (!shipCanDrift(ship, units)) continue;
+      const crewAlliance = ship.crewTeam ? allianceOf(ship.crewTeam, alliances) : null;
+      if (crewAlliance !== currentTurnAlliance) continue;
+      const remaining = shipDriftStepRemaining(ship, shipStep, turnNumber);
+      if (remaining <= 0) continue;
+      out.push({
+        id: ship.id,
+        label: `${shipDisplayName(ship)} (${remaining} drift hex${remaining === 1 ? '' : 'es'} left)`,
+      });
+    }
+    return out;
+  }, [shipMode, declarationPhase, currentTurnAlliance, shipRuntime, units, alliances, shipStep, turnNumber]);
+
+  const performEndTurn = useCallback(async (opts?: { forfeitDrift?: boolean }) => {
     if (isEndingTurn) return;
     // Block End Turn while the AI move assist is executing (or its plan preview is
     // still computing): finishing the turn mid-batch makes the batch's refetches
@@ -7777,7 +8118,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         addError('Only the DM can end the speed declaration.');
         return;
       }
-      const missing = missingDeclarationShips(shipRuntime, turnNumber);
+      const missing = missingDeclarationShips(shipRuntime.filter(ship => shipHasPilot(ship, units)), turnNumber);
       if (missing.length > 0) {
         addError(`Cannot end declaration - declare a speed for: ${missing.map(shipDisplayName).join(', ')}.`);
         return;
@@ -7816,6 +8157,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       }
       if (blockers.length > 0) {
         addError(`Cannot end step - finish ship movement first: ${blockers.join(', ')}`);
+        return;
+      }
+    }
+    if (!opts?.forfeitDrift) {
+      const driftBlockers = helmlessDriftBlockers();
+      if (driftBlockers.length > 0) {
+        addError(`Cannot end step - resolve helmless ship drift first: ${driftBlockers.map(b => b.label).join(', ')}. The DM can drift them, forfeit the remaining drift, hide them, or use Stop drift (speed 0).`);
         return;
       }
     }
@@ -7890,12 +8238,17 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     } finally {
       setIsEndingTurn(false);
     }
-  }, [endTurn, currentTurnAlliance, alliances, units, formationsMap, turnNumber, freeMove, isEndingTurn, effectiveZones, persistMapData, scenarioId, structures, structureTemplates, addError, halloweenSiege, siegeEnemyTeams, shipMode, shipStep, shipRuntime, aiBusy, effectiveIsGM, declarationPhase]);
+  }, [endTurn, currentTurnAlliance, alliances, units, formationsMap, turnNumber, freeMove, isEndingTurn, effectiveZones, persistMapData, scenarioId, structures, structureTemplates, addError, halloweenSiege, siegeEnemyTeams, shipMode, shipStep, shipRuntime, aiBusy, effectiveIsGM, declarationPhase, helmlessDriftBlockers]);
 
   const handleEndTurn = useCallback(async () => {
     if (isEndingTurn) return;
+    const driftBlockers = helmlessDriftBlockers();
+    if (driftBlockers.length > 0 && effectiveIsGM) {
+      setPendingDriftForfeit({ blockers: driftBlockers });
+      return;
+    }
     await performEndTurn();
-  }, [isEndingTurn, performEndTurn]);
+  }, [isEndingTurn, performEndTurn, helmlessDriftBlockers, effectiveIsGM]);
 
   const saveHalloweenSiege = useCallback(async (next: HalloweenSiegeConfig | null): Promise<boolean> => {
     setHalloweenSiege(next);
@@ -9215,6 +9568,27 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         }
         setOverlayMap(freeFills);
         setOverlayLabels({});
+        return;
+      }
+      if (ship && shipCanDrift(ship, units)) {
+        const crewAlliance = ship.crewTeam ? allianceOf(ship.crewTeam, alliances) : null;
+        const canDrift = effectiveIsGM && shipMode === 'wildspace' && currentTurnAlliance !== null
+          && crewAlliance === currentTurnAlliance && !!ship.hex;
+        const driftFills: Record<string, string> = {};
+        const driftLabels: Record<string, string> = {};
+        if (canDrift && ship.hex) {
+          const rem = shipDriftStepRemaining(ship, shipStep, turnNumber);
+          const radius = backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS;
+          shipDriftHexes(ship.hex, ship.facing, rem)
+            .filter(h => isHexOnGrid(h, radius))
+            .forEach((h, i) => {
+              const k = `${h.q},${h.r}`;
+              driftFills[k] = OVERLAY.moveLight;
+              driftLabels[k] = String(Math.max(0, rem - (i + 1)));
+            });
+        }
+        setOverlayMap(driftFills);
+        setOverlayLabels(driftLabels);
         return;
       }
       if (ship?.hex && ship.snapshot?.stats) {
@@ -11508,6 +11882,38 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         </div>
       )}
 
+      {/* End Step with unused helmless drift movement: DM forfeits or cancels. */}
+      {pendingDriftForfeit && (
+        <div className="absolute inset-0 z-[260] flex items-center justify-center bg-black/40">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-6 min-w-[min(360px,calc(100vw-16px))] max-h-[calc(100vh-16px)] overflow-y-auto max-w-[calc(100vw-16px)]">
+            <p className="text-white text-sm mb-2 text-center">Unused helmless drift movement</p>
+            <ul className="text-gray-300 text-xs mb-3 list-disc pl-5 space-y-0.5">
+              {pendingDriftForfeit.blockers.map(b => <li key={b.id}>{b.label}</li>)}
+            </ul>
+            <p className="text-gray-400 text-xs mb-3 text-center">
+              Forfeiting loses the remaining drift this step. You can also cancel and move them, hide them, or use Stop drift (speed 0).
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                className="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded text-sm"
+                onClick={() => setPendingDriftForfeit(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="px-4 py-2 bg-amber-700 hover:bg-amber-600 text-white rounded text-sm"
+                onClick={() => {
+                  setPendingDriftForfeit(null);
+                  void performEndTurn({ forfeitDrift: true });
+                }}
+              >
+                Forfeit drift and end step
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Ship move - atmosphere altitude choice (free, 10 ft per hex moved). */}
       {pendingShipElevation && (() => {
         const p = pendingShipElevation;
@@ -12033,6 +12439,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           onRudderTrim={(cardKey, approvedNegative) => void handleRudderTrim(shipWindow.id, cardKey, approvedNegative)}
           onSpelljam={(cardKey, extraHexes) => void handleSpelljam(shipWindow.id, cardKey, extraHexes)}
           onRepair={(cardKey, targetKey, approvedNegative) => void handleRepair(shipWindow.id, cardKey, targetKey, approvedNegative)}
+          onStopDrift={(shipId) => void handleStopDrift(shipId)}
           canEditRoster={effectiveIsGM}
           onAdjustCrew={args => void applyCrewAdjust(shipWindow.id, args)}
         onReviveCrew={(ids, hp) => void handleReviveCrew(shipWindow.id, ids, hp)}

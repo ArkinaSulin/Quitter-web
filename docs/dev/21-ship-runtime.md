@@ -818,6 +818,47 @@ odd split, e.g. a friendly hero holding the helm while the original enemy crew
 still mans the decks: the ship moves on the friendly helmsman's turn while the
 enemy-crewed weapon cards act on the enemy turn.
 
+**Helmless drift (wildspace).** A ship with no living hero/crew on a functional
+Helm (`shipHasPilot` false), alive, on the map and not hidden is **helmless**.
+It cannot declare a new speed, cannot turn, and players cannot move it. It keeps
+its last facing and last declared speed. Only the **DM** can drift it, and only
+during its **crew side's alliance step** (not step 0 declaration), by dragging
+along a **straight line** ahead of its current facing up to the remaining drift
+budget. The budget is the last speed split across the 5 steps with the normal
+`splitSpeedAcrossSteps` split minus `speedSpent`; unused drift movement is lost
+when the step advances. In atmosphere a helmless ship **stops** and neither
+drifts nor moves.
+
+Drift collisions resolve as follows (normal message states the DC/chance and
+result; verbose shows the d20 face):
+
+- **Structure or uncontrolled target ship** (speed 0 or no pilot): flat d20,
+  no modifiers, **DC 9 (9-20 collides = 60%, 1-8 miss)**. On a miss the drift
+  passes through the hex; on a hit use the existing no-Ram collision damage
+  (half collision dice, DT-gated, no lock). A structure holds the ship before
+  it unless destroyed (then the ship enters and stops). A ship collision stops
+  the drift before the target hex.
+- **Moving target ship** (speed > 0 with a pilot): the target makes its Helm
+  dodge (d20 + best Helm Wis/Int + pending command bonus vs DC 15; a consumed
+  command bonus is spent as usual). Success means no collision and the drift
+  **continues past** the target; failure resolves no-Ram collision damage and
+  stops the drift before the target.
+- **Land units** in a passed hex: the drifting ship rolls collision damage and
+  applies it to **every** non-attached unit in that hex, then **continues
+  drifting**.
+
+Unused drift movement blocks End Step while that crew side is ending: the DM
+can drift it, explicitly **forfeit** the remaining drift, **hide** the ship
+(the reminder skips hidden ships), or use the DM-only Ship Window **Stop drift
+(speed 0)** button (writes last/declared speed 0 and clears the step budget).
+Helmless ships are not listed in the speed declaration phase.
+*Justification:* without a helm nobody can steer, so the ship can only continue
+on its last heading and speed; the DM resolves the uncontrolled straight drift.
+*Example:* an 8-speed helmless Gunboat at step 1 has 2 drift hexes; the DM drags
+it 2 hexes straight ahead. If a structure is on the second hex, roll d20: 14 is
+a collision (no-Ram structure damage, ship stops), 3 misses and the drift
+passes through.
+
 **Weapon control is separate from ship control.** Each card's leader is the
 **highest-level living hero on that card**; otherwise its **NPC crew** lead it.
 `shipAccess.shipCardLeaderTeam` returns that team (leader hero → `ship.crewTeam`).
@@ -1006,6 +1047,9 @@ loop in the same step. *Example:* a Ballista with both boxes destroyed is
 restored by a Hull repair during wildspace step 1; it is marked `Repaired -
 usable next turn` and cannot Load or Fire in steps 1-5, becoming usable on the
 next round's turn. The card marker tells players why the buttons are disabled.
+The repair lock only blocks the card's **actions**: the restored box is a normal
+target and can be destroyed again while the card waits for next turn (the
+destroyed X returns when its last box is gone).
 
 A repair spends **1 card step** and **1 action from every hero on the Hull card**
 (crew cost nothing); when no hero is on the card, the **captain** (or the
@@ -1069,8 +1113,11 @@ declaration step 0 never auto-loads, and free play has no ending side.
   loading, stopping when armed.
 
 Auto-load spends the real resources in the same `END_TURN` command (undoable and
-replayable) before the wildspace action cap and turn refresh. Messages name the
-actor and the resources used. *Justification:* unused steps and actions are lost
+replayable) before the wildspace action cap and turn refresh. The end-of-turn
+message is multi-line: header `End of turn - <next alliance> turn begins`, then
+one `<Ship name> auto-load:` line per ship, then each auto-load event indented
+two spaces on its own line; effect/damage lines are separate lines too. Messages
+name the actor and the resources used. *Justification:* unused steps and actions are lost
 at the end of the step/turn (use-it-or-lose-it), so an idle crew/hero would
 otherwise leave a weapon unloaded for no benefit; converting the lost resource
 into loading keeps the action economy intact, and limiting the hero to an idle

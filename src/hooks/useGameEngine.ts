@@ -10,7 +10,7 @@ import { flyingFormationCap, movePoolMode, flyMax, moveBudgetUnit, passengerDrai
 import { applyMoveCost, applyMpSpend, applyHeroMoveCost, heroMovePerAction } from '@/packages/movement';
 import { getSetting } from '@/packages/infra';
 import { allianceOf } from '@/packages/primitives';
-import { parseWeapons, warMachineTurnActionCost } from '@/packages/units';
+import { alphaLabel, parseWeapons, warMachineTurnActionCost } from '@/packages/units';
 import { isUnitRouted } from '@/packages/morale';
 import { useMessageSync } from '@/hooks/useMessageSync';
 import { subscribeCommandLog } from '@/hooks/useCommandLogRows';
@@ -1508,9 +1508,24 @@ export function useGameEngine({
         ? 'Declaration ends - step 1 begins'
         : newStep === 0
           ? 'Declaration phase begins'
-          : `End Turn - ${next} turn begins`;
-      const endMessage = [turnLine, ...autoLoadPlan.messages, ...effectMessages].join('  -  ');
-      const endVerbose = [turnLine, ...autoLoadPlan.messages, ...effectVerbose].join('  -  ');
+          : `End of turn - ${next} turn begins`;
+      const autoLines: string[] = [];
+      const autoByShip = new Map<string, string[]>();
+      for (const ev of autoLoadPlan.events) {
+        const list = autoByShip.get(ev.shipId) ?? [];
+        list.push(ev.message);
+        autoByShip.set(ev.shipId, list);
+      }
+      for (const [shipId, messages] of Array.from(autoByShip.entries())) {
+        const ship = (args.ships ?? []).find(s => s.id === shipId);
+        const label = ship
+          ? `${ship.name}${ship.serialNumber > 0 ? ` ${alphaLabel(ship.serialNumber)}` : ''}`
+          : shipId;
+        autoLines.push(`${label} auto-load:`);
+        for (const message of messages) autoLines.push(`  ${message}`);
+      }
+      const endMessage = [turnLine, ...autoLines, ...effectMessages].join('\n');
+      const endVerbose = [turnLine, ...autoLines, ...effectVerbose].join('\n');
       const row = await execute('END_TURN', subSteps, turnLine, { message: endMessage, verboseMessage: endVerbose });
       return { next, wrapped, turnNumber: newTurnNumber, shipStep: newStep, freeMoveEnded: leavingFreePlay, ok: !!row, zonesAfter };
     },

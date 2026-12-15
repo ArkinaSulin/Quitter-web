@@ -21,6 +21,7 @@ import {
   shipCardCrewCount,
   shipCaptainHero,
   shipHelmsmanHero,
+  shipHasPilot,
   shipCanSpendCardStep,
   shipCardRepairLocked,
   shipCardStepsRemaining,
@@ -137,6 +138,8 @@ export interface ShipWindowProps {
   /** Helmsman spelljamming: spend spell slots for +/- speed (atmosphere, once per turn). */
   onSpelljam: (cardKey: string, extraHexes: number) => void;
   onRepair: (cardKey: string, targetCardKey?: string | null, approvedNegative?: boolean) => void;
+  /** DM: stop a helmless ship's drift by setting speed 0. */
+  onStopDrift?: (shipId: string) => void;
   canEditRoster: boolean;
   onAdjustCrew: (args: { ids: string[]; draft: CrewDraft; count: number }) => void;
   onReviveCrew: (ids: string[], hp: number) => void;
@@ -198,6 +201,7 @@ export function ShipWindow({
   onRudderTrim,
   onSpelljam,
   onRepair,
+  onStopDrift,
   canEditRoster,
   onAdjustCrew,
   onReviveCrew,
@@ -542,6 +546,10 @@ export function ShipWindow({
                         : undefined;
   const cargoCanJettison = !cargoJettisonReason;
   const anyBoardedHero = livingBoardedHeroes.length > 0;
+  const helmlessDrift = isGM && shipMode === 'wildspace' && !readOnly
+    && !shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp)
+    && !shipHasPilot(ship, boardedUnits);
+  const driftSpeed = Math.max(0, Math.floor(displayedShipSpeed(ship, shipStep, turnNumber) ?? ship.lastSpeed ?? 0));
   for (const card of weaponCards) {
     const reload = ship.reload?.[card.key] ?? { progress: 0, armed: false };
     const armed = !!reload.armed || card.weapon.reloadSteps === 0;
@@ -1111,6 +1119,21 @@ export function ShipWindow({
             {shipIsDestroyed(ship.snapshot, ship.boxState, ship.shipHp) && (
               <div className="mb-1 rounded border border-red-700/60 bg-red-950/30 px-1.5 py-1 text-[10px] text-red-200">
                 Destroyed - immobile. Restore a hull box and HP to return to service.
+              </div>
+            )}
+            {helmlessDrift && (
+              <div className="mb-1 rounded border border-amber-700/60 bg-amber-950/30 px-1.5 py-1 text-[10px] text-amber-200">
+                <div>Helmless - drifts straight ahead at speed {driftSpeed}; no turning.</div>
+                {onStopDrift && (
+                  <button
+                    type="button"
+                    onClick={() => onStopDrift(ship.id)}
+                    title="Set this helmless ship's speed to 0 so it stops drifting"
+                    className="mt-1 w-full rounded border border-amber-600 px-1 py-0.5 text-[10px] text-amber-100 hover:bg-amber-700/30"
+                  >
+                    Stop drift (speed 0)
+                  </button>
+                )}
               </div>
             )}
             {stats ? (

@@ -105,7 +105,7 @@ export function MessagesPanel({ verboseMessages = false }: { verboseMessages?: b
           className={`border-b border-gray-800 pb-1 select-none break-words ${msg.tone === 'error' ? 'text-red-400 font-bold' : 'text-gray-300'}`}
         >
           {display(msg).split('\n').map((line, i) => (
-            <div key={i} className={line.startsWith('X') ? 'text-yellow-300' : undefined}>
+            <div key={i} className={`whitespace-pre-wrap ${line.startsWith('X') ? 'text-yellow-300' : ''}`}>
               {line || '\u00A0'}
             </div>
           ))}

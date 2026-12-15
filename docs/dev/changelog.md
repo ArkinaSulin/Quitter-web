@@ -1,5 +1,14 @@
 # QuiTTER Changelog
 
+## Helmless drift, repaired card re-destroyable, multi-line end-of-turn messages (2026-12-14)
+
+**Files:** src/packages/ships/{lib/{shipDrift.ts,shipAutoLoad.ts},tests/shipDrift.test.ts,index.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx,MessagesPanel.tsx}, src/hooks/useGameEngine.ts, docs/dev/{21,changelog}.md
+
+- **Helmless drift (wildspace):** a helmless ship keeps its last facing/speed, cannot declare or turn, and is moved only by the DM along a straight line during its crew side's step using the last-speed 5-step split budget. Atmosphere helmless ships stop. Collisions: structure or speed-0/no-pilot ship uses a flat d20 DC 9 (9-20 = 60% collide, 1-8 miss and pass through); moving target ship uses its Helm dodge DC 15 (success = pass through, failure = no-Ram collision and stop); land units in a hex take collision damage and the drift continues. Unused drift blocks End Step with a DM forfeit confirm; hidden ships are skipped; Ship Window has a DM-only Stop drift (speed 0) button; helmless ships are excluded from speed declaration.
+- **Repaired card:** documented/covered the rule that a repaired-from-destroyed card keeps its one restored box and remains a valid target, so it can be destroyed again while repair-locked.
+- **End-of-turn message layout:** header, ship `auto-load:` heading, and indented auto-load event lines; `MessagesPanel` preserves indentation. Effect/damage lines are separate lines.
+- Tests added for drift helpers. No migration.
+
 ## Ship repair targeting, repaired-card lockout, subtle destroyed X, end-of-step auto-load (2026-12-14)
 
 **Files:** src/packages/ships/{lib/{cardSteps.ts,shipRuntime.ts,shipAutoLoad.ts},tests/{cardSteps.test.ts,shipRuntime.test.ts,shipAutoLoad.test.ts},index.ts}, src/components/ShipRenderer/{ShipComponentCard.tsx,ShipLayout.tsx}, src/components/ScenarioMap/{ShipWindow.tsx,ScenarioMap.tsx}, src/hooks/useGameEngine.ts, docs/dev/{21,changelog}.md
