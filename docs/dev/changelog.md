@@ -1,5 +1,14 @@
 # QuiTTER Changelog
 
+## Ship repair targeting, repaired-card lockout, subtle destroyed X, end-of-step auto-load (2026-12-14)
+
+**Files:** src/packages/ships/{lib/{cardSteps.ts,shipRuntime.ts,shipAutoLoad.ts},tests/{cardSteps.test.ts,shipRuntime.test.ts,shipAutoLoad.test.ts},index.ts}, src/components/ShipRenderer/{ShipComponentCard.tsx,ShipLayout.tsx}, src/components/ScenarioMap/{ShipWindow.tsx,ScenarioMap.tsx}, src/hooks/useGameEngine.ts, docs/dev/{21,changelog}.md
+
+- **Destroyed-card X lines** now match the card border (1px `gray-600`; `slate-300` on reinforced cards) instead of the red 2.5px cross.
+- **Repair HP only** on the Hull card works even while damaged components are highlighted: the Hull-card click passes the Hull key as an explicit HP-only choice instead of `null`, so the "Choose a damaged card..." prompt no longer appears.
+- **Repaired-from-destroyed lockout:** a fully destroyed card restored by field repair is locked until the next turn, marked `Repaired - usable next turn` on the card, and its actions are hard-blocked (negative approval cannot bypass). Partial-damage repairs do not lock.
+- **End-of-step/turn auto-load** for weapon cards whose side just ended: wildspace crew/DM weapons spend an unused card step for one reload step; a wildspace hero on the card auto-loads one step (1 action + card step) only when they spent zero actions that step; in atmosphere heroes spend all remaining actions and crew weapons all remaining card steps loading (full crew required, stopped when armed, skipped if destroyed/locked/ram). Runs inside `END_TURN` before the action cap/refresh; messages name the actor and resources, e.g. `Aria auto-loaded Ballista +2 (armed) - 2 actions`. Tests added; no migration.
+
 ## Ship-window visibility fixes + public destroyed-card marker (2026-12-14)
 **Files:** src/packages/ships/{lib/shipAccess.ts,tests/shipAccess.test.ts}, src/components/ScenarioMap/ShipWindow.tsx, src/components/ShipRenderer/ShipLayout.tsx, src/components/ShipEditor/ShipEditor.tsx, docs/dev/{21,changelog}.md
 

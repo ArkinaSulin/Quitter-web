@@ -111,6 +111,8 @@ import {
   shipHeroesOnCard,
   shipCardCrewCount,
   shipCanSpendCardStep,
+  cardLockedByRepair,
+  setCardRepairLock,
   spendCardSteps,
   manualShipWeaponLoad,
   adjustStepBudget,
@@ -831,6 +833,9 @@ function beginCardUse(
   mode: 'atmosphere' | 'wildspace',
   approvedNegative: boolean,
 ): { next: ShipCardStepState; spent: boolean } | null {
+  // A card repaired from destroyed this turn is hard-locked (negative approval
+  // cannot bypass it).
+  if (cardLockedByRepair(ship.cardState, cardKey, turn)) return null;
   const canSpend = shipCanSpendCardStep(ship, cardKey, turn, step, mode);
   if (!canSpend && !approvedNegative) return null;
   return {
@@ -3961,24 +3966,22 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         .map(key => shipHitCards(build).find(card => card.key === key))
         .filter((card): card is NonNullable<typeof card> => !!card),
     ].filter((card, index, all) => all.findIndex(other => other.key === card.key) === index);
-    if (targetCardKey) {
+    const hullKey = shipHullCardKey(build);
+    const explicitHpOnly = targetCardKey === hullKey;
+    const damageTarget = explicitHpOnly ? null : (targetCardKey ?? null);
+    if (damageTarget) {
       if (componentUsedThisTurn) {
         addError('A component was already repaired this turn; no more components can be repaired until the next turn.');
         return;
       }
-      if (targetCardKey === shipHullCardKey(build)) {
-        addError('Hull boxes are restored at a dry dock; a field repair only heals HP.');
-        return;
-      }
-      if (!damaged.some(card => card.key === targetCardKey)) {
+      if (!damaged.some(card => card.key === damageTarget)) {
         addError('That card has no damaged ton or jammed mechanism to repair.');
         return;
       }
-    } else if (damaged.length > 0) {
+    } else if (!explicitHpOnly && targetCardKey == null && damaged.length > 0) {
       addError('Choose a damaged card to restore one ton or clear a jam, or click the Hull card to repair HP only.');
       return;
     }
-    const damageTarget = targetCardKey ?? null;
     const jamTarget = !!damageTarget && !!ship.cardState?.[damageTarget]?.jammed;
     const commandBonus = damageTarget
       ? cardCommandBonus(ship.cardState, cardKey, turnNumber)
@@ -3992,8 +3995,12 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       : null;
     const componentSuccess = componentRoll == null || (componentTotal ?? 0) >= 15;
     const jamCleared = !!damageTarget && jamTarget && componentSuccess;
+    const targetCard = damageTarget ? shipHitCards(build).find(card => card.key === damageTarget) : null;
+    const targetWasDestroyed = !!damageTarget && !!targetCard && targetCard.tons > 0
+      && Number(boxState[damageTarget] ?? 0) >= targetCard.tons;
     const nextBox = damageTarget && componentSuccess && !jamTarget ? repairOneBox(boxState, damageTarget) : boxState;
     const boxRestored = !!damageTarget && componentSuccess && !jamTarget;
+    const repairedFromDestroyed = boxRestored && targetWasDestroyed;
 
     // First HP-healing repair of the turn adds the repair skill; later repairs
     // that turn only roll 1d8. HP never exceeds the 80% cap.
@@ -4033,7 +4040,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         ? `+${hpGain} HP (1d8${repairOutcome.bonusApplied ? ' + repair skill, first repair this turn' : ''})`
         : null,
       jamCleared ? 'cleared the cargo mechanism jam (no further component repairs this turn)' : null,
-      boxRestored ? `restored 1 ton of ${restoredName} (no further component repairs this turn)` : null,
+      boxRestored
+        ? `restored 1 ton of ${restoredName} (no further component repairs this turn${repairedFromDestroyed ? '; usable next turn' : ''})`
+        : null,
       damageTarget && !componentSuccess ? 'component repair check failed (DC 15)' : null,
     ].filter(Boolean).join(' and ');
     const summary = `${shipDisplayName(ship)}: Repair - ${detail} (-1 repair kit)`;
@@ -4048,7 +4057,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         `component repair check ${formatShipCheckDetail([componentRoll], actor.bonus + (commandBonus ?? 0), 15)}${commandNote} ${componentSuccess
           ? (jamTarget
             ? 'cleared the cargo mechanism jam (no further component repairs this turn)'
-            : `restored 1 ton of ${restoredName} (no further component repairs this turn)`)
+            : `restored 1 ton of ${restoredName} (no further component repairs this turn${repairedFromDestroyed ? '; usable next turn' : ''})`)
           : 'component repair check failed'}`,
       );
     }
@@ -4061,6 +4070,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         ...nextCardState,
         [damageTarget]: { ...(nextCardState[damageTarget] ?? {}), jammed: false },
       };
+    }
+    if (repairedFromDestroyed && damageTarget) {
+      nextCardState = setCardRepairLock(nextCardState, damageTarget, turnNumber);
     }
     const subSteps: SubStep[] = [{
       type: 'SHIP',
@@ -4077,7 +4089,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         ...(damageTarget && componentSuccess
           ? [{ field: 'componentRepairTurn', from: ship.componentRepairTurn, to: turnNumber }]
           : []),
-        ...(cardUse.spent || commandBonus != null || jamCleared
+        ...(cardUse.spent || commandBonus != null || jamCleared || repairedFromDestroyed
           ? [{ field: 'cardState', from: ship.cardState ?? {}, to: nextCardState }]
           : []),
       ],

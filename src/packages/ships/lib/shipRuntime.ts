@@ -8,7 +8,7 @@ import { ShipBuild, ShipDerivedStats, computeMassBreakdown, computeShipBuild } f
 import { ShipComponent, ShipTemplate } from '@/types/ship';
 import { deckOrderedCardKeys, ensureCardSlot, normalizeDeckLayout } from './deckLayout';
 import { cargoManifestMass, normalizeCargoManifest } from './cargoManifest';
-import { ShipCardStepState, canSpendCardStep, cardStepsRemaining, normalizeCardStepState } from './cardSteps';
+import { ShipCardStepState, canSpendCardStep, cardLockedByRepair, cardStepsRemaining, normalizeCardStepState } from './cardSteps';
 
 const DEFAULT_HULL_COMPONENT: ShipComponent = {
   id: 'Hull',
@@ -359,6 +359,16 @@ export function shipCardStepsRemaining(
   return cardStepsRemaining(ship.cardState, cardKey, turn, step, mode);
 }
 
+
+/** A card repaired back from destroyed this turn is unusable until next turn. */
+export function shipCardRepairLocked(
+  ship: Pick<ShipRuntime, 'cardState'>,
+  cardKey: string,
+  turn: number,
+): boolean {
+  return cardLockedByRepair(ship.cardState, cardKey, turn);
+}
+
 /** Card-step gate for a ship card action, with the destroyed-ship override. */
 export function shipCanSpendCardStep(
   ship: Pick<ShipRuntime, 'snapshot' | 'boxState' | 'shipHp' | 'cardState'>,
@@ -367,6 +377,7 @@ export function shipCanSpendCardStep(
   step: number,
   mode: 'atmosphere' | 'wildspace',
 ): boolean {
+  if (shipCardRepairLocked(ship, cardKey, turn)) return false;
   if (!shipCardKeepsStepsWhileDestroyed(ship, cardKey)) return false;
   return canSpendCardStep(ship.cardState, cardKey, turn, step, mode);
 }

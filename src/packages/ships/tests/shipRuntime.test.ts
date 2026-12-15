@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultDeckLayout, shipRowFromParts, helmTurnWindowActive, EMPTY_HELM_TURN_WINDOW } from '@/packages/ships';
+import { createDefaultDeckLayout, shipCanSpendCardStep, setCardRepairLock, shipRowFromParts, helmTurnWindowActive, EMPTY_HELM_TURN_WINDOW } from '@/packages/ships';
 import type { ShipTemplate } from '@/types/ship';
 
 const template: ShipTemplate = {
@@ -52,6 +52,20 @@ describe('shipRowFromParts elevation', () => {
   it('clamps negative values and rounds', () => {
     expect(shipRowFromParts({ ...base, elevation: -10 }).elevation).toBe(0);
     expect(shipRowFromParts({ ...base, elevation: 20.6 }).elevation).toBe(21);
+  });
+});
+
+describe('shipCanSpendCardStep repair lock', () => {
+  it('blocks a card repaired from destroyed for the rest of the turn', () => {
+    const ship = {
+      snapshot: null,
+      boxState: {},
+      shipHp: 100,
+      cardState: setCardRepairLock({}, 'weapon:row:0', 2),
+    };
+    expect(shipCanSpendCardStep(ship, 'weapon:row:0', 2, 1, 'wildspace')).toBe(false);
+    expect(shipCanSpendCardStep(ship, 'weapon:row:0', 2, 1, 'atmosphere')).toBe(false);
+    expect(shipCanSpendCardStep(ship, 'weapon:row:0', 3, 1, 'wildspace')).toBe(true);
   });
 });
 

@@ -5,10 +5,12 @@ import {
   cardStepsRemaining,
   cardStepsUsed,
   cardStepUsedInStep,
+  cardLockedByRepair,
   clearCardCommandBonus,
   clearCommandBonuses,
   normalizeCardStepState,
   setCardCommandBonus,
+  setCardRepairLock,
   SHIP_CARD_STEPS_PER_TURN,
   spendCardSteps,
 } from '@/packages/ships';
@@ -63,6 +65,36 @@ describe('cardSteps', () => {
 
   it('does not cap atmosphere card steps', () => {
     expect(cardStepsRemaining({}, 'sail', 2, 5, 'atmosphere')).toBe(5);
+  });
+});
+
+describe('repair lock', () => {
+  it('blocks a card repaired from destroyed for the rest of the turn', () => {
+    const locked = setCardRepairLock({}, 'weapon:1:0', 2);
+    expect(cardLockedByRepair(locked, 'weapon:1:0', 2)).toBe(true);
+    expect(cardLockedByRepair(locked, 'weapon:1:0', 3)).toBe(false);
+    expect(canSpendCardStep(locked, 'weapon:1:0', 2, 1, 'wildspace')).toBe(true);
+    expect(cardStepUsedInStep(locked, 'weapon:1:0', 2, 1, 'wildspace')).toBe(false);
+  });
+
+  it('keeps the lock while spending/clearing bonuses and through normalization', () => {
+    const locked = setCardRepairLock({}, 'component:cargo', 2);
+    const withBonus = setCardCommandBonus(locked, 'component:cargo', 2, 1, 2);
+    expect(cardLockedByRepair(withBonus, 'component:cargo', 2)).toBe(true);
+    const spent = spendCardSteps(withBonus, 'component:cargo', 2, 2, 'wildspace', 1);
+    expect(cardLockedByRepair(spent, 'component:cargo', 2)).toBe(true);
+    const cleared = clearCommandBonuses(spent);
+    expect(cardLockedByRepair(cleared, 'component:cargo', 2)).toBe(true);
+    const normalized = normalizeCardStepState(cleared);
+    expect(cardLockedByRepair(normalized, 'component:cargo', 2)).toBe(true);
+  });
+
+  it('keeps the existing step ledger when locking a card that already acted', () => {
+    const state = { 'weapon:1:0': { turn: 2, step: 1, stepsUsed: 2 } };
+    const locked = setCardRepairLock(state, 'weapon:1:0', 2);
+    expect(locked['weapon:1:0'].stepsUsed).toBe(2);
+    expect(locked['weapon:1:0'].step).toBe(1);
+    expect(cardLockedByRepair(locked, 'weapon:1:0', 2)).toBe(true);
   });
 });
 

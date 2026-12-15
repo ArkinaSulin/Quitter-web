@@ -22,6 +22,7 @@ import {
   shipCaptainHero,
   shipHelmsmanHero,
   shipCanSpendCardStep,
+  shipCardRepairLocked,
   shipCardStepsRemaining,
   cardCommandBonus,
   shipTurnDistance,
@@ -271,7 +272,7 @@ export function ShipWindow({
     cardKey: string;
     payer?: ShipActionPayer;
     delta?: 1 | -1;
-    /** Repair only: damaged card to restore, or null for hull HP only. */
+    /** Repair only: damaged card to restore, or the Hull card key for hull HP only. */
     repairTarget?: string | null;
     names: string[];
     noCardSteps?: boolean;
@@ -329,6 +330,11 @@ export function ShipWindow({
   const jammedCards = Object.entries(ship.cardState ?? {})
     .filter(([, entry]) => !!entry.jammed)
     .map(([key]) => key);
+  const repairLockedCards = build?.deckLayout
+    ? deckOrderedCardKeys(build.deckLayout)
+      .filter(key => shipCardRepairLocked(ship, key, turnNumber))
+    : [];
+  const repairLockTitle = 'Repaired from destroyed this turn; usable next turn.';
   const cargoCard = cargoCardKey && build
     ? shipHitCards(build).find(card => card.key === cargoCardKey)
     : undefined;
@@ -500,6 +506,7 @@ export function ShipWindow({
   const cargoHeroCount = cargoHeroIds.length;
   const cargoReady = cargoCrewCount >= 3 || (cargoCrewCount >= 2 && cargoHeroCount >= 1);
   const cargoJammed = !!cargoCardKey && !!ship.cardState?.[cargoCardKey]?.jammed;
+  const cargoRepairLocked = !!cargoCardKey && shipCardRepairLocked(ship, cargoCardKey, turnNumber);
   const cargoJettisonUsed = !!cargoCardKey
     && ship.cardState?.[cargoCardKey]?.jettisonTurn === turnNumber;
   const cargoStepsAvailable = !!cargoCardKey
@@ -518,19 +525,21 @@ export function ShipWindow({
         ? 'Only a hero on the Cargo card, the captain, a helmsman, or the DM can jettison'
         : cargoDestroyed
           ? 'The Cargo card is destroyed'
-          : cargoJammed
-            ? 'The cargo mechanism is jammed; repair it first'
-            : cargoJettisonUsed
-              ? 'Already jettisoned this turn'
-              : !cargoReady
-                ? 'Needs 3 crew or 2 crew + a hero on the Cargo card'
-                : !cargoStepsAvailable
-                  ? 'No Cargo card step left this turn'
-                  : !cargoPayer
-                    ? 'No Cargo/captain/helm hero has an action'
-                    : manifest.length === 0
-                      ? 'No cargo to jettison'
-                      : undefined;
+          : cargoRepairLocked
+            ? repairLockTitle
+            : cargoJammed
+              ? 'The cargo mechanism is jammed; repair it first'
+              : cargoJettisonUsed
+                ? 'Already jettisoned this turn'
+                : !cargoReady
+                  ? 'Needs 3 crew or 2 crew + a hero on the Cargo card'
+                  : !cargoStepsAvailable
+                    ? 'No Cargo card step left this turn'
+                    : !cargoPayer
+                      ? 'No Cargo/captain/helm hero has an action'
+                      : manifest.length === 0
+                        ? 'No cargo to jettison'
+                        : undefined;
   const cargoCanJettison = !cargoJettisonReason;
   const anyBoardedHero = livingBoardedHeroes.length > 0;
   for (const card of weaponCards) {
@@ -543,6 +552,7 @@ export function ShipWindow({
     const heroes = shipHeroesOnCard(ship, boardedUnits, card.key);
     const crewCount = shipCardCrewCount(ship, boardedUnits, card.key);
     const fullCrew = crewCount >= Math.ceil(card.weapon.crew);
+    const repairLocked = shipCardRepairLocked(ship, card.key, turnNumber);
     const stepsAvailable = shipCanSpendCardStep(ship, card.key, turnNumber, shipStep, shipMode);
     const weaponSteps = shipCardStepsRemaining(ship, card.key, turnNumber, shipStep, shipMode);
     const authorized = canManageCrew || manageableCardKeys.includes(card.key);
@@ -581,12 +591,14 @@ export function ShipWindow({
             ? 'This weapon is destroyed.'
             : undefined;
     // Wildspace allows one card step per ship step; the turn ledger can hold more.
-    const stepTitle = stepsAvailable && weaponSteps > 0
-      ? undefined
-      : weaponSteps > 0
-        ? `This card already acted this ship step; it can act again next step (${weaponSteps} left this turn).`
-        : 'No card steps left on this card this turn.';
-    const stepGate = stepsAvailable && weaponSteps > 0;
+    const stepTitle = repairLocked
+      ? repairLockTitle
+      : stepsAvailable && weaponSteps > 0
+        ? undefined
+        : weaponSteps > 0
+          ? `This card already acted this ship step; it can act again next step (${weaponSteps} left this turn).`
+          : 'No card steps left on this card this turn.';
+    const stepGate = !repairLocked && stepsAvailable && weaponSteps > 0;
 
     const actions: ShipCardWeaponInfo['actions'] = [];
 
@@ -829,7 +841,9 @@ export function ShipWindow({
         onTarget: (key: string) => {
           const mode = repairTargetMode;
           setRepairTargetMode(null);
-          const target = key === mode.cardKey ? null : key;
+          // Clicking the Hull card is an explicit HP-only choice; pass its key
+          // (not null) so the handler can tell it from "no target chosen".
+          const target = key;
           const needsApproval = mode.needsActionApproval || mode.noCardSteps;
           if (needsApproval) {
             setCardActionConfirm({
@@ -878,6 +892,7 @@ export function ShipWindow({
       const present = presentCrewByCard[key] ?? 0;
       const canUse = !readOnly && present > 0;
       const authorized = canManageCrew || manageableCardKeys.includes(key);
+      const repairLocked = shipCardRepairLocked(ship, key, turnNumber);
       const stepsAvailable = shipCanSpendCardStep(ship, key, turnNumber, shipStep, shipMode);
       const payers = shipCardFunctionHeroes(ship, boardedUnits, key);
       const zeroActionNames = payers
@@ -917,6 +932,7 @@ export function ShipWindow({
         if (readOnly) return undefined;
         if (!authorized) return 'Only a hero on the card, the captain, a helmsman (when no captain exists), or the DM can work this card.';
         if (present <= 0) return 'No crew on this card.';
+        if (repairLocked) return repairLockTitle;
         if (locked) return lockLabel;
         if (payers.length === 0 && !isGM) return 'No hero on the card, captain, or helmsman to spend an action.';
         return shipActionNeedsCardStepTitle;
@@ -970,7 +986,7 @@ export function ShipWindow({
                 : [];
               const needsActionApproval = needsRepairActionApproval;
               if (damaged.length === 0 && !needsActionApproval && stepsAvailable) {
-                onRepair(key, null);
+                onRepair(key, key);
                 return;
               }
               setRepairTargetMode({
@@ -1048,6 +1064,13 @@ export function ShipWindow({
             onClick: () => setCommandTargetMode(mode => !mode),
           },
         ];
+      }
+      if (repairLocked && cardFunctions[key]) {
+        cardFunctions[key] = cardFunctions[key].map(fn => ({
+          ...fn,
+          enabled: false,
+          title: repairLockTitle,
+        }));
       }
     }
   }
@@ -1313,6 +1336,7 @@ export function ShipWindow({
               commandBonusByCard={commandBonusByCard}
               targetOverlay={targetOverlay}
               jammedCards={jammedCards}
+              repairLockedCards={repairLockedCards}
               revealAllCards={revealAllCards}
               visibleCardKeys={visibleCardKeys}
               onSlotContextMenu={(event, _region, _index, card) => {

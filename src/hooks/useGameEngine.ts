@@ -18,6 +18,7 @@ import { ActionType, SubStep, CommandLogRow, UndoState, parseSubSteps } from '@/
 import { ALLIANCE_ORDER, getActiveGroups, advanceTurn, advanceShipStep } from '@/packages/world';
 import {
   clearCommandBonuses,
+  planShipAutoLoad,
   shipHelmOwner,
   type ShipRuntime,
 } from '@/packages/ships';
@@ -1279,6 +1280,21 @@ export function useGameEngine({
         describeEffectDamage(ev.unitName, ev.source, ev.detail, true),
       );
 
+      // End-of-step / end-of-turn weapon auto-load for cards whose side just
+      // ended. Runs before the wildspace action cap and turn refresh.
+      const autoLoadPlan = planShipAutoLoad({
+        ships: args.ships ?? [],
+        units: args.units,
+        alliances: args.alliances,
+        mode: wildspace ? 'wildspace' : 'atmosphere',
+        step: currentStep,
+        turn: args.turnNumber,
+        endingAlliance: args.currentAlliance,
+        heroActionsPerTurn: getSetting('hero_actions_per_turn', 5),
+      });
+      const actionsAfterAuto = (unit: Unit) =>
+        (unit.actionsAvailable ?? 0) - (autoLoadPlan.heroActionsSpent[unit.id] ?? 0);
+
       // Ships reset their per-step movement spend on every step boundary. The
       // movement pools follow the SAME mechanic as units and heroes: they refill
       // when the ship's own alliance turn begins, not at the round boundary
@@ -1325,8 +1341,20 @@ export function useGameEngine({
         // when the turn number advances.
         if (turnAdvanced && ship.repairBonusTurn) changes.push({ field: 'repairBonusTurn', from: ship.repairBonusTurn, to: 0 });
         if (turnAdvanced && ship.componentRepairTurn) changes.push({ field: 'componentRepairTurn', from: ship.componentRepairTurn, to: 0 });
-        // An unspent captaincy bonus expires at end of turn.
-        if (turnAdvanced) {
+        const autoReload = autoLoadPlan.shipReload[ship.id];
+        const autoCardState = autoLoadPlan.shipCardState[ship.id];
+        const autoShipMessages = autoLoadPlan.events
+          .filter(ev => ev.shipId === ship.id)
+          .map(ev => ev.message);
+        if (autoReload) {
+          changes.push({ field: 'reload', from: ship.reload ?? {}, to: autoReload });
+        }
+        // An unspent captaincy bonus expires at end of turn (clear it on the
+        // auto-load result so both changes ride the same cardState replacement).
+        if (autoCardState) {
+          const nextCardState = turnAdvanced ? clearCommandBonuses(autoCardState) : autoCardState;
+          changes.push({ field: 'cardState', from: ship.cardState ?? {}, to: nextCardState });
+        } else if (turnAdvanced) {
           const clearedBonuses = clearCommandBonuses(ship.cardState);
           if (clearedBonuses !== ship.cardState) {
             changes.push({ field: 'cardState', from: ship.cardState ?? {}, to: clearedBonuses });
@@ -1335,7 +1363,7 @@ export function useGameEngine({
         if (changes.length > 0) {
           subSteps.push({
             type: 'SHIP',
-            description: `${ship.name} movement resets`,
+            description: `${ship.name} movement resets${autoShipMessages.length > 0 ? ` - ${autoShipMessages.join('; ')}` : ''}`,
             unitId: ship.id,
             changes,
           });
@@ -1349,6 +1377,24 @@ export function useGameEngine({
         if (group === args.currentAlliance) endingTeams.add(team);
       }
 
+      // Hero actions spent auto-loading are recorded before the end-of-step cap
+      // and any turn refresh so the action ledger never writes the same field twice.
+      for (const [unitId, spent] of Object.entries(autoLoadPlan.heroActionsSpent)) {
+        if (spent <= 0) continue;
+        const unit = args.units.find(u => u.id === unitId);
+        if (!unit || unit.isDeleted) continue;
+        const heroMessage = autoLoadPlan.events
+          .filter(ev => ev.unitId === unitId)
+          .map(ev => ev.message)
+          .join('; ');
+        subSteps.push({
+          type: 'OTHER_ACTION',
+          description: heroMessage,
+          unitId,
+          changes: [{ field: 'actionsAvailable', from: unit.actionsAvailable, to: actionsAfterAuto(unit) }],
+        });
+      }
+
       // Space use-it-or-lose-it: at the end of an alliance step, cap that
       // alliance's heroes at 5 - step (so step 5 leaves 0 for the new round).
       // Step 0 is the declaration phase and has no alliance to cap.
@@ -1356,7 +1402,7 @@ export function useGameEngine({
         const actionCap = Math.max(0, 5 - currentStep);
         for (const unit of args.units) {
           if (unit.isDeleted || !unit.isHero || !endingTeams.has(unit.team)) continue;
-          const actions = unit.actionsAvailable ?? 0;
+          const actions = actionsAfterAuto(unit);
           if (actions <= actionCap) continue;
           subSteps.push({
             type: 'END_TURN',
@@ -1412,12 +1458,12 @@ export function useGameEngine({
           let actionsTo: number;
           if (hero) actionsTo = onShip ? heroActionsPerTurn : 1;
           else if (roundStart) actionsTo = 1;
-          else if (secondStep) actionsTo = Math.min(actionsPerTurn, (unit.actionsAvailable ?? 0) + 1);
-          else actionsTo = unit.actionsAvailable ?? 0;
+          else if (secondStep) actionsTo = Math.min(actionsPerTurn, actionsAfterAuto(unit) + 1);
+          else actionsTo = actionsAfterAuto(unit);
           const changes: { field: string; from: any; to: any }[] = [
             { field: 'movementPointsAvailable', from: unit.movementPointsAvailable, to: mpTo },
             { field: 'flySpeedAvailable', from: unit.flySpeedAvailable ?? 0, to: flyTo },
-            { field: 'actionsAvailable', from: unit.actionsAvailable, to: actionsTo },
+            { field: 'actionsAvailable', from: actionsAfterAuto(unit), to: actionsTo },
           ];
           if (roundStart) {
             changes.push({ field: 'attacksUsed', from: unit.attacksUsed ?? 0, to: 0 });
@@ -1444,7 +1490,7 @@ export function useGameEngine({
         const changes: { field: string; from: any; to: any }[] = [
           { field: 'movementPointsAvailable', from: unit.movementPointsAvailable, to: mpTo },
           { field: 'flySpeedAvailable', from: unit.flySpeedAvailable ?? 0, to: flyTo },
-          { field: 'actionsAvailable', from: unit.actionsAvailable, to: actionsTo },
+          { field: 'actionsAvailable', from: actionsAfterAuto(unit), to: actionsTo },
           { field: 'attacksUsed', from: unit.attacksUsed ?? 0, to: 0 },
         ];
         changes.push({ field: 'archerReactionUsed', from: unit.archerReactionUsed ?? false, to: false });
@@ -1463,8 +1509,8 @@ export function useGameEngine({
         : newStep === 0
           ? 'Declaration phase begins'
           : `End Turn - ${next} turn begins`;
-      const endMessage = [turnLine, ...effectMessages].join('  -  ');
-      const endVerbose = [turnLine, ...effectVerbose].join('  -  ');
+      const endMessage = [turnLine, ...autoLoadPlan.messages, ...effectMessages].join('  -  ');
+      const endVerbose = [turnLine, ...autoLoadPlan.messages, ...effectVerbose].join('  -  ');
       const row = await execute('END_TURN', subSteps, turnLine, { message: endMessage, verboseMessage: endVerbose });
       return { next, wrapped, turnNumber: newTurnNumber, shipStep: newStep, freeMoveEnded: leavingFreePlay, ok: !!row, zonesAfter };
     },

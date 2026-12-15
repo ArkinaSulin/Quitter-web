@@ -21,6 +21,9 @@ export interface ShipCardStepEntry {
   jammed?: boolean;
   /** Turn a cargo jettison was used (0/absent = not used this turn). */
   jettisonTurn?: number;
+  /** Turn a fully destroyed card was field-repaired back to functional;
+   *  blocks every card action until the next turn (docs/dev/21). */
+  repairLockTurn?: number;
 }
 
 export type ShipCardStepState = Record<string, ShipCardStepEntry>;
@@ -79,6 +82,41 @@ export function cardStepsRemaining(
   return Math.min(base, cardStepCap(step, mode));
 }
 
+/** Whether a card was repaired from destroyed this turn and is locked until next turn. */
+export function cardLockedByRepair(
+  cardState: ShipCardStepState | null | undefined,
+  cardKey: string,
+  turn: number,
+): boolean {
+  const entry = cardState?.[cardKey];
+  return !!entry && entry.repairLockTurn != null && entry.repairLockTurn === turn;
+}
+
+/** Lock a card repaired from destroyed for the rest of the current turn. */
+export function setCardRepairLock(
+  cardState: ShipCardStepState | null | undefined,
+  cardKey: string,
+  turn: number,
+): ShipCardStepState {
+  const entry = cardState?.[cardKey];
+  const sameTurn = entry?.turn === turn;
+  return {
+    ...(cardState ?? {}),
+    [cardKey]: sameTurn
+      ? { ...entry, repairLockTurn: turn }
+      : {
+          turn,
+          // Step 0 never matches a real ship step, so the lock alone does not
+          // make cardStepUsedInStep think the card spent a step.
+          step: 0,
+          stepsUsed: 0,
+          ...(entry?.jammed ? { jammed: true } : {}),
+          ...(entry?.jettisonTurn ? { jettisonTurn: entry.jettisonTurn } : {}),
+          repairLockTurn: turn,
+        },
+  };
+}
+
 /** Whether a card can spend a normal (non-negative) card step right now. */
 export function canSpendCardStep(
   cardState: ShipCardStepState | null | undefined,
@@ -114,6 +152,7 @@ export function spendCardSteps(
       ...(commandBonus !== undefined ? { commandBonus } : {}),
       ...(entry?.jammed ? { jammed: true } : {}),
       ...(entry?.jettisonTurn ? { jettisonTurn: entry.jettisonTurn } : {}),
+      ...(entry?.repairLockTurn != null ? { repairLockTurn: entry.repairLockTurn } : {}),
     },
   };
 }
@@ -148,6 +187,7 @@ export function setCardCommandBonus(
       commandBonus: Math.round(bonus),
       ...(entry?.jammed ? { jammed: true } : {}),
       ...(entry?.jettisonTurn ? { jettisonTurn: entry.jettisonTurn } : {}),
+      ...(entry?.repairLockTurn != null ? { repairLockTurn: entry.repairLockTurn } : {}),
     },
   };
 }
@@ -203,6 +243,9 @@ export function normalizeCardStepState(raw: unknown): ShipCardStepState {
       ...(entry.jammed === true ? { jammed: true } : {}),
       ...(entry.jettisonTurn != null
         ? { jettisonTurn: Math.max(0, Math.floor(Number(entry.jettisonTurn) || 0)) }
+        : {}),
+      ...(entry.repairLockTurn != null
+        ? { repairLockTurn: Math.max(0, Math.floor(Number(entry.repairLockTurn) || 0)) }
         : {}),
     };
   }

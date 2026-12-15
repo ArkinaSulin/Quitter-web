@@ -822,9 +822,11 @@ enemy-crewed weapon cards act on the enemy turn.
 **highest-level living hero on that card**; otherwise its **NPC crew** lead it.
 `shipAccess.shipCardLeaderTeam` returns that team (leader hero → `ship.crewTeam`).
 
-- Weapon loading is never automatic: a hero on the card can **Load** it, the
-  captain can issue **Command Load**, or the helmsman **Helm Load** (one step
-  each). There is no crew auto-load at the turn/step start and no batch load.
+- Weapon loading is manual during a step: a hero on the card can **Load** it,
+  the captain can issue **Command Load**, or the helmsman **Helm Load** (one step
+  each). At the **end of a step/turn** unused resources auto-load a weapon card
+  whose side just ended (see "End-of-step auto-load" below). There is no
+  start-of-step crew auto-load and no batch load.
 - **Manual Load/Fire** may only be ordered on the **acting hero/captain's
   alliance turn**. Free play ignores the turn gate; the DM always bypasses it.
 - **Firing hostility** follows the **firing actor's** alliance, while the target
@@ -984,10 +986,26 @@ repair check** (`d20 + repair bonus`, plus any pending Bridge command bonus).
 Only **one component repair can succeed per turn**; failed attempts still consume
 the kit and card step, and after a success no further component can be restored
 until the next turn. Hull boxes are **dry-dock only** - a field repair never
-restores a Hull box; clicking the Hull card always means HP only. There is no
+restores a Hull box; clicking the Hull card always means HP only. Clicking the
+Hull card is an explicit HP-only choice even when damaged components are also
+highlighted (it never shows the "choose a damaged card" prompt). There is no
 "nothing to repair" abort for a component attempt: a failed check still spends
 the kit and step. In verbose mode the repair message shows the `1d8` face, the
 repair bonus when it applied, and the component `D20` vs DC 15 roll.
+
+**Repaired from destroyed lockout.** A card that was **fully destroyed**
+(every box gone) and is restored to functional by a field repair cannot be used
+again until the **next turn** (in wildspace that means the next round's turn -
+the rest of this round's steps are locked; in atmosphere it means the next
+turn). The card shows `Repaired - usable next turn`; its weapon and card
+functions are disabled with the same reason, and negative-action approval cannot
+bypass the lock. Repairing a damaged-but-not-destroyed card does not lock it.
+*Justification:* a wrecked component that was rebuilt in the field needs the
+crew's attention for the rest of the turn, and it prevents a destroy-repair-fire
+loop in the same step. *Example:* a Ballista with both boxes destroyed is
+restored by a Hull repair during wildspace step 1; it is marked `Repaired -
+usable next turn` and cannot Load or Fire in steps 1-5, becoming usable on the
+next round's turn. The card marker tells players why the buttons are disabled.
 
 A repair spends **1 card step** and **1 action from every hero on the Hull card**
 (crew cost nothing); when no hero is on the card, the **captain** (or the
@@ -1025,6 +1043,44 @@ ship at 0 HP with at least one Hull box has 0 steps on every card except the
 Hull**; a **hull wreck (0 Hull boxes) has 0 steps on every card, the Hull
 included**. Weapons follow the same rule as every other card. The stored ledger
 is untouched, so restoring the ship restores the same steps.
+
+**End-of-step / end-of-turn auto-load.** When an alliance's step (wildspace) or
+turn (atmosphere) ends, weapon cards whose side just ended (`shipCardLeaderTeam`
+- the highest-level living hero on the card, else the NPC crew team) convert
+unused resources into loading. Requires full weapon crew, an unarmed weapon with
+`reloadSteps > 0`, a non-ram weapon, an intact card (not destroyed, not
+repair-locked), and the card's side being the one that just ended. The
+declaration step 0 never auto-loads, and free play has no ending side.
+
+- **Wildspace, DM/crew weapon (no hero on the card):** if the card did not spend
+  its step this ship step, spend that one unused card step to advance reload by
+  1 (one load per weapon card per step).
+- **Wildspace, hero weapon:** only when a living hero on the card spent **zero
+  actions this step** (actions still equal the step's start allowance
+  `5 - (step - 1)`, clamped to `hero_actions_per_turn`). One such hero pays **1
+  action + the card's unused step** and advances reload by 1. A hero who already
+  acted this step does not auto-load.
+- **Atmosphere, hero weapon:** each living hero on the card converts **all
+  remaining actions** into loads at end of turn: 1 hero action + 1 card step per
+  load, stopping when the hero has no actions, the card has no remaining steps
+  this turn, or the weapon becomes armed. Multiple heroes on the card continue in
+  order (highest level first) under the same card-step limit.
+- **Atmosphere, DM/crew weapon:** spend **all unused card steps** this turn
+  loading, stopping when armed.
+
+Auto-load spends the real resources in the same `END_TURN` command (undoable and
+replayable) before the wildspace action cap and turn refresh. Messages name the
+actor and the resources used. *Justification:* unused steps and actions are lost
+at the end of the step/turn (use-it-or-lose-it), so an idle crew/hero would
+otherwise leave a weapon unloaded for no benefit; converting the lost resource
+into loading keeps the action economy intact, and limiting the hero to an idle
+wildspace step prevents auto-load from stealing a step the hero could have used
+for something else. *Examples:* wildspace crew weapon shows `Gunboat A crew
+auto-loaded Ballista +1 (1/2) - 1 card step`; an idle wildspace hero shows `Aria
+auto-loaded Ballista +1 (1/2) - 1 action`; an atmosphere hero with 2 leftover
+actions and a reload-2 weapon shows `Aria auto-loaded Ballista +2 (armed) - 2
+actions`. **Repair lock** takes precedence: a card repaired from destroyed this
+turn never auto-loads.
 
 **Hero action = home-card step.** A ship-card hero action always spends one step
 on the card the hero occupies. If the action controls another card, that card
@@ -1241,8 +1297,9 @@ share the role).
   or card detail). A player with no hero aboard sees every card name+boundary
   only, plus those public Deck heroes.
 - **Destroyed-card marker:** a card whose remaining tonnage is 0 (boxState >=
-  tons; Hull included at 0 boxes) draws a thin **X across the card** with a dark
-  tint. It is public to every viewer, including the minimal name+boundary view
+  tons; Hull included at 0 boxes) draws a thin **X across the card** matching the
+  card border style (1px `gray-600`, or `slate-300` on reinforced cards) with a
+  dark tint. It is public to every viewer, including the minimal name+boundary view
   and dry-dock previews (from the version's `damage`), and it **replaces** the red
   crew-status tint on that card so "destroyed" and "functional but uncrewed /
   partially crewed (red)" are visually distinct. Functional cards keep their red

@@ -40,6 +40,8 @@ export interface ShipComponentCardData {
   commandBonus?: number;
   /** A jammed mechanism (cargo jettison); blocks only that function. */
   jammed?: boolean;
+  /** Repaired back from destroyed this turn; usable next turn. */
+  repairLocked?: boolean;
   onAdd?: () => void;
   onContextMenu?: (event: React.MouseEvent, data: ShipComponentCardData) => void;
 }
@@ -131,6 +133,15 @@ export function ShipComponentCard({ data, weaponInfo, functions }: { data: ShipC
         </div>
         {data.kind === 'weapon' && data.arcs && <WeaponArcDial arcs={data.arcs} rotation={data.arcRotation ?? 0} />}
       </div>
+
+      {data.repairLocked && (
+        <div
+          title="This card was repaired from destroyed this turn; it cannot act again until next turn."
+          className="mt-0.5 rounded border border-amber-700/60 bg-amber-950/30 px-1 py-0.5 text-[7px] leading-tight text-amber-200"
+        >
+          Repaired - usable next turn
+        </div>
+      )}
 
       {data.commandBonus !== undefined && (
         <span

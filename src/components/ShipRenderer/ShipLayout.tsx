@@ -303,6 +303,7 @@ export function ShipLayout({
   targetOverlay,
   onHoverWeaponCard,
   jammedCards,
+  repairLockedCards,
 }: {
   build: ShipBuild;
   stats: ShipDerivedStats;
@@ -368,6 +369,8 @@ export function ShipLayout({
   onHoverWeaponCard?: (cardKey: string | null) => void;
   /** Card keys with a jammed mechanism (cargo jettison). */
   jammedCards?: string[];
+  /** Card keys repaired back from destroyed this turn (usable next turn). */
+  repairLockedCards?: string[];
 }) {
   const c = build.components;
   const m = stats.massBreakdown;
@@ -664,6 +667,9 @@ export function ShipLayout({
   for (const key of jammedCards ?? []) {
     if (cards[key]) cards[key].jammed = true;
   }
+  for (const key of repairLockedCards ?? []) {
+    if (cards[key]) cards[key].repairLocked = true;
+  }
 
   const isRenderableCard = (key: string | null | undefined): boolean => {
     if (!key) return false;
@@ -752,6 +758,9 @@ export function ShipLayout({
     return (
       <div className="space-y-0.5">
         <div className="text-[11px] font-semibold text-amber-200">{card.name}</div>
+        {card.repairLocked && (
+          <div className="text-amber-300">Repaired - usable next turn</div>
+        )}
         <div className="text-gray-400">
           {card.tons}t - AC {card.ac} - DT {card.dt}
           {info ? ` - Damage ${info.damage}` : ''}
@@ -893,11 +902,13 @@ export function ShipLayout({
         {destroyed && (
           <div
             title="Destroyed"
-            className="pointer-events-none absolute inset-0 z-[25] overflow-hidden rounded-2xl bg-black/40"
+            className={`pointer-events-none absolute inset-0 z-[25] overflow-hidden rounded-2xl bg-black/40 ${
+              card.reinforced ? 'text-slate-300' : 'text-gray-600'
+            }`}
           >
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
-              <line x1="2" y1="2" x2="98" y2="98" stroke="#fca5a5" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-              <line x1="98" y1="2" x2="2" y2="98" stroke="#fca5a5" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+              <line x1="2" y1="2" x2="98" y2="98" stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              <line x1="98" y1="2" x2="2" y2="98" stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" />
             </svg>
           </div>
         )}
