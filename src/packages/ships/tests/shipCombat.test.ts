@@ -275,4 +275,15 @@ describe('surviving sails and rudders', () => {
     build.deckLayout = undefined;
     expect(survivingSailRudder(build, { 'component:comp-sail': 99 })).toEqual({ sails: 10, rudders: 7 });
   });
+
+  it('excludes repairing Sail/Rudder cards until next turn', () => {
+    const build = sailRudderBuild(1, 1);
+    const boxes = { 'component:comp-rudder': 1 };
+    // Repaired 1.5t Rudder with 1 ton intact rounds up to 1 rudder when usable.
+    expect(survivingSailRudder(build, boxes)).toEqual({ sails: 1, rudders: 1 });
+    const locking = {
+      'component:comp-rudder': { turn: 2, step: 0, stepsUsed: 0, repairLockTurn: 2 },
+    };
+    expect(survivingSailRudder(build, boxes, locking)).toEqual({ sails: 1, rudders: 0 });
+  });
 });

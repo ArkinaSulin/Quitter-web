@@ -54,6 +54,40 @@ export function repairOneBox(
   return next;
 }
 
+/**
+ * Restore one intact box relative to the card's tonnage. A fully destroyed card
+ * (0 intact boxes, even with an over-stored destroyed count) becomes 1 intact
+ * box; a partially damaged card gains 1 intact box capped at tons (docs/dev/21).
+ */
+export function restoreCardBox(
+  boxState: Record<string, unknown>,
+  cardKey: string,
+  tons: number,
+): Record<string, unknown> {
+  const next = { ...boxState };
+  const total = Math.max(0, Math.floor(Number(tons) || 0));
+  if (total <= 0) return next;
+  const destroyedRaw = Math.floor(Number(next[cardKey]) || 0);
+  const destroyed = Math.max(0, Math.min(total, destroyedRaw));
+  const intactBefore = total - destroyed;
+  const intactAfter = intactBefore <= 0 ? 1 : Math.min(total, intactBefore + 1);
+  const destroyedAfter = total - intactAfter;
+  if (destroyedAfter <= 0) delete next[cardKey];
+  else next[cardKey] = destroyedAfter;
+  return next;
+}
+
+/** True when a card has no intact boxes (0/n destroyed). */
+export function shipCardIsDestroyed(
+  build: ShipBuild,
+  boxState: Record<string, unknown> | null | undefined,
+  cardKey: string,
+): boolean {
+  const card = shipHitCards(build).find(c => c.key === cardKey);
+  if (!card || card.tons <= 0) return false;
+  return Number(boxState?.[cardKey] ?? 0) >= card.tons;
+}
+
 /** Hull HP repair cap: 80% of max. */
 export function repairHpCap(shipHpMax: number): number {
   return Math.floor(Math.max(0, shipHpMax) * 0.8);

@@ -25,6 +25,7 @@ import {
   shipHasPilot,
   shipCanSpendCardStep,
   shipCardRepairLocked,
+  shipCardIsDestroyed,
   shipCardStepsRemaining,
   SHIP_CARD_STEPS_PER_TURN,
   helmSpellSlotsUsed,
@@ -252,7 +253,9 @@ export function ShipWindow({
   if (build?.deckLayout) {
     // Every card that can spend a step (Helm included now that turning costs one).
     for (const key of deckOrderedCardKeys(build.deckLayout)) {
-      cardStepsByCard[key] = shipCardRepairLocked(ship, key, turnNumber)
+      const repairingCard = shipCardRepairLocked(ship, key, turnNumber)
+        && !shipCardIsDestroyed(build, ship.boxState, key);
+      cardStepsByCard[key] = repairingCard
         ? SHIP_CARD_STEPS_PER_TURN
         : shipCardStepsRemaining(ship, key, turnNumber, shipStep, shipMode);
     }
@@ -340,7 +343,8 @@ export function ShipWindow({
     .filter(([, entry]) => !!entry.jammed)
     .map(([key]) => key);
   const repairLockedCards = Object.keys(ship.cardState ?? {})
-    .filter(key => shipCardRepairLocked(ship, key, turnNumber));
+    .filter(key => shipCardRepairLocked(ship, key, turnNumber)
+      && !(build && shipCardIsDestroyed(build, ship.boxState, key)));
   const repairLockTitle = 'Repairing - usable next turn.';
   const helmCardKeySet = new Set(
     build ? shipHitCards(build).filter(card => card.name === 'Helm').map(card => card.key) : [],
@@ -574,7 +578,8 @@ export function ShipWindow({
     const heroes = shipHeroesOnCard(ship, boardedUnits, card.key);
     const crewCount = shipCardCrewCount(ship, boardedUnits, card.key);
     const fullCrew = crewCount >= Math.ceil(card.weapon.crew);
-    const repairLocked = shipCardRepairLocked(ship, card.key, turnNumber);
+    const repairLocked = shipCardRepairLocked(ship, card.key, turnNumber)
+      && !(build && shipCardIsDestroyed(build, ship.boxState, card.key));
     const stepsAvailable = shipCanSpendCardStep(ship, card.key, turnNumber, shipStep, shipMode);
     const weaponSteps = shipCardStepsRemaining(ship, card.key, turnNumber, shipStep, shipMode);
     const authorized = canManageCrew || manageableCardKeys.includes(card.key);
@@ -914,7 +919,8 @@ export function ShipWindow({
       const present = presentCrewByCard[key] ?? 0;
       const canUse = !readOnly && present > 0;
       const authorized = canManageCrew || manageableCardKeys.includes(key);
-      const repairLocked = shipCardRepairLocked(ship, key, turnNumber);
+      const cardDestroyed = !!build && shipCardIsDestroyed(build, ship.boxState, key);
+      const repairLocked = shipCardRepairLocked(ship, key, turnNumber) && !cardDestroyed;
       const stepsAvailable = shipCanSpendCardStep(ship, key, turnNumber, shipStep, shipMode);
       const payers = shipCardFunctionHeroes(ship, boardedUnits, key);
       const zeroActionNames = payers
@@ -1116,6 +1122,13 @@ export function ShipWindow({
           ...fn,
           enabled: false,
           title: repairLockTitle,
+        }));
+      }
+      if (cardDestroyed && cardFunctions[key]) {
+        cardFunctions[key] = cardFunctions[key].map(fn => ({
+          ...fn,
+          enabled: false,
+          title: 'Destroyed.',
         }));
       }
     }

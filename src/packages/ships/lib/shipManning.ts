@@ -41,7 +41,7 @@ export function shipSailRudderManning(ship: ShipRuntime, units: Unit[]): ShipSai
   const build = ship.snapshot?.build;
   if (!build) return { ...EMPTY };
 
-  const surviving = survivingSailRudder(build, ship.boxState);
+  const surviving = survivingSailRudder(build, ship.boxState, ship.cardState);
   const cards = shipStationCards(build, { boxState: ship.boxState })
     .filter(card => (card.kind === 'sail' || card.kind === 'rudder') && card.crewRequired > 0);
 

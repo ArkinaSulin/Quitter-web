@@ -1062,20 +1062,24 @@ highlighted (it never shows the "choose a damaged card" prompt). There is no
 the kit and step. In verbose mode the repair message shows the `1d8` face, the
 repair bonus when it applied, and the component `D20` vs DC 15 roll.
 
-**Repaired from destroyed lockout.** A card that was **fully destroyed**
-(every box gone) and is restored to functional by a field repair cannot be used
-again until the **next turn** (in wildspace that means the next round's turn -
-the rest of this round's steps are locked; in atmosphere it means the next
-turn). The card shows `Repairing - usable next turn`; its step badge reads
-**5/5** while repairing, its weapon and card functions are disabled with the
-same reason, and negative-action approval cannot bypass the lock. Repairing a
-damaged-but-not-destroyed card does not lock it. A **repairing Helm** is
-non-functional for ship control until next turn: it provides no helm ownership,
-pilot, speed declaration, helmsman role or captain-through-helm control; if no
-other functional crewed Helm exists the ship becomes helmless (drifts) until
-next turn. The Ship Window shows `Helm under repair - usable next turn.` (and
-that the ship cannot be steered) so players know why the repaired card does
-nothing.
+**Repaired from destroyed lockout.** A successful field repair restores one
+intact box relative to the card's tonnage: a **fully destroyed** card (0 intact
+boxes, even if its stored destroyed count exceeded its tons) becomes **1 intact
+box** (`restoreCardBox`); a partially damaged card gains one intact box up to
+its full tonnage. A card restored from fully destroyed is **repairing** until
+the **next turn** (in wildspace the rest of this round's steps; in atmosphere
+the rest of the turn): it has its box/tonnage and shows `Repairing - usable next
+turn`, its step badge reads **5/5**, but it is **not usable/functioning** this
+turn. All card functions, weapons and passive hardware effects are disabled
+while repairing: a repairing Helm provides no ownership/pilot/helmsman, a
+repairing Bridge provides no captain, and a repairing Sail/Rudder counts as 0
+functional hardware (so a repaired 1.5-ton Rudder with 1 ton intact provides
+**1 rudder next turn** via `ceil(survivingTons / 1.5)`, but 0 while repairing).
+A fully destroyed card never shows the repairing marker or `Helm under repair`
+(only the destroyed X/`0/n`); the Ship Window shows `Helm under repair - usable
+next turn.` only while the Helm has an intact box and a repair lock. Repairing a
+damaged-but-not-destroyed card does not lock it. Negative-action approval cannot
+bypass the lock.
 *Justification:* a wrecked component that was rebuilt in the field needs the
 crew's attention for the rest of the turn, and it prevents a destroy-repair-fire
 loop in the same step. *Example:* a Ballista with both boxes destroyed is

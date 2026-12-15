@@ -130,6 +130,7 @@ function functionalStationCards(
   if (!build) return cards;
   const hits = new Map(shipHitCards(build).map(card => [card.key, card.tons]));
   return cards.filter(card => {
+    if (cardRepairLockActive(ship.cardState, card.key)) return false;
     const tons = hits.get(card.key) ?? 0;
     if (tons <= 0) return true;
     return Number(ship.boxState?.[card.key] ?? 0) < tons;

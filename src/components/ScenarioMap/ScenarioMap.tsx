@@ -120,6 +120,7 @@ import {
   shipCanSpendCardStep,
   shipCardRepairLocked,
   cardLockedByRepair,
+  cardRepairLockActive,
   setCardRepairLock,
   spendCardSteps,
   manualShipWeaponLoad,
@@ -131,7 +132,7 @@ import {
   shipDeckCardKey,
   shipIsDestroyed,
   shipRepairableComponentCards,
-  repairOneBox,
+  restoreCardBox,
   resolveHullRepair,
   cargoManifestMass,
   cargoQuantity,
@@ -495,6 +496,7 @@ function shipFunctionalCardKeys(ship: ShipRuntime, name: string): string[] {
   const keys = findCardKeysForComponent(build, name);
   const hitCards = new Map(shipHitCards(build).map(c => [c.key, c.tons]));
   return keys.filter(key => {
+    if (cardRepairLockActive(ship.cardState, key)) return false;
     const tons = hitCards.get(key) ?? 0;
     const destroyed = Number(ship.boxState?.[key] ?? 0);
     return tons - destroyed > 0;
@@ -4399,9 +4401,14 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const targetCard = damageTarget ? shipHitCards(build).find(card => card.key === damageTarget) : null;
     const targetWasDestroyed = !!damageTarget && !!targetCard && targetCard.tons > 0
       && Number(boxState[damageTarget] ?? 0) >= targetCard.tons;
-    const nextBox = damageTarget && componentSuccess && !jamTarget ? repairOneBox(boxState, damageTarget) : boxState;
-    const boxRestored = !!damageTarget && componentSuccess && !jamTarget;
-    const repairedFromDestroyed = boxRestored && targetWasDestroyed;
+    const canRestoreBox = !!damageTarget && !!targetCard && targetCard.tons > 0;
+    const nextBox = canRestoreBox && componentSuccess && !jamTarget
+      ? restoreCardBox(boxState, damageTarget!, targetCard!.tons)
+      : boxState;
+    const boxRestored = canRestoreBox && componentSuccess && !jamTarget;
+    const restoredIntact = boxRestored && !!damageTarget && !!targetCard
+      && Number(nextBox[damageTarget] ?? 0) < targetCard.tons;
+    const repairedFromDestroyed = boxRestored && targetWasDestroyed && restoredIntact;
 
     // First HP-healing repair of the turn adds the repair skill; later repairs
     // that turn only roll 1d8. HP never exceeds the 80% cap.
@@ -4761,7 +4768,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       card.kind === 'sail' && enabled.has(card.key) && card.crewRequired > 0);
     const rudderCards = cards.filter(card =>
       card.kind === 'rudder' && enabled.has(card.key) && card.crewRequired > 0);
-    const surviving = survivingSailRudder(build, ship.boxState);
+    const surviving = survivingSailRudder(build, ship.boxState, ship.cardState);
     const sailNeed = surviving.sails > 0 ? Math.max(1, Math.ceil(surviving.sails / 4)) : 0;
     const rudderNeed = surviving.rudders > 0 ? Math.max(1, Math.ceil(surviving.rudders / 2)) : 0;
     const combinedNeed = (surviving.sails > 0 || surviving.rudders > 0)

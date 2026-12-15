@@ -7,9 +7,12 @@ import {
   createDefaultDeckLayout,
   destroyedBoxCount,
   effectiveShipHp,
+  ensureCardSlot,
   minHpAfterDamage,
   repairHpCap,
   repairOneBox,
+  restoreCardBox,
+  shipCardIsDestroyed,
   resolveHullRepair,
   shipDamagedCards,
   shipHasRepairableDamage,
@@ -101,6 +104,28 @@ describe('shipRepair', () => {
     expect(repairOneBox(boxState, hullKey)).toEqual({ [hullKey]: 1 });
     expect(repairOneBox({ [hullKey]: 1 }, hullKey)).toEqual({});
     expect(repairOneBox({}, hullKey)).toEqual({});
+  });
+
+  it('restores one intact box relative to card tons (handles over-stored counts)', () => {
+    // 1-ton Helm stored as destroyed 2 -> fully destroyed -> 1 intact box (key removed).
+    expect(restoreCardBox({ helm: 2 }, 'helm', 1)).toEqual({});
+    // 2-ton card destroyed 2 (0 intact) -> 1 intact, 1 destroyed.
+    expect(restoreCardBox({ part: 2 }, 'part', 2)).toEqual({ part: 1 });
+    // Over-stored destroyed 3 on a 2-ton card clamps to 0 intact -> 1 intact.
+    expect(restoreCardBox({ part: 3 }, 'part', 2)).toEqual({ part: 1 });
+    // Partially damaged 2-ton card: 1 intact -> 2 intact.
+    expect(restoreCardBox({ part: 1 }, 'part', 2)).toEqual({});
+    // Intact card stays intact.
+    expect(restoreCardBox({}, 'part', 2)).toEqual({});
+  });
+
+  it('detects a card with no intact boxes', () => {
+    const b = build();
+    const helmKey = `component:${b.components.find(c => c.name === 'Helm')!.id}`;
+    b.deckLayout = ensureCardSlot(b.deckLayout!, helmKey);
+    expect(shipCardIsDestroyed(b, { [helmKey]: 1 }, helmKey)).toBe(true);
+    expect(shipCardIsDestroyed(b, { [helmKey]: 2 }, helmKey)).toBe(true);
+    expect(shipCardIsDestroyed(b, {}, helmKey)).toBe(false);
   });
 
   it('tracks the lowest HP reached and never raises it', () => {

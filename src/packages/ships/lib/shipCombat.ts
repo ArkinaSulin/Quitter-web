@@ -10,6 +10,7 @@ import { COMPONENT_NAMES, ShipBuild, componentById, componentByName, computeMass
 import { deckOrderedCardKeys, findCardSlot } from './deckLayout';
 import { effectiveWeaponArcs } from './weaponArcs';
 import { weaponById, weaponTons } from './shipStats';
+import { cardRepairLockActive, type ShipCardStepState } from './cardSteps';
 
 export type ShipRangeBand = 'tooClose' | 'normal' | 'disadvantage' | 'outOfRange' | 'invalid';
 
@@ -347,6 +348,7 @@ export interface SurvivingSailRudder {
 export function survivingSailRudder(
   build: ShipBuild,
   boxState: Record<string, unknown> | null | undefined,
+  cardState?: ShipCardStepState | null,
 ): SurvivingSailRudder {
   const designSails = Math.max(0, build.sails);
   const designRudders = Math.max(0, build.rudders);
@@ -367,9 +369,11 @@ export function survivingSailRudder(
     if (card.name !== COMPONENT_NAMES.sail && card.name !== COMPONENT_NAMES.rudder) continue;
     const perUnit = /:\d+$/.test(card.key.slice('component:'.length));
     const destroyed = Math.max(0, Number(boxState?.[card.key] ?? 0));
+    const repairing = cardRepairLockActive(cardState, card.key);
 
     if (card.name === COMPONENT_NAMES.sail) {
       sawSail = true;
+      if (repairing) continue;
       if (perUnit) {
         if (destroyed < Math.max(1, card.tons)) sails += 1;
       } else {
@@ -378,9 +382,10 @@ export function survivingSailRudder(
       }
     } else if (perUnit) {
       sawRudder = true;
-      if (destroyed < Math.max(1, card.tons)) rudders += 1;
+      if (!repairing && destroyed < Math.max(1, card.tons)) rudders += 1;
     } else {
       sawRudder = true;
+      if (repairing) continue;
       const survivingTons = Math.max(0, designRudders * rudderMass - destroyed);
       rudders += effectiveRuddersFromTons(designRudders, rudderMass, survivingTons);
     }

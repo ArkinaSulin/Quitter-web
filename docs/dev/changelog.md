@@ -1,5 +1,13 @@
 # QuiTTER Changelog
 
+## Repair box restore via tonnage; repairing cards non-functional incl. Sail/Rudder/Bridge (2026-12-14)
+
+**Files:** src/packages/ships/{lib/{shipRepair.ts,shipCombat.ts,shipAccess.ts,shipManning.ts,shipGround.ts},tests/{shipRepair.test.ts,shipCombat.test.ts}}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx}, docs/dev/{21,changelog}.md
+
+- **Box restore:** new `restoreCardBox(boxState, cardKey, tons)` sets a fully destroyed card (0 intact boxes, even with over-stored destroyed counts) to 1 intact box; partial damage adds one box capped at tons. Repair lock is set only when a box was actually restored and the card has at least one intact box; failed checks leave it destroyed with no repairing state.
+- **Repairing is not usable this turn:** repairing Helm/Bridge are ignored by ship-control/captain helpers; repairing Sail/Rudder count as 0 for `survivingSailRudder`/manning (a repaired 1.5t Rudder with 1 ton intact rounds up to 1 rudder next turn via ceil, 0 while repairing). Destroyed cards never show the repairing marker/Helm-under-repair note and their card functions read `Destroyed.`.
+- Tests and docs updated; no migration.
+
 ## Spelljamming Helmsman action + cumulative Helm slots, Dodge removed, repairing marker fix (2026-12-14)
 
 **Files:** src/packages/ships/{lib/{cardSteps.ts,shipCombat.ts},tests/cardSteps.test.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx}, src/components/ShipRenderer/{ShipComponentCard.tsx,ShipLayout.tsx}, docs/dev/{21,changelog}.md

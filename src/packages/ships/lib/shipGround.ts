@@ -36,7 +36,7 @@ export function shipGroundCapability(ship: ShipRuntime): ShipGroundCapability {
     legsMp += Math.max(0, c.groundMp ?? 0) * count;
   }
   if (legs) return { mp: Math.max(0, legsMp), mcZero: true };
-  const sails = survivingSailRudder(build, ship.boxState).sails;
+  const sails = survivingSailRudder(build, ship.boxState, ship.cardState).sails;
   return { mp: sails > 0 ? Number.POSITIVE_INFINITY : 0, mcZero: false };
 }
 
