@@ -1045,6 +1045,22 @@ hero on the Helm casts Spelljamming +2 on their own wildspace step: 1 Helm actio
 Helm's total rises by `2 x slot cost`. With an NPC Helm, the captain spends 1
 action + 1 Bridge step and the Helm spends 1 Helm step.
 
+**DM runtime card editor.** The DM can right-click any card (component, Hull/
+Deck/Cargo/optional, or weapon) in the Ship Window and choose **Edit card...**
+(non-DM right-click behavior is unchanged). The modal edits this placed ship's
+clicked card only via `build.cardOverrides[cardKey]` (no template/library or
+other-card changes): name, boxes/tons, AC, DT, crew required; for weapons also
+damage, reload steps, current load progress, range/min/max, attacks, max crew
+targets, grapple, ram type and firing arcs (stored in `build.weaponArcs`).
+Overrides are merged by the card-spec readers (`shipWeaponCards`,
+`shipHitCards`, `shipStationCards`, `ShipLayout`); ship-wide derived totals remain
+the original snapshot totals. Box state is edited separately: Destroy card
+(`destroyed = tons`), Fix 1 box, Restore full card (clears repair lock and jam),
+or a direct destroyed-box value. DM edits bypass repairing/kit/check/cost: box
+edits clear `repairLockTurn` and never create a repairing lock, and the card is
+immediately in the state set. Save writes one undoable/replayable `SHIP` command
+(`snapshot`, `boxState`, `cardState`, `reload`); no migration.
+
 Repair is the Hull card's card function. It needs **3 heroes/crew on the Hull
 card** and **one Ship repair kit**. The first **HP-healing** repair of the turn
 rolls `1d8 + best repair bonus` (Str + proficiency, +2 for NPC crew); every later

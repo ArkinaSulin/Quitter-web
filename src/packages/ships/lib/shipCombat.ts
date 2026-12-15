@@ -249,8 +249,25 @@ export function shipWeaponCards(build: ShipBuild): ShipWeaponCard[] {
     if (!key.startsWith('weapon:')) continue;
     const rowId = key.slice('weapon:'.length).replace(/:\d+$/, '');
     const row = build.templateWeapons.find(w => w.id === rowId);
-    const weapon = row ? weaponById(build.weaponsCatalog, row.weaponId) : undefined;
-    if (!weapon) continue;
+    const baseWeapon = row ? weaponById(build.weaponsCatalog, row.weaponId) : undefined;
+    if (!baseWeapon) continue;
+    const ov = build.cardOverrides?.[key];
+    const weapon: ShipWeapon = ov ? {
+      ...baseWeapon,
+      ...(ov.name != null ? { name: ov.name } : {}),
+      ...(ov.damage != null ? { damage: ov.damage } : {}),
+      ...(ov.reloadSteps != null ? { reloadSteps: Math.max(0, Math.floor(ov.reloadSteps)) } : {}),
+      ...(ov.minRange != null ? { minRange: Math.max(0, ov.minRange) } : {}),
+      ...(ov.range != null ? { range: Math.max(0, ov.range) } : {}),
+      ...(ov.maxRange != null ? { maxRange: Math.max(0, ov.maxRange) } : {}),
+      ...(ov.numberOfAttacks != null ? { numberOfAttacks: Math.max(1, Math.floor(ov.numberOfAttacks)) } : {}),
+      ...(ov.maxTargets != null ? { maxTargets: Math.max(0, Math.floor(ov.maxTargets)) } : {}),
+      ...(ov.grapple != null ? { grapple: ov.grapple } : {}),
+      ...(ov.ramType != null ? { ramType: ov.ramType } : {}),
+      ...(ov.ac != null ? { ac: ov.ac } : {}),
+      ...(ov.dt != null ? { dt: ov.dt } : {}),
+      ...(ov.crewRequired != null ? { crew: Math.max(0, ov.crewRequired) } : {}),
+    } : baseWeapon;
     const slot = findCardSlot(build.deckLayout, key);
     cards.push({
       key,
@@ -258,7 +275,7 @@ export function shipWeaponCards(build: ShipBuild): ShipWeaponCard[] {
       region: slot?.region ?? null,
       arcs: slot ? effectiveWeaponArcs(slot.region, build.weaponArcs?.[key]) : [],
       crew: weapon.crew,
-      tons: weaponTons(weapon),
+      tons: ov?.tons != null ? Math.max(1, Math.round(ov.tons)) : weaponTons(weapon),
     });
   }
   return cards;
@@ -301,12 +318,13 @@ export function shipHitCards(build: ShipBuild): ShipHitCard[] {
         case COMPONENT_NAMES.commandBridge: tons = perUnit ? Math.round(component.mass) : Math.round(build.commandBridge * component.mass); break;
         default: tons = Math.round(component.mass); break;
       }
+      const ov = build.cardOverrides?.[key];
       out.push({
         key,
-        name: component.name,
-        tons,
-        ac: component.ac,
-        dt: component.dt,
+        name: ov?.name ?? component.name,
+        tons: ov?.tons != null ? Math.max(1, Math.round(ov.tons)) : tons,
+        ac: ov?.ac ?? component.ac,
+        dt: ov?.dt ?? component.dt,
         safe: !component.hittable,
         kind: 'component',
       });
@@ -318,12 +336,13 @@ export function shipHitCards(build: ShipBuild): ShipHitCard[] {
       const component = componentById(build.components, id);
       if (!component.name) continue;
       const count = parts.length > 1 ? 1 : (build.templateComponents.find(r => r.componentId === id)?.count ?? 1);
+      const ov = build.cardOverrides?.[key];
       out.push({
         key,
-        name: component.name,
-        tons: Math.round(component.mass * count),
-        ac: component.ac,
-        dt: component.dt,
+        name: ov?.name ?? component.name,
+        tons: ov?.tons != null ? Math.max(1, Math.round(ov.tons)) : Math.round(component.mass * count),
+        ac: ov?.ac ?? component.ac,
+        dt: ov?.dt ?? component.dt,
         safe: !component.hittable,
         kind: 'component',
       });

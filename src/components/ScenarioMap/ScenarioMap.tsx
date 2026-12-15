@@ -76,6 +76,8 @@ import {
   cardCommandBonus,
   addHelmSpellSlots,
   helmSpellSlotsUsed,
+  applyShipCardEdit,
+  type ShipCardEdit,
   setCardCommandBonus,
   clearCardCommandBonus,
   shipCaptainHero,
@@ -4517,6 +4519,28 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     await execute('SHIP', subSteps, summary, { verboseMessage: verbose });
     if (approvedNegative) await logNegativeActions(summary, payers);
   }, [shipRuntime, units, myTeam, effectiveIsGM, shipStep, turnNumber, shipMode, execute, addError, logNegativeActions]);
+
+  /** DM runtime card admin edit: spec overrides + box/reload/arc state (undoable SHIP). */
+  const handleEditShipCard = useCallback(async (shipId: string, cardKey: string, edit: ShipCardEdit) => {
+    const ship = shipRuntime.find(s => s.id === shipId);
+    if (!ship || !ship.snapshot) return;
+    if (!effectiveIsGM) { addError('Only the DM can edit ship cards.'); return; }
+    const result = applyShipCardEdit(ship, cardKey, edit);
+    if (!result) return;
+    const text = `${shipDisplayName(ship)}: DM edit card "${result.cardName}"`;
+    const changes: { field: string; from: unknown; to: unknown }[] = [
+      { field: 'snapshot', from: ship.snapshot, to: result.snapshot },
+      { field: 'boxState', from: ship.boxState ?? {}, to: result.boxState },
+      { field: 'cardState', from: ship.cardState ?? {}, to: result.cardState },
+      { field: 'reload', from: ship.reload ?? {}, to: result.reload },
+    ];
+    await execute('SHIP', [{
+      type: 'SHIP',
+      unitId: ship.id,
+      description: text,
+      changes,
+    }], text, { message: text });
+  }, [shipRuntime, effectiveIsGM, execute, addError]);
 
   /**
    * Intelligence captaincy: the captain (a hero on a fully crewed Bridge) awards
@@ -12525,6 +12549,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           onSpelljam={(cardKey, extraHexes) => void handleSpelljam(shipWindow.id, cardKey, extraHexes)}
           onRepair={(cardKey, targetKey, approvedNegative) => void handleRepair(shipWindow.id, cardKey, targetKey, approvedNegative)}
           onStopDrift={(shipId) => void handleStopDrift(shipId)}
+          onEditCard={(cardKey, edit) => void handleEditShipCard(shipWindow.id, cardKey, edit)}
           canEditRoster={effectiveIsGM}
           onAdjustCrew={args => void applyCrewAdjust(shipWindow.id, args)}
         onReviveCrew={(ids, hp) => void handleReviveCrew(shipWindow.id, ids, hp)}

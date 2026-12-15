@@ -122,6 +122,17 @@ export function clearRepairLocks(
   return changed ? out : cardState;
 }
 
+/** Clear one card's repair lock (DM admin card edit). */
+export function clearCardRepairLock(
+  cardState: ShipCardStepState | null | undefined,
+  cardKey: string,
+): ShipCardStepState {
+  const entry = cardState?.[cardKey];
+  if (!entry || entry.repairLockTurn == null) return cardState ?? {};
+  const { repairLockTurn: _unused, ...rest } = entry;
+  return { ...(cardState ?? {}), [cardKey]: rest };
+}
+
 /** Lock a card repaired from destroyed for the rest of the current turn. */
 export function setCardRepairLock(
   cardState: ShipCardStepState | null | undefined,

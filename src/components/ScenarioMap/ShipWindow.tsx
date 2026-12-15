@@ -67,6 +67,8 @@ import { DraggablePanel } from '@/components/shared/DraggablePanel';
 import { Floating } from './Floating';
 import { TEAMS, TEAM_COLORS, type Team } from '@/packages/units';
 import { shipDisplayName } from './shipLabels';
+import { ShipCardEditModal } from './ShipCardEditModal';
+import type { ShipCardEdit } from '@/packages/ships';
 
 export interface BoardedHero {
   id: string;
@@ -144,6 +146,8 @@ export interface ShipWindowProps {
   onRepair: (cardKey: string, targetCardKey?: string | null, approvedNegative?: boolean) => void;
   /** DM: stop a helmless ship's drift by setting speed 0. */
   onStopDrift?: (shipId: string) => void;
+  /** DM runtime card editor. */
+  onEditCard?: (cardKey: string, edit: ShipCardEdit) => void;
   canEditRoster: boolean;
   onAdjustCrew: (args: { ids: string[]; draft: CrewDraft; count: number }) => void;
   onReviveCrew: (ids: string[], hp: number) => void;
@@ -206,6 +210,7 @@ export function ShipWindow({
   onSpelljam,
   onRepair,
   onStopDrift,
+  onEditCard,
   canEditRoster,
   onAdjustCrew,
   onReviveCrew,
@@ -273,6 +278,7 @@ export function ShipWindow({
     capacity: number;
   } | null>(null);
   const cardMenuRef = useRef<HTMLDivElement | null>(null);
+  const [editingCardKey, setEditingCardKey] = useState<string | null>(null);
   const [repairTargetMode, setRepairTargetMode] = useState<{
     cardKey: string;
     damaged: ShipHitCard[];
@@ -1428,13 +1434,17 @@ export function ShipWindow({
               visibleCardKeys={visibleCardKeys}
               onSlotContextMenu={(event, _region, _index, card) => {
                 event.preventDefault();
-                if (!card?.cardKey || (card.crewRequired ?? 0) <= 0) return;
-                if (!canManageCard(card.cardKey)) return;
+                if (!card?.cardKey) return;
+                const crewCap = card.crewRequired ?? 0;
+                if (!isGM) {
+                  if (crewCap <= 0) return;
+                  if (!canManageCard(card.cardKey)) return;
+                }
                 setCardMenu({
                   x: event.clientX,
                   y: event.clientY,
                   cardKey: card.cardKey,
-                  capacity: card.crewRequired,
+                  capacity: crewCap,
                 });
               }}
               onHeroDrop={(heroId, _from, toCardKey, xPct, yPct) => onMoveHeroToken(heroId, toCardKey, xPct, yPct)}
@@ -1479,9 +1489,33 @@ export function ShipWindow({
           >
             Recall crew
           </button>
+          {isGM && onEditCard && (
+            <>
+              <div className="my-1 border-t border-gray-600" />
+              <button
+                type="button"
+                onClick={() => { setCardMenu(null); setEditingCardKey(key); }}
+                className="w-full text-left px-2 py-1.5 text-xs rounded text-amber-200 hover:bg-gray-700"
+              >
+                Edit card...
+              </button>
+            </>
+          )}
         </Floating>
       );
     })()}
+    {editingCardKey && onEditCard && (
+      <ShipCardEditModal
+        ship={ship}
+        cardKey={editingCardKey}
+        onClose={() => setEditingCardKey(null)}
+        onSave={(edit) => {
+          const key = editingCardKey;
+          setEditingCardKey(null);
+          onEditCard(key, edit);
+        }}
+      />
+    )}
     {cardActionConfirm && (
       <div
         className="fixed inset-0 z-[260] grid place-items-center bg-black/60 p-4"

@@ -25,6 +25,7 @@ import {
   ShipTemplateWeapon,
   ShipWeaponArcMap,
   ShipWeapon,
+  ShipRamType,
 } from '@/types/ship';
 
 export const MAX_SHIP_SPEED = 12;
@@ -150,6 +151,26 @@ export interface ShipBuild {
   weaponArcs?: ShipWeaponArcMap;
   /** Transient cargo-simulation mass; falls back to totalMass when absent. */
   performanceMass?: number;
+  /** DM runtime card admin overrides keyed by deck card key (this ship only). */
+  cardOverrides?: Record<string, ShipCardOverride>;
+}
+
+/** Per-card runtime stat overrides (docs/dev/21 DM card editor). */
+export interface ShipCardOverride {
+  name?: string;
+  tons?: number;
+  ac?: number;
+  dt?: number;
+  crewRequired?: number;
+  damage?: string;
+  reloadSteps?: number;
+  minRange?: number;
+  range?: number;
+  maxRange?: number;
+  numberOfAttacks?: number;
+  maxTargets?: number;
+  grapple?: boolean;
+  ramType?: ShipRamType;
 }
 
 // --- Crew -------------------------------------------------------------------

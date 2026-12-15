@@ -26,3 +26,4 @@ export * from './lib/shipDeclaration';
 export * from './lib/shipLocks';
 export * from './lib/shipAutoLoad';
 export * from './lib/shipDrift';
+export * from './lib/shipCardEdit';

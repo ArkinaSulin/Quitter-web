@@ -1,5 +1,12 @@
 # QuiTTER Changelog
 
+## DM runtime card editor (right-click card) (2026-12-15)
+
+**Files:** src/packages/ships/{lib/{shipCardEdit.ts,shipStats.ts,shipCombat.ts,shipStations.ts,cardSteps.ts},tests/shipCardEdit.test.ts,index.ts}, src/components/ScenarioMap/{ShipWindow.tsx,ShipCardEditModal.tsx,ScenarioMap.tsx}, src/components/ShipRenderer/ShipLayout.tsx, docs/dev/{21,changelog}.md
+
+- DM can right-click any card (including weapons/0-crew cards) in the Ship Window and open **Edit card...**: edit this ship/card only (runtime `build.cardOverrides[cardKey]`), including name, boxes/tons, AC, DT, crew required, weapon damage/reload steps/current load progress/ranges/attacks/max targets/grapple/ram type/firing arcs, and box state (set destroyed count, Destroy card, Fix 1 box, Restore full card).
+- DM box edits bypass repairing: clear `repairLockTurn`, no repairing lock; Restore full also clears jam. Save is one undoable/replayable `SHIP` command (`snapshot`, `boxState`, `cardState`, `reload`); non-DM menu unchanged. Tests added; no migration.
+
 ## Repair box restore via tonnage; repairing cards non-functional incl. Sail/Rudder/Bridge (2026-12-14)
 
 **Files:** src/packages/ships/{lib/{shipRepair.ts,shipCombat.ts,shipAccess.ts,shipManning.ts,shipGround.ts},tests/{shipRepair.test.ts,shipCombat.test.ts}}, src/components/ScenarioMap/{ScenarioMap.tsx,ShipWindow.tsx}, docs/dev/{21,changelog}.md

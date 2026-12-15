@@ -655,6 +655,17 @@ export function ShipLayout({
     }
   }
 
+  // DM runtime card overrides (this ship snapshot only).
+  for (const [key, ov] of Object.entries(build.cardOverrides ?? {})) {
+    const card = cards[key];
+    if (!card) continue;
+    if (ov.name != null) card.name = ov.name;
+    if (ov.tons != null) card.tons = Math.max(1, Math.round(ov.tons));
+    if (ov.ac != null) card.ac = ov.ac;
+    if (ov.dt != null) card.dt = ov.dt;
+    if (ov.crewRequired != null) card.crewRequired = Math.max(0, Math.round(ov.crewRequired));
+  }
+
   // Runtime: show the actual occupants (heroes first, then crew), with hollow
   // slots for the remaining crew requirement on limited cards.
   if (occupantsByCard) {

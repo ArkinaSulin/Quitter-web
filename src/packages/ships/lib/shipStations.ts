@@ -73,9 +73,13 @@ export function shipStationCards(build: ShipBuild, options: ShipStationOptions =
   const surviving = survivingSailRudder(build, options.boxState);
   const hitTons = new Map(shipHitCards(build).map(card => [card.key, card.tons]));
   const zeroIfDestroyed = (card: ShipStationCard): ShipStationCard => {
+    const ov = build.cardOverrides?.[card.key];
+    const named = ov?.name != null ? { ...card, name: ov.name } : card;
     const tons = hitTons.get(card.key) ?? 0;
     const destroyed = tons > 0 && Number(options.boxState?.[card.key] ?? 0) >= tons;
-    return destroyed ? { ...card, crewRequired: 0 } : card;
+    if (destroyed) return { ...named, crewRequired: 0 };
+    if (ov?.crewRequired != null) return { ...named, crewRequired: Math.max(0, Math.ceil(ov.crewRequired)) };
+    return named;
   };
 
   const addComponents = (name: string, kind: ShipStationKind, capacity: number) => {
