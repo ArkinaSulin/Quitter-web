@@ -13,6 +13,14 @@ import { arcOfTarget } from '@/packages/primitives';
 import { canMeleeTarget, canRangedTarget } from '@/packages/movement';
 import { isUnitRouted } from '@/packages/morale';
 import { isRangedCapableWeapon } from '@/packages/combat/lib/archerReaction';
+import { rangedEffectiveDistance } from '@/packages/combat/lib/verticalReach';
+
+export interface WallAttackKindOpts {
+  /** Range bonus from effects/auras (only for ranged weapons). */
+  rangeBonus?: number;
+  /** Elevation of the barrier target (for the unified ranged distance). */
+  targetElevation?: number;
+}
 
 export type WallAttackKind = 'melee' | 'ranged' | null;
 
@@ -44,10 +52,11 @@ function nearerHex(attackerHex: Hex, ref: EdgeRef): Hex {
  * ranged arcs.
  */
 export function wallAttackKind(
-  attacker: Pick<Unit, 'hex' | 'facing' | 'currentFormation' | 'isHero'>,
+  attacker: Pick<Unit, 'hex' | 'facing' | 'currentFormation' | 'isHero'> & { elevation?: number },
   ref: EdgeRef,
   weapon: WallWeapon | null | undefined,
   form?: Formation | null,
+  opts?: WallAttackKindOpts,
 ): WallAttackKind {
   if (!weapon) return null;
   const onEdge =
@@ -67,7 +76,12 @@ export function wallAttackKind(
   if (!isRangedCapableWeapon({ range, maxRange })) return null;
   const nearer = nearerHex(attacker.hex, ref);
   if (!canRangedTarget(form, arcOfTarget(attacker.hex, attacker.facing, nearer))) return null;
-  return hexDistance(attacker.hex, nearer) <= maxRange ? 'ranged' : null;
+  const effectiveDist = rangedEffectiveDistance(
+    hexDistance(attacker.hex, nearer),
+    attacker.elevation ?? 0,
+    opts?.targetElevation ?? 0,
+  );
+  return effectiveDist <= maxRange + (opts?.rangeBonus ?? 0) ? 'ranged' : null;
 }
 
 export interface WallAttackResult extends WallDamageResult {

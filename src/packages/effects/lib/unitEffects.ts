@@ -221,6 +221,36 @@ export function attackRollFlags(unit: Unit | null | undefined): AttackRollFlags 
   };
 }
 
+/** Named sources for each attack-roll flag (one entry per distinct effect name). */
+export interface AttackRollFlagSources {
+  advantage: string[];
+  disadvantage: string[];
+  grantAdvantage: string[];
+  grantDisadvantage: string[];
+}
+
+export function attackRollFlagSources(unit: Unit | null | undefined): AttackRollFlagSources {
+  const out: AttackRollFlagSources = { advantage: [], disadvantage: [], grantAdvantage: [], grantDisadvantage: [] };
+  const add = (arr: string[], label: string) => {
+    if (label && !arr.includes(label)) arr.push(label);
+  };
+  const fallback: Record<string, string> = {
+    advantage: 'advantage effect',
+    disadvantage: 'disadvantage effect',
+    grant_advantage: 'target grants advantage',
+    grant_disadvantage: 'target grants disadvantage',
+  };
+  for (const e of unit?.effects ?? []) {
+    const raw = (e.name && e.name.trim()) || '';
+    const label = raw && raw !== e.kind ? raw : fallback[e.kind] ?? e.kind;
+    if (e.kind === 'advantage') add(out.advantage, label);
+    else if (e.kind === 'disadvantage') add(out.disadvantage, label);
+    else if (e.kind === 'grant_advantage') add(out.grantAdvantage, label);
+    else if (e.kind === 'grant_disadvantage') add(out.grantDisadvantage, label);
+  }
+  return out;
+}
+
 /** Saving-throw roll flags: advantage/disadvantage from the carrier's effects. */
 export interface SaveRollFlags {
   advantage: boolean;

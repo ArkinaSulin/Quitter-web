@@ -58,6 +58,15 @@ describe('verboseMessages', () => {
       const dis = [atk({ roll: 4, dicePair: [4, 20], rollMode: 'disadvantage' })];
       expect(formatAttackRolls(dis, 3, 12)).toBe('[dis] {D20+3 vs 12: (4,20)}');
     });
+
+    it('uses a named verbose roll tag listing every source', () => {
+      const dis = [atk({ roll: 4, dicePair: [4, 20], rollMode: 'disadvantage' })];
+      expect(formatAttackRolls(dis, 3, 12, '[dis: long range + indirect shot]'))
+        .toBe('[dis: long range + indirect shot] {D20+3 vs 12: (4,20)}');
+      const cancelled = [atk({ roll: 12 })];
+      expect(formatAttackRolls(cancelled, 3, 12, '[adv: High Ground | dis: long range -> normal]'))
+        .toBe('[adv: High Ground | dis: long range -> normal] {D20+3 vs 12: 12}');
+    });
   });
 
   describe('formatHitCritRolls', () => {
@@ -192,6 +201,11 @@ describe('verboseMessages', () => {
     it('a natural 1 misses and a natural 20 hits', () => {
       expect(formatWarMachineToHit([1, 20], 0, 99))
         .toBe('2 attacks {D20+0 vs AC 99 (ignores armour & shield): 1,20} -> 1 hit');
+    });
+
+    it('prefixes the named roll-mode tag when supplied', () => {
+      expect(formatWarMachineToHit([7, 12], 5, 15, '[dis: long range]'))
+        .toBe('[dis: long range] 2 attacks {D20+5 vs AC 15 (ignores armour & shield): 7,12} -> 1 hit');
     });
   });
 });

@@ -122,6 +122,25 @@ describe('canReactWithWeapon', () => {
     // Mover due east from facing 0 = flank (arc blocks it).
     expect(canReactWithWeapon(archer, mover, shortbow, 0, openOrder)).toBe(false);
   });
+
+  it('uses the same vertical effective distance as normal ranged attacks', () => {
+    // Target 20 ft below: horizontal 3 - 2 = effective 1 <= range 2.
+    const highArcher = makeUnit({ hex: h(0, 0), facing: 0, elevation: 20 });
+    const lowMover = makeUnit({ id: 'm', team: 'blue', hex: h(3, 0), elevation: 0 });
+    expect(canReactWithWeapon(highArcher, lowMover, shortbow)).toBe(true);
+    // Target 20 ft above: horizontal 1 + 2 = effective 3 > range 2.
+    const lowArcher = makeUnit({ hex: h(0, 0), facing: 0, elevation: 0 });
+    const highMover = makeUnit({ id: 'm', team: 'blue', hex: h(1, 0), elevation: 20 });
+    expect(canReactWithWeapon(lowArcher, highMover, shortbow)).toBe(false);
+  });
+
+  it('Phalanx and Shield Wall cannot reaction-fire', () => {
+    const phalanx = { name: 'Phalanx', ranged_target_arcs: ['front'] } as any;
+    const shieldWall = { name: 'Shield Wall', ranged_target_arcs: ['front'] } as any;
+    const frontMover = makeUnit({ id: 'm', team: 'blue', hex: h(0, -2) });
+    expect(canReactWithWeapon(archer, frontMover, shortbow, 0, phalanx)).toBe(false);
+    expect(canReactWithWeapon(archer, frontMover, shortbow, 0, shieldWall)).toBe(false);
+  });
 });
 
 describe('findEligibleReactionArchers', () => {

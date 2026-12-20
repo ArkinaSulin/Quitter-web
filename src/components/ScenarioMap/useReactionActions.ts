@@ -10,7 +10,7 @@ import { resolveCombatSequence, wallCoverAgainst } from '@/packages/combat';
 import { applyFormationChange, formationOrgLevels, canAdoptFormation } from '@/packages/movement';
 import { getFormationModifier, getFormationMultiplier, getRowCapacity, getVisualDotsPerRow, computeEffectiveMovement, effectiveAc, heroAuraBonus } from '@/packages/units';
 import { attackDirection, arcOfTarget } from '@/packages/primitives';
-import { isRangedCapableWeapon, reactionMovePool, findEligibleReactionArchers, canReactWithWeapon, eligibleReactionWeaponIndex, defaultAttackWeaponIndex, protectedHeroHost, inHostRearCone } from '@/packages/combat';
+import { isRangedCapableWeapon, reactionMovePool, findEligibleReactionArchers, canReactWithWeapon, eligibleReactionWeaponIndex, defaultAttackWeaponIndex, protectedHeroHost, inHostRearCone, rangedEffectiveDistance } from '@/packages/combat';
 import { canRangedTarget } from '@/packages/movement';
 import { hasLineOfSight } from '@/packages/combat';
 import { parseWeapons, damageDiceCount, withDamageDiceCount, Weapon } from '@/packages/units';
@@ -216,7 +216,7 @@ export function useReactionActions(deps: ReactionActionsDeps) {
       setReactionMode(null);
       return;
     }
-    const dist = hexDistance(liveArcher.hex, mover.hex);
+    const dist = rangedEffectiveDistance(hexDistance(liveArcher.hex, mover.hex), liveArcher.elevation ?? 0, mover.elevation ?? 0);
     if (dist > weapon.range + rangeBonus) {
       addMessage(`${mover.unitName} is out of reaction range now - reaction shot lost`);
       setReactionMode(null);
@@ -283,7 +283,7 @@ export function useReactionActions(deps: ReactionActionsDeps) {
     }
     const rollNote = outcome.firstStrikeRoll.note;
     const desc = `${archer.unitName} reaction shot at ${mover.unitName} - ${outcome.firstStrikeAttacks.length} attacks${rollNote}, ${hits} hits, ${outcome.firstStrikeDamage} damage (${troopsKilled} troops)`;
-    const msg = `${archer.unitName} reaction shot at ${mover.unitName} - ${outcome.firstStrikeAttacks.length} attacks${rollNote}${formatStrikeDetail(outcome.firstStrikeAttacks, weapon.attackBonus + formationAtkMod, effectiveAc(mover, formationsMap[mover.currentFormation] ?? null, attackDirection(archer.hex, mover.hex, mover.facing), true, wallCoverAgainst(walls, archer.hex, mover.hex, true), moverBonus.ac), weapon.damageDice, false, outcome.firstStrikeDamage)} (${troopsKilled} troops)`;
+    const msg = `${archer.unitName} reaction shot at ${mover.unitName} - ${outcome.firstStrikeAttacks.length} attacks${rollNote}${formatStrikeDetail(outcome.firstStrikeAttacks, weapon.attackBonus + formationAtkMod, effectiveAc(mover, formationsMap[mover.currentFormation] ?? null, attackDirection(archer.hex, mover.hex, mover.facing), true, wallCoverAgainst(walls, archer.hex, mover.hex, true), moverBonus.ac), weapon.damageDice, false, outcome.firstStrikeDamage, outcome.firstStrikeRoll.verboseTag)} (${troopsKilled} troops)`;
     await execute('ARCHER_REACTION', subSteps, desc, { verboseMessage: msg });
     // A reaction hit is an attack - it can break the mover's morale into a rout.
     const moverKilled = newHp <= 0;
@@ -482,7 +482,7 @@ export function useReactionActions(deps: ReactionActionsDeps) {
       formationsMap[archer.currentFormation] ?? null,
     );
     const weapon = parseWeapons(archer.weaponString || '')[weaponIdx];
-    const dist = hexDistance(archer.hex, target.hex);
+    const dist = rangedEffectiveDistance(hexDistance(archer.hex, target.hex), archer.elevation ?? 0, target.elevation ?? 0);
     if (archer.deployedWarMachine || !weapon || weapon.warMachine || !isRangedCapableWeapon(weapon)) {
       addMessage(`${archer.unitName} has no usable ranged weapon for a reaction shot`);
       return;

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   canMeleeTarget,
   canRangedTarget,
+  formationAllowsRangedWeapons,
   getThreatMode,
   getRetaliationMode,
   canFormationCharge,
@@ -61,6 +62,21 @@ describe('formationRules', () => {
     expect(canRangedTarget(routed, 'front')).toBe(false);
     expect(canRangedTarget(scattered, 'front')).toBe(true);
     expect(canRangedTarget(formed, 'front')).toBe(true);
+  });
+
+  it('Phalanx and Shield Wall cannot use ranged weapons at all', () => {
+    const phalanx = form({ name: 'Phalanx' });
+    const shieldWall = form({ name: 'Shield Wall' });
+    expect(formationAllowsRangedWeapons(phalanx)).toBe(false);
+    expect(formationAllowsRangedWeapons(shieldWall)).toBe(false);
+    expect(formationAllowsRangedWeapons('Phalanx')).toBe(false);
+    expect(formationAllowsRangedWeapons('Shield Wall')).toBe(false);
+    expect(formationAllowsRangedWeapons(formed)).toBe(true);
+    expect(formationAllowsRangedWeapons('Scattered')).toBe(true);
+    expect(canRangedTarget(phalanx, 'front')).toBe(false);
+    expect(canRangedTarget(shieldWall, 'front')).toBe(false);
+    // Even if the DB row still had arcs, the helper blocks them.
+    expect(canRangedTarget(form({ name: 'Phalanx', ranged_target_arcs: ['front'] }), 'front')).toBe(false);
   });
 
   it('getThreatMode returns normal / double / none per arc', () => {

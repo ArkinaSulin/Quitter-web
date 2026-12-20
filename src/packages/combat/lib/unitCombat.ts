@@ -5,11 +5,12 @@ import { getSetting } from '@/packages/infra';
 import { getRowCapacityBase, effectiveAc, acVsWarMachine } from '@/packages/units';
 import { attackDirection } from '@/packages/primitives';
 import { arcOf, frontArcIndices, hexDirIndex } from '@/packages/primitives';
-import { attackRollFlags, AttackRollFlags } from '@/packages/effects';
+import { attackRollFlags, attackRollFlagSources, AttackRollFlags, AttackRollFlagSources } from '@/packages/effects';
 import { Walls, WallRollFlags, meleeWallAc, wallBetween } from '@/packages/movement';
 import { hexEnteringFrom } from '@/packages/primitives';
 import { clampDamage, rollAppliedDamage, rollDamageDetailed, rollDamage, rollD20 } from '@/packages/primitives';
 import type { DamageRoll } from '@/packages/primitives';
+import { rangedEffectiveDistance } from './verticalReach';
 
 // The damage parser now lives in `damage.ts`; re-exported here so existing
 // imports/tests keep working.
@@ -87,12 +88,17 @@ export type RollMode = 'normal' | 'advantage' | 'disadvantage';
 export interface RollModeInput {
   /** The acting unit's own `advantage` effect. */
   attackerAdvantage?: boolean;
+  /** Named sources for the acting unit's advantage (falls back to a generic label). */
+  attackerAdvantageSources?: string[];
   /** The acting unit's own `disadvantage` effect. */
   attackerDisadvantage?: boolean;
+  attackerDisadvantageSources?: string[];
   /** The target's `grant_advantage` effect. */
   targetAdvantage?: boolean;
+  targetAdvantageSources?: string[];
   /** The target's `grant_disadvantage` effect. */
   targetDisadvantage?: boolean;
+  targetDisadvantageSources?: string[];
   /** The weapon's long-range band (beyond `range`, within `maxRange`). */
   rangeDisadvantage?: boolean;
   /** Another unit (friendly or hostile) stands on the shot line - an indirect shot. */
@@ -105,33 +111,52 @@ export interface RollModeResult {
   disadvantage: boolean;
   /** Both an advantage and a disadvantage source were present (cancelled). */
   cancelled: boolean;
+  /** Named advantage sources (generic fallback when a caller supplied only booleans). */
+  advantageSources: string[];
+  /** Named disadvantage sources. */
+  disadvantageSources: string[];
   /** Short cause note for the chat message ('' when the roll is normal). */
   note: string;
+  /** Verbose tag listing every source, including cancelled advantage/disadvantage pairs. */
+  verboseTag: string;
 }
 
 /**
  * Combine every advantage/disadvantage source for one attack. D&D 5e: any number
  * of advantage sources cancels any number of disadvantage sources (and vice
- * versa) - the roll is then normal. `note` records WHY for the message log.
+ * versa) - the roll is then normal. Both `note` and `verboseTag` list ALL named
+ * sources, including both sides of a cancelled roll.
  */
 export function combatRollMode(input: RollModeInput): RollModeResult {
   const adv: string[] = [];
   const dis: string[] = [];
-  if (input.attackerAdvantage) adv.push('advantage effect');
-  if (input.targetAdvantage) adv.push('target grants advantage');
-  if (input.attackerDisadvantage) dis.push('disadvantage effect');
-  if (input.targetDisadvantage) dis.push('target grants disadvantage');
-  if (input.rangeDisadvantage) dis.push('long range');
-  if (input.losDisadvantage) dis.push('indirect shot');
+  const addAll = (target: string[], sources: string[] | undefined, fallback: string) => {
+    const list = sources && sources.length > 0 ? sources : [fallback];
+    for (const s of list) if (s && !target.includes(s)) target.push(s);
+  };
+  if (input.attackerAdvantage) addAll(adv, input.attackerAdvantageSources, 'advantage effect');
+  if (input.targetAdvantage) addAll(adv, input.targetAdvantageSources, 'target grants advantage');
+  if (input.attackerDisadvantage) addAll(dis, input.attackerDisadvantageSources, 'disadvantage effect');
+  if (input.targetDisadvantage) addAll(dis, input.targetDisadvantageSources, 'target grants disadvantage');
+  if (input.rangeDisadvantage) addAll(dis, undefined, 'long range');
+  if (input.losDisadvantage) addAll(dis, undefined, 'indirect shot');
   const advantage = adv.length > 0;
   const disadvantage = dis.length > 0;
   const cancelled = advantage && disadvantage;
   const mode: RollMode = advantage && !disadvantage ? 'advantage' : disadvantage && !advantage ? 'disadvantage' : 'normal';
   let note = '';
-  if (cancelled) note = ` (${adv.join(' + ')} cancelled by ${dis.join(' + ')} - normal roll)`;
-  else if (mode === 'advantage') note = ` (advantage - ${adv.join(' + ')})`;
-  else if (mode === 'disadvantage') note = ` (disadvantage - ${dis.join(' + ')})`;
-  return { mode, advantage, disadvantage, cancelled, note };
+  let verboseTag = '';
+  if (cancelled) {
+    note = ` (${adv.join(' + ')} cancelled by ${dis.join(' + ')} - normal roll)`;
+    verboseTag = `[adv: ${adv.join(' + ')} | dis: ${dis.join(' + ')} -> normal]`;
+  } else if (mode === 'advantage') {
+    note = ` (advantage - ${adv.join(' + ')})`;
+    verboseTag = `[adv: ${adv.join(' + ')}]`;
+  } else if (mode === 'disadvantage') {
+    note = ` (disadvantage - ${dis.join(' + ')})`;
+    verboseTag = `[dis: ${dis.join(' + ')}]`;
+  }
+  return { mode, advantage, disadvantage, cancelled, advantageSources: adv, disadvantageSources: dis, note, verboseTag };
 }
 
 export interface SingleAttackResult {
@@ -340,6 +365,8 @@ export interface AttackerHeroProfile {
   /** The hero's own attack-roll flag effects. */
   advantage?: boolean;
   disadvantage?: boolean;
+  advantageSources?: string[];
+  disadvantageSources?: string[];
 }
 
 /**
@@ -467,10 +494,10 @@ export function resolveCombatSequence(
   const attackDist = hexDistance(attacker.hex, defender.hex);
   const attackRange = attackerWeapon.range ?? 1;
   const attackMaxRange = attackerWeapon.maxRange ?? attackRange;
-  // The band uses the vertical-adjusted distance (climb extends it; downhill
-  // shortens it), while the reach cap is enforced by the caller.
-  const bandDist = rangedEffectiveDist ?? attackDist;
-  const rangeDisadvantage = bandDist > attackRange && attackDist <= attackMaxRange;
+  // The ONE vertical-adjusted effective distance (up adds, down subtracts, min
+  // 1) is used for both the reach cap and the long-range band.
+  const bandDist = rangedEffectiveDist ?? rangedEffectiveDistance(attackDist, attacker.elevation ?? 0, defender.elevation ?? 0);
+  const rangeDisadvantage = bandDist > attackRange && bandDist <= attackMaxRange;
 
   // Directional formation AC: a formation gives no AC bonus from the REAR
   // (uniform rule); shields are 360deg and stay in `baselineAc`. The shield drops
@@ -510,33 +537,67 @@ export function resolveCombatSequence(
   // Attack-roll modes (effect-driven advantage/disadvantage + the long-range
   // band). Computed PER ATTACKER: whoever strikes rolls their own flag effects
   // against the target's grant effects. Any advantage cancels any disadvantage.
-  const attackerFlags: AttackRollFlags = mergeRollFlags(attackRollFlags(attacker), wallRollFlags(walls, defender.hex, attacker.hex, isRanged));
-  const defenderFlags: AttackRollFlags = mergeRollFlags(attackRollFlags(defender), wallRollFlags(walls, attacker.hex, defender.hex, isRanged));
-  const modeAgainst = (acting: AttackRollFlags, target: AttackRollFlags, rangeDis: boolean, losDis: boolean): RollModeResult =>
+  const attackerWallFlags = wallRollFlags(walls, defender.hex, attacker.hex, isRanged);
+  const defenderWallFlags = wallRollFlags(walls, attacker.hex, defender.hex, isRanged);
+  const attackerFlags: AttackRollFlags = mergeRollFlags(attackRollFlags(attacker), attackerWallFlags);
+  const defenderFlags: AttackRollFlags = mergeRollFlags(attackRollFlags(defender), defenderWallFlags);
+  const mergeSources = (base: AttackRollFlagSources, wall: WallRollFlags): AttackRollFlagSources => {
+    const out: AttackRollFlagSources = {
+      advantage: [...base.advantage],
+      disadvantage: [...base.disadvantage],
+      grantAdvantage: [...base.grantAdvantage],
+      grantDisadvantage: [...base.grantDisadvantage],
+    };
+    const add = (arr: string[], on: boolean) => { if (on && !arr.includes('barrier face')) arr.push('barrier face'); };
+    add(out.advantage, wall.advantage);
+    add(out.disadvantage, wall.disadvantage);
+    add(out.grantAdvantage, wall.grantAdvantage);
+    add(out.grantDisadvantage, wall.grantDisadvantage);
+    return out;
+  };
+  const attackerSources = mergeSources(attackRollFlagSources(attacker), attackerWallFlags);
+  const defenderSources = mergeSources(attackRollFlagSources(defender), defenderWallFlags);
+  const modeAgainst = (
+    acting: AttackRollFlags,
+    target: AttackRollFlags,
+    actingSources: AttackRollFlagSources,
+    targetSources: AttackRollFlagSources,
+    rangeDis: boolean,
+    losDis: boolean,
+  ): RollModeResult =>
     combatRollMode({
       attackerAdvantage: acting.advantage,
+      attackerAdvantageSources: actingSources.advantage,
       attackerDisadvantage: acting.disadvantage,
+      attackerDisadvantageSources: actingSources.disadvantage,
       targetAdvantage: target.grantAdvantage,
+      targetAdvantageSources: targetSources.grantAdvantage,
       targetDisadvantage: target.grantDisadvantage,
+      targetDisadvantageSources: targetSources.grantDisadvantage,
       rangeDisadvantage: rangeDis,
       losDisadvantage: losDis,
     });
   // The attacker's own ranged band / indirect shot only apply when the ATTACKER
   // strikes/retaliates - never to the defender's counter-blow.
   const firstStrikeRoll = strikerFirst === 'attacker'
-    ? modeAgainst(attackerFlags, defenderFlags, rangeDisadvantage, indirectShot)
-    : modeAgainst(defenderFlags, attackerFlags, false, false);
+    ? modeAgainst(attackerFlags, defenderFlags, attackerSources, defenderSources, rangeDisadvantage, indirectShot)
+    : modeAgainst(defenderFlags, attackerFlags, defenderSources, attackerSources, false, false);
   const retaliationRoll = strikerFirst === 'attacker'
-    ? modeAgainst(defenderFlags, attackerFlags, false, false)
-    : modeAgainst(attackerFlags, defenderFlags, rangeDisadvantage, indirectShot);
+    ? modeAgainst(defenderFlags, attackerFlags, defenderSources, attackerSources, false, false)
+    : modeAgainst(attackerFlags, defenderFlags, attackerSources, defenderSources, rangeDisadvantage, indirectShot);
+  const heroBandDist = rangedEffectiveDistance(attackDist, attacker.elevation ?? 0, defender.elevation ?? 0);
   const attackerHeroRoll: RollModeResult | null = attackerHero
     ? combatRollMode({
         attackerAdvantage: !!attackerHero.advantage,
+        attackerAdvantageSources: attackerHero.advantageSources,
         attackerDisadvantage: !!attackerHero.disadvantage,
+        attackerDisadvantageSources: attackerHero.disadvantageSources,
         targetAdvantage: defenderFlags.grantAdvantage,
+        targetAdvantageSources: defenderSources.grantAdvantage,
         targetDisadvantage: defenderFlags.grantDisadvantage,
-        // The hero rolls at ITS OWN weapon bands (the host's range doesn't apply).
-        rangeDisadvantage: attackDist > attackerHero.range && attackDist <= attackerHero.maxRange,
+        targetDisadvantageSources: defenderSources.grantDisadvantage,
+        // The hero rolls at ITS OWN weapon bands and the same effective distance.
+        rangeDisadvantage: heroBandDist > attackerHero.range && heroBandDist <= attackerHero.maxRange,
         losDisadvantage: indirectShot,
       })
     : null;

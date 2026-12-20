@@ -13,6 +13,14 @@ import { canMeleeTarget, canRangedTarget } from '@/packages/movement';
 import { isUnitRouted } from '@/packages/morale';
 import { isRangedCapableWeapon } from '@/packages/combat/lib/archerReaction';
 import { templateDoorMax, instanceDoorMax } from '@/packages/movement';
+import { rangedEffectiveDistance } from '@/packages/combat/lib/verticalReach';
+
+export interface HexStructureAttackKindOpts {
+  /** Range bonus from effects/auras (only for ranged weapons). */
+  rangeBonus?: number;
+  /** Elevation of the structure target (for the unified ranged distance). */
+  targetElevation?: number;
+}
 
 export type HexStructureAttackKind = 'melee' | 'ranged' | null;
 
@@ -30,10 +38,11 @@ export interface HexStructureWeapon {
  * formation's ranged arcs.
  */
 export function hexStructureAttackKind(
-  attacker: Pick<Unit, 'hex' | 'facing' | 'currentFormation' | 'isHero'>,
+  attacker: Pick<Unit, 'hex' | 'facing' | 'currentFormation' | 'isHero'> & { elevation?: number },
   target: Hex,
   weapon: HexStructureWeapon | null | undefined,
   form?: Formation | null,
+  opts?: HexStructureAttackKindOpts,
 ): HexStructureAttackKind {
   if (!weapon) return null;
   const dist = hexDistance(attacker.hex, target);
@@ -47,7 +56,8 @@ export function hexStructureAttackKind(
   const maxRange = Math.max(range, weapon.maxRange ?? range);
   if (!isRangedCapableWeapon({ range, maxRange })) return null;
   if (!canRangedTarget(form, arcOfTarget(attacker.hex, attacker.facing, target))) return null;
-  return dist <= maxRange ? 'ranged' : null;
+  const effectiveDist = rangedEffectiveDistance(dist, attacker.elevation ?? 0, opts?.targetElevation ?? 0);
+  return effectiveDist <= maxRange + (opts?.rangeBonus ?? 0) ? 'ranged' : null;
 }
 
 /** Max door HP of a template (null door defaults to maxHp). */

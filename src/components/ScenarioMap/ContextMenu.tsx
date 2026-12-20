@@ -6,7 +6,7 @@ import { Unit, getOrganizationLevel, Formation } from '@/types/gameProtocol';
 import { areHexesAdjacent, isUnitRouted } from '@/packages/morale';
 import { parseWeapons, formatWeaponDisplay, weaponTypePrefix, isWarMachineUnit, warMachineTurnActionCost, canUnitUseWeapon, warMachineDeployBlocker } from '@/packages/units';
 import { chargeStanceFor } from '@/packages/combat';
-import { canFly, canAdoptFormation } from '@/packages/movement';
+import { canFly, canAdoptFormation, formationAllowsRangedWeapons } from '@/packages/movement';
 import { getSetting } from '@/packages/infra';
 import { TEAM_COLORS } from '@/packages/units';
 import { Floating } from './Floating';
@@ -498,7 +498,12 @@ export function ContextMenu({
       {/* Weapons - deployed war machines can only use the war-machine weapon;
           unit form cannot use a war-machine weapon. */}
       {weapons.length > 0 && (() => {
-        const visibleWeapons = weapons.map((w, idx) => ({ w, idx })).filter(({ w }) => canUnitUseWeapon(unit, w));
+        const visibleWeapons = weapons.map((w, idx) => ({ w, idx }))
+          .filter(({ w }) => canUnitUseWeapon(unit, w))
+          .filter(({ w }) => {
+            const ranged = (w.range ?? 1) > 1 || (w.maxRange ?? 1) > 1 || (w.magicDimension ?? 0) > 0;
+            return !ranged || formationAllowsRangedWeapons(unit.currentFormation);
+          });
         const active = visibleWeapons.find(x => x.idx === selectedWeapon)?.w;
         return (
           <>

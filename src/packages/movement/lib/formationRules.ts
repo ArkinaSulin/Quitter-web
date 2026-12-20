@@ -59,9 +59,21 @@ export function canMeleeTarget(form: Formation | null | undefined, arc: Arc): bo
   return arcsContain(form.melee_target_arcs, arc);
 }
 
+/**
+ * May a unit in this formation use ranged-capable weapons at all?
+ * Phalanx and Shield Wall cannot - no space to wield them (not even thrown
+ * daggers or javelins). All other formations may.
+ */
+export function formationAllowsRangedWeapons(form: Formation | string | null | undefined): boolean {
+  const name = typeof form === 'string' ? form : form?.name;
+  if (!name) return true;
+  return name !== 'Phalanx' && name !== 'Shield Wall';
+}
+
 /** Arcs a unit in this formation may target with ranged attacks. */
 export function canRangedTarget(form: Formation | null | undefined, arc: Arc): boolean {
   if (!form) return true;
+  if (!formationAllowsRangedWeapons(form)) return false;
   return arcsContain(form.ranged_target_arcs, arc);
 }
 

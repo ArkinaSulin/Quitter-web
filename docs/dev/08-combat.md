@@ -56,7 +56,13 @@ structure, an edge wall, or a hex gate/tower:
   attackable by **any** formation — the zero horizontal delta resolves to
   `front`. It *is* a kill zone/ZoC when the upper unit is an actually-airborne
   formed flyer (≤10 ft down); see `07` "Zone of control (universal rule)".
-- Ranged attacks use the formation's `ranged_target_arcs` (`arcOfTarget`).
+- Ranged attacks use the formation's `ranged_target_arcs` (`arcOfTarget`):
+  **Open Order and Close Order** shoot only into their **120deg front cone**;
+  **Phalanx and Shield Wall cannot use ranged weapons at all** - no space to
+  wield them, not even thrown daggers or javelins (`formationAllowsRangedWeapons`;
+  `ranged_target_arcs = '{}'`); **Scattered** and **Hero** shoot in any arc;
+  **Routed** cannot shoot. A protected (back-attached) hero attacking or reacting
+  on its own uses its host's rear cone.
 
 The **kill zone** (used by morale threat, the AGR penalty and the adjacent
 point-blank melee decision) is the *same* shape as the ZoC — front-2 at the
@@ -340,19 +346,36 @@ Consumers: `resolveCombatSequence` takes per-side `attackerBonus`/`defenderBonus
 damage flows `executeAttacks` → `rollAppliedDamage(flatBonus)`. Saves add the aura
 in `troopSaveTotal` (effect DoT/entry) and `useCastActions` (spells).
 
-**Range bands**: `dist ≤ range` full effect · `range < dist ≤ maxRange` =
-**disadvantage** (roll two D20, take the lower; a crit needs the taken roll to
-be 20) · `dist > maxRange` = out of range (hard block). The band is a
-disadvantage source in the unified roll mode below.
+**Ranged distance (one rule, vertical included)**: `effectiveDistance = max(1,
+horizontalDistance + upHex − downHex)` where each 10 ft of elevation difference
+counts as 1 hex (target higher adds +1 per 10 ft; target lower subtracts 1 per
+10 ft; floor 1). The SAME value is used for the reach cap (`> maxRange` = out of
+range) and the range bands: `effectiveDistance <= range` full effect;
+`range < effectiveDistance <= maxRange` = **disadvantage** (roll two D20, take
+the lower; a crit needs the taken roll to be 20). Shooting up can push a shot out
+of reach or into disadvantage; shooting down can shorten the distance, remove
+disadvantage, and extend maximum reach. **Range bonuses** from effects/tower/zone
+auras apply to both `range` and `maxRange` for ranged weapons (`maxRange > 1`) -
+this propagates to bows/thrown weapons, single-target and area magic, and war
+machines. Reactions use `effectiveDistance` against the weapon's normal `range`
+only (no maxRange/long-range band). A front-attached hero's own volley uses the
+same `effectiveDistance` with its own weapon bands. The band is a disadvantage
+source in the unified roll mode below.
 
 **Roll mode** (`combatRollMode`): a d20 attack roll can be `normal`, `advantage`
 (two D20, take the higher) or `disadvantage` (take the lower). Sources are the
 acting unit's own `advantage`/`disadvantage` effects, the target's
-`grant_advantage`/`grant_disadvantage` effects (see `10`), and the long-range
-band. **Any advantage cancels any disadvantage regardless of count** → normal.
-The mode is recomputed per attacker (retaliation uses the retaliator's own flags
-+ the first striker's grants; a front-attached hero's volley uses the hero's own
-flags). Messages state the cause and verbose prints the `[adv]`/`[dis]` pair.
+`grant_advantage`/`grant_disadvantage` effects (see `10`), barrier/wall-face
+roll flags, the long-range band and indirect shot. **Any advantage cancels any
+disadvantage regardless of count** -> normal. The mode is recomputed per attacker
+(retaliation uses the retaliator's own flags + the first striker's grants; a
+front-attached hero's volley uses the hero's own flags). Every source is tracked
+by **name** (`advantageSources`/`disadvantageSources`); messages state the cause,
+and verbose attack lines print a named tag listing **all** sources - including
+both sides of a cancelled pair - e.g.
+`[dis: long range + indirect shot] {D20+5 vs 14: (18,7)}` or
+`[adv: High Ground | dis: Shaken + long range -> normal] {D20+5 vs 14: 12}`.
+War-machine bombardment verbose lines carry the same tag.
 
 ## Attached heroes take damage
 
@@ -598,13 +621,17 @@ place. A pursuit's own move never provokes. Setting OFF disables all of it.
 When any unit finishes a MOVE, eligible **archers of the opposing alliance**
 with an unused reaction and a ranged weapon may fire:
 `findEligibleReactionArchers` (archer reaction logic in `combat/archerReaction.ts`).
-Archer within `range` of the mover's landing hex (and, for formed formations, in
-the archer's **front cone** — `arcOfTarget`); mover hidden/deleted/routed
-excluded. **Lone and front-attached heroes can** react (a front hero's bow is
-drawn on its host's token and clicked there), and a **back-attached (protected)**
-hero may react **only into its host's rear cone** (`protectedHero.inHostRearCone`;
-its bow likewise shows on its sub-token). Owner of the archer clicks the blinking
-bow → reaction mode locks the actor, which **persistently highlights the mover**.
+The archer must be able to use ranged weapons in its formation (Phalanx and
+Shield Wall never can), and the mover's landing hex must be within the weapon's
+normal `range` using the **effectiveDistance** rule above (each 10 ft of
+elevation difference = 1 hex; reaction has no maxRange/long-range band), and in
+the archer's ranged arc (formed Open Order / Close Order: front cone; Scattered /
+Hero: any arc); mover hidden/deleted/routed excluded. **Lone and front-attached
+heroes can** react (a front hero's bow is drawn on its host's token and clicked
+there), and a **back-attached (protected)** hero may react **only into its host's
+rear cone** (`protectedHero.inHostRearCone`; its bow likewise shows on its
+sub-token). Owner of the archer clicks the blinking bow → reaction mode locks
+the actor, which **persistently highlights the mover**.
 
 A reaction **only ever targets the unit that moved** (`reactionMode.moverId`,
 refreshed to the *latest* mover on each eligible move) — dragging onto any other

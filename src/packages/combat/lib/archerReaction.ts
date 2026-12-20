@@ -5,10 +5,11 @@ import { isUnitRouted } from '@/packages/morale';
 import { isHostile } from '@/packages/primitives';
 import { isProtectedHero } from '@/packages/units';
 import { protectedHeroHost, inHostRearCone } from '@/packages/combat/lib/protectedHero';
-import { canRangedTarget } from '@/packages/movement';
+import { canRangedTarget, formationAllowsRangedWeapons } from '@/packages/movement';
 import { arcOfTarget } from '@/packages/primitives';
 import { computeMovePool, computeHeroMovePool } from '@/packages/movement';
 import { hexDistance } from '@/types/gameProtocol';
+import { rangedEffectiveDistance } from './verticalReach';
 
 /** A weapon that can shoot beyond adjacency (bow, thrown, magic). */
 export function isRangedCapableWeapon(w: Pick<Weapon, 'range' | 'maxRange'> | null | undefined): boolean {
@@ -24,14 +25,20 @@ export function isRangedCapableWeapon(w: Pick<Weapon, 'range' | 'maxRange'> | nu
  * band) covers the mover, and the mover inside the archer's ranged arc.
  */
 export function canReactWithWeapon(
-  archer: Pick<Unit, 'hex' | 'facing' | 'currentFormation'>,
-  mover: Pick<Unit, 'hex'>,
+  archer: Pick<Unit, 'hex' | 'facing' | 'currentFormation'> & { elevation?: number },
+  mover: Pick<Unit, 'hex'> & { elevation?: number },
   weapon: Pick<Weapon, 'range' | 'maxRange'> | null | undefined,
   rangeBonus = 0,
   form?: Formation | null,
 ): boolean {
   if (!weapon || !isRangedCapableWeapon(weapon)) return false;
-  if (hexDistance(archer.hex, mover.hex) > (weapon.range ?? 1) + rangeBonus) return false;
+  if (!formationAllowsRangedWeapons(form ?? archer.currentFormation)) return false;
+  const effectiveDist = rangedEffectiveDistance(
+    hexDistance(archer.hex, mover.hex),
+    archer.elevation ?? 0,
+    mover.elevation ?? 0,
+  );
+  if (effectiveDist > (weapon.range ?? 1) + rangeBonus) return false;
   return canRangedTarget(form, arcOfTarget(archer.hex, archer.facing, mover.hex));
 }
 

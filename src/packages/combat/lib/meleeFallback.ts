@@ -3,9 +3,9 @@ import { Unit, AllianceGroup, hexDistance } from '@/types/gameProtocol';
 import { Weapon } from '@/packages/units';
 import { isInKillZone, isUnitRouted } from '@/packages/morale';
 import { isHostile } from '@/packages/primitives';
-import { withinVerticalGap, MapStructures, edgeStructureHeightBetween } from '@/packages/movement';
+import { withinVerticalGap, MapStructures, edgeStructureHeightBetween, formationAllowsRangedWeapons } from '@/packages/movement';
 import { StructureTemplate } from '@/types/structure';
-import { rangedReachDistance } from './verticalReach';
+import { rangedEffectiveDistance } from './verticalReach';
 
 /**
  * Fists: the last-resort melee weapon used by a unit whose active weapon is
@@ -118,9 +118,12 @@ export function canWeaponAttack(
   const isAdjacent = isMeleeReachable(attacker, target, structures, templates);
   const kind = attackKind(weapon, isAdjacent, isInKillZone(target, attacker.hex, attacker.elevation, 0, structures, templates));
   if (kind === 'none') return false;
-  if (kind === 'ranged' && (weapon.magicDimension ?? 0) <= 0) {
-    const bonus = (weapon.maxRange ?? 1) > 1 ? rangeBonus : 0;
-    return rangedReachDistance(dist, attacker.elevation ?? 0, target.elevation ?? 0) <= (weapon.maxRange ?? 1) + bonus;
+  if (kind === 'ranged') {
+    if (!formationAllowsRangedWeapons(attacker.currentFormation)) return false;
+    if ((weapon.magicDimension ?? 0) <= 0) {
+      const bonus = (weapon.maxRange ?? 1) > 1 ? rangeBonus : 0;
+      return rangedEffectiveDistance(dist, attacker.elevation ?? 0, target.elevation ?? 0) <= (weapon.maxRange ?? 1) + bonus;
+    }
   }
   return true;
 }

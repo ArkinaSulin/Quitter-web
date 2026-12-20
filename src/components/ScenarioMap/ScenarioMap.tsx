@@ -10,7 +10,7 @@ import { findAttachedHero, heroRideMoveStep, heroDetachStep } from '@/packages/u
 import { applyMoveCost, applyHeroMoveCost, moveBudgetUnit, isLooseUnit, canAdoptFormation } from '@/packages/movement';
 import { nextLowerFormation } from '@/packages/movement';
 import { parseWeapons, damageDiceCount, withDamageDiceCount, warMachineTurnActionCost, warMachineWeapon, warMachineWeaponIndex, warMachineDeployBlocker, canUnitUseWeapon, classifyUnitShipAttack, unitAreaCrewTargets, isWarMachineUnit, normalizeWarMachineState, planWarMachineFire, planWarMachineLoad, shipAttackWeaponIndices, unitShipAttackCount, type Weapon } from '@/packages/units';
-import { canReactWithWeapon, resolveSpellDamage, isSwooping, swoopDropVerdict, isMeleeReachable, defaultAttackWeaponIndex } from '@/packages/combat';
+import { canReactWithWeapon, resolveSpellDamage, isSwooping, swoopDropVerdict, isMeleeReachable, defaultAttackWeaponIndex, rangedEffectiveDistance } from '@/packages/combat';
 import { getFormations } from '@/packages/infra';
 import { loadSettings, getSetting } from '@/packages/infra';
 import { useSupabaseSync } from '@/hooks/useSupabaseSync';
@@ -7706,7 +7706,13 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         : `${attacker.unitName} cannot fire ${weapon.name} in unit form - deploy the war machine first`);
       return;
     }
-    const kind = wallAttackKind(attacker, ref, weapon, formationsMap[attacker.currentFormation]);
+    const [edgeHa, edgeHb] = edgeHexes(ref);
+    const wallTargetElev = Math.max(
+      structureSurfaceAt(edgeHa, structures, structureTemplates),
+      structureSurfaceAt(edgeHb, structures, structureTemplates),
+    );
+    const wallRangeBonus = weapon && (weapon.maxRange ?? 1) > 1 ? rangeBonusAt(attacker, groundZones) : 0;
+    const kind = wallAttackKind(attacker, ref, weapon, formationsMap[attacker.currentFormation], { rangeBonus: wallRangeBonus, targetElevation: wallTargetElev });
     if (!weapon || !kind) {
       addMessage(`${attacker.unitName} cannot reach or face that barrier`);
       return;
@@ -7772,7 +7778,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         changes: [{ field: 'structures', key: ref.key, from: inst, to }],
       },
     ], `${attacker.unitName} attacked the barrier at ${label}`, { message, verboseMessage: verbose });
-  }, [walls, structures, execute, addError, addMessage, scenarioId, structureAttackCount, formationsMap, turnNumber, units, alliances]);
+  }, [walls, structures, structureTemplates, execute, addError, addMessage, scenarioId, structureAttackCount, formationsMap, turnNumber, units, alliances, groundZones]);
 
   // Drag-gate handed to useHexGrid: only a wall edge the dragged unit can reach
   // is hinted as an attack target (overlay highlight).
@@ -7783,8 +7789,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const wall = walls[edge.key];
     if (!wall || !isDestructibleWall(wall)) return false;
     const weapon = parseWeapons(unit.weaponString || '')[unit.activeWeaponIndex ?? 0];
-    return !!weapon && wallAttackKind(unit, edge, weapon, formationsMap[unit.currentFormation]) !== null;
-  }, [units, walls, canControlUnit, formationsMap]);
+    const [ha, hb] = edgeHexes(edge);
+    const targetElev = Math.max(structureSurfaceAt(ha, structures, structureTemplates), structureSurfaceAt(hb, structures, structureTemplates));
+    const rangeBonus = weapon && (weapon.maxRange ?? 1) > 1 ? rangeBonusAt(unit, groundZones) : 0;
+    return !!weapon && wallAttackKind(unit, edge, weapon, formationsMap[unit.currentFormation], { rangeBonus, targetElevation: targetElev }) !== null;
+  }, [units, walls, structures, structureTemplates, groundZones, canControlUnit, formationsMap]);
 
   // Identity gate for the Shift-drop router: a destructible wall edge EXISTS here
   // (no reach/range/vertical check - the attack command reports "cannot reach").
@@ -7825,7 +7834,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         : `${attacker.unitName} cannot fire ${weapon.name} in unit form - deploy the war machine first`);
       return;
     }
-    const kind = hexStructureAttackKind(attacker, hex, weapon, formationsMap[attacker.currentFormation]);
+    const rangeBonus = weapon && (weapon.maxRange ?? 1) > 1 ? rangeBonusAt(attacker, groundZones) : 0;
+    const kind = hexStructureAttackKind(attacker, hex, weapon, formationsMap[attacker.currentFormation], {
+      rangeBonus,
+      targetElevation: structureSurfaceAt(hex, structures, structureTemplates),
+    });
     if (!weapon || !kind) {
       addMessage(`${attacker.unitName} cannot reach or face that structure`);
       return;
@@ -7949,7 +7962,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     for (const { host, newHp } of deadHosts) {
       await routeUnit(execute, { ...host, currentUnitHp: newHp }, 'crushed by the collapsing structure', true, attacker.id, 0, []);
     }
-  }, [structures, structureTemplates, units, alliances, execute, addError, addMessage, scenarioId, structureAttackCount, formationsMap, turnNumber]);
+  }, [structures, structureTemplates, units, alliances, execute, addError, addMessage, scenarioId, structureAttackCount, formationsMap, turnNumber, groundZones]);
 
   // Identity gate for the Shift-drop router: an attackable structure EXISTS on
   // this hex (no reach/range/vertical check - the attack reports "cannot reach").
@@ -9223,9 +9236,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         const live = shipRuntime.find(s => s.id === ship.id && !s.isDeleted);
         if (!unit || !live?.hex || !unit.hex) { setWarMachineFireMode(null); return; }
         const weapon = warMachineWeapon(parseWeapons(unit.weaponString || ''));
-        const dist = hexDistance(unit.hex, live.hex);
+        const dist = rangedEffectiveDistance(hexDistance(unit.hex, live.hex), unit.elevation ?? 0, live.elevation ?? 0);
         const inArc = inFacingSector(unit.hex, unit.facing, live.hex);
-        if (!weapon || !inArc || dist < (weapon.minRange ?? 0) || dist > weapon.maxRange) {
+        const rangeBonus = rangeBonusAt(unit, groundZones);
+        if (!weapon || !inArc || dist < (weapon.minRange ?? 0) || dist > weapon.maxRange + rangeBonus) {
           addError('That ship is outside the war machine\'s 60deg arc or range.');
           setWarMachineFireMode(null);
           return;
@@ -9324,11 +9338,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         const attacker = units.find(u => u.id === warMachineFireMode && !u.isDeleted);
         const weapon = attacker ? warMachineWeapon(parseWeapons(attacker.weaponString || '')) : null;
         if (!attacker?.hex || !weapon) { setWarMachineFireMode(null); return; }
+        const rangeBonus = rangeBonusAt(attacker, groundZones);
         const inFireZone = (h: Hex) => {
-          const dist = hexDistance(attacker.hex, h);
+          const dist = rangedEffectiveDistance(
+            hexDistance(attacker.hex, h),
+            attacker.elevation ?? 0,
+            structureSurfaceAt(h, structures, structureTemplates),
+          );
           return inFacingSector(attacker.hex, attacker.facing, h)
             && dist >= (weapon.minRange ?? 0)
-            && dist <= weapon.maxRange;
+            && dist <= weapon.maxRange + rangeBonus;
         };
         const ship = shipRuntime.find(s => !s.isDeleted && s.hex && s.hex.q === hex.q && s.hex.r === hex.r);
         if (ship?.hex) {
@@ -9411,9 +9430,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           return;
         }
         const weapon = warMachineWeapon(parseWeapons(attacker.weaponString || ''));
-        const dist = hexDistance(attacker.hex, unit.hex);
+        const dist = rangedEffectiveDistance(hexDistance(attacker.hex, unit.hex), attacker.elevation ?? 0, unit.elevation ?? 0);
         const inArc = inFacingSector(attacker.hex, attacker.facing, unit.hex);
-        if (!weapon || !inArc || dist < (weapon.minRange ?? 0) || dist > weapon.maxRange) {
+        const rangeBonus = rangeBonusAt(attacker, groundZones);
+        if (!weapon || !inArc || dist < (weapon.minRange ?? 0) || dist > weapon.maxRange + rangeBonus) {
           addError('That unit is outside the war machine\'s 60deg arc or range.');
           setWarMachineFireMode(null);
           return;
@@ -9937,12 +9957,17 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       const fills: Record<string, string> = {};
       if (unit && weapon) {
         const radius = backgroundConfig?.gridRadius ?? DEFAULT_GRID_RADIUS;
+        const rangeBonus = rangeBonusAt(unit, groundZones);
         for (let q = -radius; q <= radius; q += 1) {
           for (let r = -radius; r <= radius; r += 1) {
             const hex = { q, r, s: -q - r };
             if (!isHexOnGrid(hex, radius)) continue;
-            const dist = hexDistance(unit.hex, hex);
-            if (dist > weapon.maxRange || dist < (weapon.minRange ?? 0)) continue;
+            const dist = rangedEffectiveDistance(
+              hexDistance(unit.hex, hex),
+              unit.elevation ?? 0,
+              structureSurfaceAt(hex, structures, structureTemplates),
+            );
+            if (dist > weapon.maxRange + rangeBonus || dist < (weapon.minRange ?? 0)) continue;
             if (!inFacingSector(unit.hex, unit.facing, hex)) continue;
             fills[`${q},${r}`] = OVERLAY.warMachineFire;
           }

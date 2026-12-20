@@ -6,7 +6,7 @@
 // end/overrun helpers. Owns the attack-related soft-enforcement states.
 import { useCallback, useRef, useState } from 'react';
 import { Unit, AllianceGroup, Formation, SizeCategory, Hex, hexDistance, UnitEffect, GroundEffect, getOrganizationLevel } from '@/types/gameProtocol';
-import { resolveCombatSequence, determineCombatPosition, suppressRetaliation, rollDamageDetailed, computeAttackCount, combatRollMode, rollWarMachineHits, CombatOutcome, AttackerHeroProfile, wallCoverAgainst, attachedDefenderHeroShare, protectedHeroHost, inHostRearCone, rangedReachDistance } from '@/packages/combat';
+import { resolveCombatSequence, determineCombatPosition, suppressRetaliation, rollDamageDetailed, computeAttackCount, combatRollMode, rollWarMachineHits, CombatOutcome, AttackerHeroProfile, wallCoverAgainst, attachedDefenderHeroShare, protectedHeroHost, inHostRearCone, rangedEffectiveDistance } from '@/packages/combat';
 import { canMeleeTarget, canRangedTarget, getEffectivePosition } from '@/packages/movement';
 import { isProtectedHero } from '@/packages/units';
 import { isChargeOverEligible, computeChargeOverLandingHex, buildSwoopDropPlan as buildSwoopPlan, SwoopDropPlan } from '@/packages/combat';
@@ -22,11 +22,11 @@ import { unitCombatPosition, shipExposedDeckHeroes, type ShipRuntime } from '@/p
 import { meleeElevationFor, flyingFormationCap, flyMax, moveBudgetUnit, parseClimbTo, isAirborne, computeMoveBudget, computeHeroMoveBudget, structureClimbPerStep10, passengerDrain } from '@/packages/movement';
 import { isSwooping } from '@/packages/combat';
 import { stageDamage } from '@/packages/combat';
-import { computeChargeReachable, applyMoveCost, applyHeroMoveCost, isMoveAffordable, isHeroMoveAffordable, isLooseUnit, chargeCancelRefund } from '@/packages/movement';
+import { computeChargeReachable, applyMoveCost, applyHeroMoveCost, isMoveAffordable, isHeroMoveAffordable, isLooseUnit, chargeCancelRefund, formationAllowsRangedWeapons } from '@/packages/movement';
 import { parseWeapons, Weapon, validateTargetAlliance, weaponIndicesReaching, formatWeaponDisplay, damageDiceCount, withDamageDiceCount, canUnitUseWeapon, warMachineWeaponIndex, planWarMachineFire } from '@/packages/units';
 import { getFormationModifier, getFormationMultiplier, getRowCapacity, getVisualDotsPerRow, effectiveAc, acVsWarMachine, heroAuraBonus } from '@/packages/units';
 import { attackDirection, arcOfTarget, inFacingSector } from '@/packages/primitives';
-import { attackRollFlags, rangeBonusAt, effectAcBonus, effectAttackBonus, effectDamageBonus } from '@/packages/effects';
+import { attackRollFlags, attackRollFlagSources, rangeBonusAt, effectAcBonus, effectAttackBonus, effectDamageBonus } from '@/packages/effects';
 import { hasLineOfSight } from '@/packages/combat';
 import { Walls } from '@/packages/movement';
 import { MapStructures, structureAuraFlags, hasAuraFlags, StructureAuraFlags, structureSurfaceAt } from '@/packages/movement';
@@ -202,9 +202,9 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // it owns none. Magic weapons always act at range; everything beyond adjacency
     // is a ranged attack (thrown/shot).
     const dist = hexDistance(attacker.hex, target.hex);
-    // Vertical-adjusted reach (each 10 ft climbed adds 1 hex; descending never
-    // extends). Shared with the attack-request range gate below.
-    const reachDist = rangedReachDistance(dist, attacker.elevation ?? 0, target.elevation ?? 0);
+    // Effective ranged distance: each 10 ft of elevation difference is 1 hex
+    // (up adds, down subtracts, minimum 1). Shared with the attack request.
+    const reachDist = rangedEffectiveDistance(dist, attacker.elevation ?? 0, target.elevation ?? 0);
     const isAdjacent = isMeleeReachable(attacker, target, structures, structureTemplates);
     let attackerSwitchIdx: number | null = null;
     let defenderSwitchIdx: number | null = null;
@@ -293,7 +293,18 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const attackerHeroProfile: AttackerHeroProfile | null = (attackerHeroUnit && attackerHeroWeapon)
       ? (() => {
           const flags = attackRollFlags(attackerHeroUnit);
-          return { attackBonus: attackerHeroWeapon.attackBonus, damageDice: attackerHeroWeapon.damageDice, numberOfAttacks: attackerHeroWeapon.numberOfAttacks ?? 1, range: attackerHeroWeapon.range, maxRange: attackerHeroWeapon.maxRange, advantage: flags.advantage, disadvantage: flags.disadvantage };
+          const sources = attackRollFlagSources(attackerHeroUnit);
+          return {
+            attackBonus: attackerHeroWeapon.attackBonus,
+            damageDice: attackerHeroWeapon.damageDice,
+            numberOfAttacks: attackerHeroWeapon.numberOfAttacks ?? 1,
+            range: attackerHeroWeapon.range,
+            maxRange: attackerHeroWeapon.maxRange,
+            advantage: flags.advantage,
+            disadvantage: flags.disadvantage,
+            advantageSources: sources.advantage,
+            disadvantageSources: sources.disadvantage,
+          };
         })()
       : null;
 
@@ -396,11 +407,8 @@ export function useCombatActions(deps: CombatActionsDeps) {
         }
       : null;
 
-    // Vertical-adjusted effective distance for the long-range band: each 10 ft of
-    // climb = +1 hex; shooting down subtracts (min 1).
-    const atkUpHex = Math.max(0, Math.floor((((target.elevation ?? 0) - (attacker.elevation ?? 0))) / 10));
-    const atkDownHex = Math.max(0, Math.floor((((attacker.elevation ?? 0) - (target.elevation ?? 0))) / 10));
-    const rangedBandDist = Math.max(1, dist + atkUpHex - atkDownHex);
+    // Same effective ranged distance for the long-range band and reach.
+    const rangedBandDist = rangedEffectiveDistance(dist, attacker.elevation ?? 0, target.elevation ?? 0);
 
     // Hero aura + self effect bonuses, per side (mode-scoped to this attack type).
     const atkAura = heroAuraBonus(effAttacker, units, alliances, isRanged);
@@ -742,9 +750,10 @@ export function useCombatActions(deps: CombatActionsDeps) {
       outcome.strikerFirst === 'attacker' ? weapon.damageDice : (defWeapon?.damageDice ?? '1d2'),
       outcome.strikerFirst === 'attacker' && isChargingAttack,
       firstStrikeHostDamage,
+      outcome.firstStrikeRoll.verboseTag,
     );
     const joinerDice = joinerActive
-        ? formatStrikeDetail(firstStrikeJoiner, attackerHeroWeapon!.attackBonus + formationAtkMod, targetAcCovered, attackerHeroWeapon!.damageDice, isChargingAttack, firstStrikeJoinerDamage)
+        ? formatStrikeDetail(firstStrikeJoiner, attackerHeroWeapon!.attackBonus + formationAtkMod, targetAcCovered, attackerHeroWeapon!.damageDice, isChargingAttack, firstStrikeJoinerDamage, outcome.attackerHeroRoll?.verboseTag)
       : '';
     // One clause per line. `desc` is the plain log/summary; `msgDesc` is the full
     // verbose text - always recorded, only DISPLAYED when verbose messages is on.
@@ -769,6 +778,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
         outcome.strikerFirst === 'attacker' ? weapon.damageDice : (defWeapon?.damageDice ?? '1d2'),
         outcome.strikerFirst === 'attacker' && isChargingAttack,
         heroDamage,
+        outcome.firstStrikeRoll.verboseTag,
       );
       let strikeKilledSuffix = '';
       if (heroDamage > 0) {
@@ -852,9 +862,10 @@ export function useCombatActions(deps: CombatActionsDeps) {
         retIsAttacker ? weapon.damageDice : (defWeapon?.damageDice ?? '1d2'),
         retIsAttacker && isChargingAttack,
         retaliationHostDamage,
+        effectiveOutcome.retaliationRoll.verboseTag,
       );
       const retJoinerDice = retJoinerActive
-        ? formatStrikeDetail(retJoiner, attackerHeroWeapon!.attackBonus + formationAtkMod, retIsAttacker ? targetAcCovered : attackerAcCovered, attackerHeroWeapon!.damageDice, isChargingAttack, retJoinerDamage)
+        ? formatStrikeDetail(retJoiner, attackerHeroWeapon!.attackBonus + formationAtkMod, retIsAttacker ? targetAcCovered : attackerAcCovered, attackerHeroWeapon!.damageDice, isChargingAttack, retJoinerDamage, effectiveOutcome.attackerHeroRoll?.verboseTag)
         : '';
       // The hero on the receiving side of the retaliation (front-attached). Its
       // "took" line is placed AFTER the retaliator's own volley lines (matching the
@@ -910,6 +921,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
           retIsAttacker ? weapon.damageDice : (defWeapon?.damageDice ?? '1d2'),
           retIsAttacker && isChargingAttack,
           heroDamage,
+          effectiveOutcome.retaliationRoll.verboseTag,
         )}${retKilledSuffix}`;
       }
       // One clause per line, mirroring the first strike: retaliates -> the volley
@@ -1431,7 +1443,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // Ranged vertical rule (distance-side): each 10 ft of CLIMB adds 1 hex of
     // effective range; shooting DOWN never extends the horizontal cap. So the
     // reach cap uses horizontal + climb only. Shared with `performAttack`.
-    const reachDist = rangedReachDistance(dist, attacker.elevation ?? 0, target.elevation ?? 0);
+    const reachDist = rangedEffectiveDistance(dist, attacker.elevation ?? 0, target.elevation ?? 0);
     // Melee needs horizontal adjacency AND a vertical gap of at most 10 ft.
     const isAdjacent = isMeleeReachable(attacker, target, structures, structureTemplates);
 
@@ -1462,6 +1474,11 @@ export function useCombatActions(deps: CombatActionsDeps) {
       weapon = attackerWeapons[wmIdx];
       if (!inFacingSector(attacker.hex, attacker.facing, target.hex)) {
         addError(`${target.unitName} is outside ${attacker.unitName}'s 60deg war-machine fire arc.`);
+        return;
+      }
+      const vmDist = rangedEffectiveDistance(hexDistance(attacker.hex, target.hex), attacker.elevation ?? 0, target.elevation ?? 0);
+      if (vmDist < (weapon.minRange ?? 0)) {
+        addError(`${target.unitName} is below ${attacker.unitName}'s war-machine minimum range.`);
         return;
       }
     } else if (attacker.deployedWarMachine) {
@@ -1602,6 +1619,14 @@ export function useCombatActions(deps: CombatActionsDeps) {
     }
     const isRangedThisAttack = attackType === 'ranged';
 
+    // Phalanx / Shield Wall have no room to wield ranged weapons (not even
+    // thrown daggers or javelins). A melee attack after the normal auto-draw
+    // fallback is still allowed.
+    if (isRangedThisAttack && !formationAllowsRangedWeapons(formationsMap[attacker.currentFormation])) {
+      addMessage(`${attacker.unitName} (${attacker.currentFormation}) cannot use ranged weapons - no space to wield them`);
+      return;
+    }
+
     // block_attacks: hard-deny attacks crossing into/out of a unit, a hex (painted
     // zone or hex structure) or a wall. AoE magic casts take the separate cast
     // path below and are NOT blocked.
@@ -1651,14 +1676,29 @@ export function useCombatActions(deps: CombatActionsDeps) {
       const attackBonus = weapon.attackBonus + (attForm?.attack_modifier ?? 0) + atkAura.attack + effectAttackBonus(attacker, true);
       const targetAc = acVsWarMachine(target, true, wallCoverAgainst(walls, attacker.hex, target.hex, true));
       const aFlags = attackRollFlags(attacker);
+      const aSources = attackRollFlagSources(attacker);
       const tFlags = attackRollFlags(target);
-      const rangeDis = reachDist > (weapon.range ?? 1) && reachDist <= (weapon.maxRange ?? weapon.range ?? 1);
+      const tSources = attackRollFlagSources(target);
+      const rangeDis = reachDist > (weapon.range ?? 1) + rangeBonus
+        && reachDist <= (weapon.maxRange ?? weapon.range ?? 1) + rangeBonus;
       const losDis = !hasLineOfSight(attacker.hex, target.hex, units, new Set([attacker.id, target.id]), structures, structureTemplates, { fromElevation: attacker.elevation ?? 0, toElevation: target.elevation ?? 0 });
-      const mode = combatRollMode({ attackerAdvantage: aFlags.advantage, attackerDisadvantage: aFlags.disadvantage, targetAdvantage: tFlags.grantAdvantage, targetDisadvantage: tFlags.grantDisadvantage, rangeDisadvantage: rangeDis, losDisadvantage: losDis }).mode;
+      const rollResult = combatRollMode({
+        attackerAdvantage: aFlags.advantage,
+        attackerAdvantageSources: aSources.advantage,
+        attackerDisadvantage: aFlags.disadvantage,
+        attackerDisadvantageSources: aSources.disadvantage,
+        targetAdvantage: tFlags.grantAdvantage,
+        targetAdvantageSources: tSources.grantAdvantage,
+        targetDisadvantage: tFlags.grantDisadvantage,
+        targetDisadvantageSources: tSources.grantDisadvantage,
+        rangeDisadvantage: rangeDis,
+        losDisadvantage: losDis,
+      });
+      const mode = rollResult.mode;
       const { hits, rolls: toHitRolls } = rollWarMachineHits(shots, attackBonus, targetAc, Math.random, mode);
       if (hits <= 0) {
         const plain = `${attacker.unitName} fires ${weapon.name} at ${target.unitName} - all ${shots} shot(s) missed`;
-        addMessage(plain, `${plain} ${formatWarMachineToHit(toHitRolls, attackBonus, targetAc)}`);
+        addMessage(plain, `${plain} ${formatWarMachineToHit(toHitRolls, attackBonus, targetAc, rollResult.verboseTag)}${rollResult.note}`);
         // The shot was fired - spend the cost even on a total miss. Deployed fire
         // spends only its 5-step state; unit-form fire spends 2 actions / 5 attacks.
         if (opts?.deployedFire && deployedPlan) {
@@ -1707,7 +1747,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
           cha: target.chaSav ?? 0,
         },
         maxMarkers: hits,
-        warMachine: { toHit: toHitRolls, attackBonus, ac: targetAc },
+        warMachine: { toHit: toHitRolls, attackBonus, ac: targetAc, rollTag: rollResult.verboseTag },
         ...(opts?.deployedFire && deployedPlan
           ? { warMachineState: { from: attacker.warMachineState ?? {}, to: deployedPlan.state } }
           : {}),

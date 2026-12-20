@@ -102,7 +102,7 @@ export interface MagicCastState {
   maxMarkers: number;
   /** War-machine bombardment only: the to-hit rolls, attack bonus and AC used to
    *  decide the marker count (for the combat-style report). */
-  warMachine?: { toHit: number[]; attackBonus: number; ac: number };
+  warMachine?: { toHit: number[]; attackBonus: number; ac: number; rollTag?: string };
   /** Deployed war-machine fire: the 5-step state change to apply on resolve
    *  (instead of the normal 2-action hero/unit war-machine firing cost). */
   warMachineState?: { from: unknown; to: unknown };
@@ -122,7 +122,7 @@ export interface MagicCastState {
 }
 
 type MagicCastEvent =
-  | { type: 'open'; id: string; casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number }; warMachineState?: { from: unknown; to: unknown }; reaction?: boolean; shipShot?: ShipAreaShot; deckTargets?: MagicDeckTarget[]; deckLayout?: DeckMarkerPosition[] }
+  | { type: 'open'; id: string; casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number; rollTag?: string }; warMachineState?: { from: unknown; to: unknown }; reaction?: boolean; shipShot?: ShipAreaShot; deckTargets?: MagicDeckTarget[]; deckLayout?: DeckMarkerPosition[] }
   | { type: 'cancel'; id: string }
   | { type: 'markers'; id: string; markers: MagicMarker[] }
   | { type: 'deck-layout'; id: string; deckLayout: DeckMarkerPosition[] }
@@ -276,7 +276,7 @@ export function useMagicCast(scenarioId: string) {
     }
   }, []);
 
-  const openCast = useCallback((opts: { casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number }; warMachineState?: { from: unknown; to: unknown }; reaction?: boolean; shipShot?: ShipAreaShot; deckTargets?: MagicDeckTarget[]; deckLayout?: DeckMarkerPosition[] }) => {
+  const openCast = useCallback((opts: { casterId: string; casterName: string; casterUnitId: string; targetUnitId: string; targetUnitName: string; weapon: Weapon; snapshot: SpellCastTokenSnapshot; targetStats: UnitSaveStats; maxMarkers?: number; warMachine?: { toHit: number[]; attackBonus: number; ac: number; rollTag?: string }; warMachineState?: { from: unknown; to: unknown }; reaction?: boolean; shipShot?: ShipAreaShot; deckTargets?: MagicDeckTarget[]; deckLayout?: DeckMarkerPosition[] }) => {
     const id = crypto.randomUUID();
     const maxMarkers = Math.max(1, opts.maxMarkers ?? 1);
     const event: MagicCastEvent = {

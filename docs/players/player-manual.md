@@ -722,10 +722,21 @@ threshold for a swoop.
 To attack an enemy, **drag your unit onto it** (a ranged unit can also click
 over an enemy to see its range rings). The game shows range before you commit:
 
+- **Ranged distance** is `max(1, horizontal distance + upHex − downHex)`: each
+  **10 ft of elevation difference counts as 1 hex**. A target **higher** than
+  you adds +1 effective hex per 10 ft; a target **lower** subtracts 1 per 10 ft
+  (minimum 1). **Shooting down can therefore extend maximum reach as well as
+  remove disadvantage; shooting up can push a shot out of range.**
 - within **range**: full effect;
 - between **range** and **max range**: you attack at **disadvantage**
   (roll two D20, take the lower);
 - beyond **max range**: blocked;
+- **range bonuses** from effects / tower or zone auras add to both your weapon's
+  `range` and `max range` (including magic and war machines);
+- **Ranged arcs:** formed **Open Order** and **Close Order** shoot only into
+  their **120° front cone**. **Phalanx and Shield Wall cannot use ranged weapons
+  at all** — not even a thrown dagger or javelin; there is no space to wield
+  them. **Scattered** and **Hero** shoot in any arc; **Routed** cannot shoot.
 - **line of sight**: any other unit on the shot line, or an intervening structure
   the shot's height line cannot clear (it passes **below the structure's top**),
   turns it into an **indirect shot** — also **disadvantage**. Only structures
@@ -849,9 +860,10 @@ neutral scenery — to attack one, hold **Shift** and **drop** your unit on it
 (a plain drop just moves onto the hex).
 
 - You can reach it if you stand on one of the two hexes sharing the edge and
-  face the wall inside your formation's **melee arc**, or if your weapon's
-  **max range** covers the nearer of those two hexes inside its **ranged arc**
-  (**ranged**). The universal attack-arc rule applies.
+  face the wall inside your formation's **melee arc**, or if your ranged weapon
+  (using the **effective distance** rule and range bonuses above) covers the
+  nearer of those two hexes inside its permitted **ranged arc** (**ranged**).
+  Phalanx and Shield Wall cannot use ranged weapons here either.
 - Each attack rolls to hit against the wall's **AC** (default 10; natural 1
   misses, natural 20 hits). A hit then rolls weapon damage: below the DT it is
   shrugged off; **at or above the DT it deals its full damage** to the wall.
@@ -972,6 +984,12 @@ Magic costs an action unless marked free. A Routed unit cannot cast.
 
 With the GM's **Reactive archery** setting on, when an enemy **moves** within
 an eligible archer's range, that archer's owner sees a blinking **bow** marker.
+Reaction range uses the same **effective distance** rule (each 10 ft of
+elevation difference = 1 hex; shooting down can bring a mover into range,
+shooting up can push it out), but only the weapon's normal **range** (no max-range
+band). Phalanx and Shield Wall cannot reaction-fire; formed Open Order / Close
+Order archers can only react into their 120° front cone, Scattered/Hero any arc,
+and a protected hero only into its host's rear cone.
 Click it to enter reaction mode (you control only that archer):
 
 - fire a **reaction shot** at the mover (costs 1 action, counts to the attack
@@ -1263,9 +1281,12 @@ or **MP cost**. The Effect Editor's labelled summary is the live reference.
 
 > **Advantage / Disadvantage (attack rolls).** Advantage rolls 2 D20 and keeps the
 > higher; disadvantage keeps the lower. **Any advantage cancels any
-> disadvantage** — including the long-range band — back to a normal roll, no
-> matter how many of each are in play. The message says why (e.g.
-> `advantage — target grants advantage`, `disadvantage — long range`).
+> disadvantage** — including the long-range band and indirect shots — back to a
+> normal roll, no matter how many of each are in play. Sources are named (effect
+> names, target grants, barrier face, long range, indirect shot). With **verbose
+> messages** on, the dice line lists every source, including both sides of a
+> cancelled pair: e.g. `[dis: long range + indirect shot]` or
+> `[adv: High Ground | dis: Shaken + long range -> normal]`.
 
 ### How durations work (read this twice)
 
@@ -1639,11 +1660,11 @@ waives the +1 cap — any known formation may be adopted**).
 | Formation | Move | Row cap | Melee at | Ranged at | Charge | Blocks move | vs it: melee / ranged |
 |---|---|---|---|---|---|---|---|
 | **Scattered** | ×1.5 | ×1 | any arc | any arc | no | no | ×1.5 / ×0.5 |
-| **Open Order** | ×1.0 | ×1 | front only | any arc | yes | front | ×1 / ×0.5 |
-| **Close Order** | ×1.0 | ×1 | front only | any arc | yes | front | ×1 / ×1 |
-| **Phalanx** | ×0.5 | ×2 | front only | any arc | no | front | ×1 / ×1 |
-| **Shield Wall** | ×0.5 | ×2 | front only | any arc | no | front | ×1 / ×1 |
-| **Routed** | ×1.5 | ×1 | — | — | no | no | ×2 / ×0.5 |
+| **Open Order** | ×1.0 | ×1 | front only | front 120° cone | yes | front | ×1 / ×0.5 |
+| **Close Order** | ×1.0 | ×1 | front only | front 120° cone | yes | front | ×1 / ×1 |
+| **Phalanx** | ×0.5 | ×2 | front only | none (no ranged weapons) | no | front | ×1 / ×1 |
+| **Shield Wall** | ×0.5 | ×2 | front only | none (no ranged weapons) | no | front | ×1 / ×1 |
+| **Routed** | ×1.5 | ×1 | — | none | no | no | ×2 / ×0.5 |
 | **Hero** | ×1 | ×1 | any arc | any arc | no | no | ×1 / ×1 |
 
 Position arcs (retaliation): a **front** attack = full engaged rows, **flank**

@@ -924,6 +924,22 @@ describe('resolveCombatSequence', () => {
       expect(both.cancelled).toBe(true);
       expect(both.note).toContain('long range');
       expect(both.note).toContain('indirect shot');
+      expect(both.verboseTag).toContain('advantage effect');
+      expect(both.verboseTag).toContain('long range');
+      expect(both.verboseTag).toContain('indirect shot');
+      expect(both.verboseTag).toContain('-> normal');
+
+      const named = combatRollMode({
+        targetAdvantage: true,
+        targetDisadvantage: true,
+        rangeDisadvantage: true,
+        losDisadvantage: true,
+        targetAdvantageSources: ['High Ground'],
+        targetDisadvantageSources: ['Shaken', 'Cursed'],
+      });
+      expect(named.advantageSources).toEqual(['High Ground']);
+      expect(named.disadvantageSources).toEqual(['Shaken', 'Cursed', 'long range', 'indirect shot']);
+      expect(named.verboseTag).toBe('[adv: High Ground | dis: Shaken + Cursed + long range + indirect shot -> normal]');
     });
     it('no sources -> normal with an empty note', () => {
       const none = combatRollMode({});

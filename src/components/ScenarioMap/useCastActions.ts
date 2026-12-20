@@ -314,7 +314,9 @@ export function useCastActions(deps: CastActionsDeps) {
       // ignore-armour-&-shield note) + blast markers + damage. No save clause.
       const head = `${caster.unitName} fires ${cast.weapon.name} at ${target.unitName}`;
       const blast = `${markers} blast marker${markers === 1 ? '' : 's'}, ${totalAffected} ${troopWord} caught, ${totalDamage} damage (${troopsKilled} ${killedWord})`;
-      const toHitClause = cast.warMachine ? formatWarMachineToHit(cast.warMachine.toHit, cast.warMachine.attackBonus, cast.warMachine.ac) : '';
+      const toHitClause = cast.warMachine
+        ? formatWarMachineToHit(cast.warMachine.toHit, cast.warMachine.attackBonus, cast.warMachine.ac, cast.warMachine.rollTag)
+        : '';
       desc = `${head} - ${blast}`;
       msg = `${head} - ${toHitClause ? `${toHitClause} - ` : ''}${blast}`;
     } else {

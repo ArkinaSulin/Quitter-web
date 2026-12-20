@@ -15,9 +15,11 @@ function sorted(nums: number[]): number[] {
  * (no spaces) and the roll is tagged `[adv]`/`[dis]`, sorted ascending by the
  * taken roll; ties keep engine order.
  */
-export function formatAttackRolls(attacks: SingleAttackResult[], attackBonus: number, targetAc: number): string {
+export function formatAttackRolls(attacks: SingleAttackResult[], attackBonus: number, targetAc: number, rollTag?: string): string {
   const mode = attacks.find(a => a.rollMode)?.rollMode;
-  const tag = mode === 'advantage' ? '[adv] ' : mode === 'disadvantage' ? '[dis] ' : '';
+  const tag = rollTag
+    ? `${rollTag} `
+    : mode === 'advantage' ? '[adv] ' : mode === 'disadvantage' ? '[dis] ' : '';
   const hasPairs = attacks.length > 0 && attacks.every(a => !!a.dicePair);
   if (hasPairs) {
     const pairs = [...attacks].map(a => a.dicePair!).sort((a, b) => a[0] - b[0]);
@@ -113,10 +115,11 @@ export function formatStructureToHit(toHit: number[], attackBonus: number, ac: n
  * how many beat it (nat 1 misses, nat 20 hits).
  * e.g. `4 attacks {D20+5 vs AC 15 (ignores armour & shield): 7,12,18,20} -> 2 hit`.
  */
-export function formatWarMachineToHit(toHit: number[], attackBonus: number, ac: number): string {
+export function formatWarMachineToHit(toHit: number[], attackBonus: number, ac: number, rollTag?: string): string {
   if (!toHit.length) return '0 attacks';
   const hits = toHit.filter(r => r === 20 || (r !== 1 && r + attackBonus >= ac)).length;
-  return `${toHit.length} attack${toHit.length === 1 ? '' : 's'} {D20+${attackBonus} vs AC ${ac} (ignores armour & shield): ${sorted(toHit).join(',')}} -> ${hits} hit`;
+  const prefix = rollTag ? `${rollTag} ` : '';
+  return `${prefix}${toHit.length} attack${toHit.length === 1 ? '' : 's'} {D20+${attackBonus} vs AC ${ac} (ignores armour & shield): ${sorted(toHit).join(',')}} -> ${hits} hit`;
 }
 
 /**
@@ -133,8 +136,9 @@ export function formatStrikeDetail(
   damageDice: string,
   isCharging: boolean,
   damageTotal: number,
+  rollTag?: string,
 ): string {
-  const rolls = formatAttackRolls(attacks, attackBonus, targetAc);
+  const rolls = formatAttackRolls(attacks, attackBonus, targetAc, rollTag);
   const hitCrits = formatHitCritRolls(attacks);
   const faces = formatDamageFaces(attacks, damageDice, isCharging);
   return `, ${rolls}${hitCrits ? `. ${hitCrits},` : '.'} ${damageTotal} damage${faces ? ` ${faces}` : ''}`;

@@ -24,7 +24,7 @@ import { rangeBonusAt, unitIgnoresClimb } from '@/packages/effects';
 import { OVERLAY } from './overlayColors';
 import { canWithdraw, withdrawDestinations, WITHDRAW_ACTION_COST } from '@/packages/movement';
 import { moveBudgetUnit, parseClimbTo, isAirborne, isClimbingUnit } from '@/packages/movement';
-import { isSwooping } from '@/packages/combat';
+import { isSwooping, rangedEffectiveDistance } from '@/packages/combat';
 
 /** Hovered unit's imposed kill-zone/ZoC tint: its two front hexes at the same
  *  elevation PLUS the hex directly below it when it is an actually-airborne
@@ -196,12 +196,12 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
           for (let rr = -radius; rr <= radius; rr++) {
             const h = { q, r: rr, s: -q - rr };
             if (!isHexOnGrid(h, radius) || !allow(h)) continue;
-            const d = hexDistance(archer.hex, h);
+            const d = rangedEffectiveDistance(hexDistance(archer.hex, h), archer.elevation ?? 0, structureSurfaceAt(h, structures, templates));
             if (d === 0 || d > archerRange) continue;
             combined[`${h.q},${h.r}`] = OVERLAY.rangeOptimal;
           }
         }
-        const d = hexDistance(archer.hex, mover!.hex);
+        const d = rangedEffectiveDistance(hexDistance(archer.hex, mover!.hex), archer.elevation ?? 0, mover!.elevation ?? 0);
         combined[moverKey!] = d <= archerRange && allow(mover!.hex) ? OVERLAY.targetOptimal : OVERLAY.targetInvalid;
       } else {
         const maxMP = computeEffectiveMovement(archer, getFormationMultiplier(formationsMap, archer.currentFormation, 'movement_multiplier'));
@@ -417,12 +417,12 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
           for (let rr = -radius; rr <= radius; rr++) {
             const h = { q, r: rr, s: -q - rr };
             if (!isHexOnGrid(h, radius) || !allow(h)) continue;
-            const d = hexDistance(draggedUnit.hex, h);
+            const d = rangedEffectiveDistance(hexDistance(draggedUnit.hex, h), draggedUnit.elevation ?? 0, structureSurfaceAt(h, structures, templates));
             if (d === 0 || d > maxRange) continue;
             combined[`${h.q},${h.r}`] = d <= optimal ? OVERLAY.rangeOptimal : OVERLAY.rangeExtended;
           }
         }
-        const d = hexDistance(draggedUnit.hex, hoveredUnit!.hex);
+        const d = rangedEffectiveDistance(hexDistance(draggedUnit.hex, hoveredUnit!.hex), draggedUnit.elevation ?? 0, hoveredUnit!.elevation ?? 0);
         if (!allow(hoveredUnit!.hex) || d > maxRange) {
           combined[targetKey] = OVERLAY.targetInvalid;
           invalidTargetHex = hoveredUnit!.hex;
