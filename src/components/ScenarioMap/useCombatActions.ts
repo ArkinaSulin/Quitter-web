@@ -23,9 +23,9 @@ import { meleeElevationFor, flyingFormationCap, flyMax, moveBudgetUnit, parseCli
 import { isSwooping } from '@/packages/combat';
 import { stageDamage } from '@/packages/combat';
 import { computeChargeReachable, applyMoveCost, applyHeroMoveCost, isMoveAffordable, isHeroMoveAffordable, isLooseUnit, chargeCancelRefund } from '@/packages/movement';
-import { parseWeapons, Weapon, validateTargetAlliance, weaponIndicesReaching, formatWeaponDisplay, damageDiceCount, withDamageDiceCount } from '@/packages/units';
+import { parseWeapons, Weapon, validateTargetAlliance, weaponIndicesReaching, formatWeaponDisplay, damageDiceCount, withDamageDiceCount, canUnitUseWeapon, warMachineWeaponIndex, planWarMachineFire } from '@/packages/units';
 import { getFormationModifier, getFormationMultiplier, getRowCapacity, getVisualDotsPerRow, effectiveAc, acVsWarMachine, heroAuraBonus } from '@/packages/units';
-import { attackDirection, arcOfTarget } from '@/packages/primitives';
+import { attackDirection, arcOfTarget, inFacingSector } from '@/packages/primitives';
 import { attackRollFlags, rangeBonusAt, effectAcBonus, effectAttackBonus, effectDamageBonus } from '@/packages/effects';
 import { hasLineOfSight } from '@/packages/combat';
 import { Walls } from '@/packages/movement';
@@ -95,6 +95,8 @@ interface CombatActionsDeps {
   addMessage: (msg: string, verboseText?: string) => void;
   addError: (msg: string, verboseText?: string) => void;
   unitMaxMP: (unit: Unit) => number;
+  /** Current scenario turn number (war-machine 5-step state resets per turn). */
+  turnNumber: number;
   maybeAutoReturnToRanged: (unit: Unit) => Promise<void>;
   canControlUnit: (unit: Unit) => boolean;
   flashRangeViolation: (hex: { q: number; r: number; s: number }) => void;
@@ -135,6 +137,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     addMessage,
     addError,
     unitMaxMP,
+    turnNumber,
     maybeAutoReturnToRanged,
     canControlUnit,
     flashRangeViolation,
@@ -174,7 +177,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     mainTarget: 'mount' | 'rider';
   } | null>(null);
 
-  const performAttack = useCallback(async (attacker: Unit, target: Unit, overBudget: boolean, options?: { isCharging?: boolean; pursuit?: boolean; chained?: boolean; opportunityAttack?: boolean; mainTarget?: 'mount' | 'rider'; onExecuted?: (steps: SubStep[]) => void; deferRouting?: boolean; prependSubSteps?: SubStep[]; damageDice?: string; attackFrom?: Hex; forceRanged?: boolean; deckTarget?: boolean }) => {
+  const performAttack = useCallback(async (attacker: Unit, target: Unit, overBudget: boolean, options?: { isCharging?: boolean; pursuit?: boolean; chained?: boolean; opportunityAttack?: boolean; mainTarget?: 'mount' | 'rider'; onExecuted?: (steps: SubStep[]) => void; deferRouting?: boolean; prependSubSteps?: SubStep[]; damageDice?: string; attackFrom?: Hex; forceRanged?: boolean; deckTarget?: boolean; deployedFire?: boolean }) => {
     if (overBudget) {
       const cap = unitAttackCap();
       if ((attacker.attacksUsed ?? 0) >= cap) {
@@ -214,7 +217,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const inTargetKillZone = isInKillZone(target, attacker.hex, attacker.elevation, structureSurfaceAt(target.hex, structures, structureTemplates), structures, structureTemplates);
     const inAttackerKillZone = isInKillZone(attacker, target.hex, target.elevation, structureSurfaceAt(attacker.hex, structures, structureTemplates), structures, structureTemplates);
     const isMagicWeapon = weapon.magicDimension > 0 && !weapon.warMachine;
-    if (!options?.forceRanged && isAdjacent && !isMagicWeapon && (inTargetKillZone || dist < (weapon.minRange ?? 0)) && !isMeleeWeapon(weapon)) {
+    if (!options?.forceRanged && !options?.deployedFire && isAdjacent && !isMagicWeapon && (inTargetKillZone || dist < (weapon.minRange ?? 0)) && !isMeleeWeapon(weapon)) {
       const attackerWeapons = parseWeapons(attacker.weaponString || '');
       const meleeIdx = findFirstMeleeWeaponIndex(attackerWeapons);
       if (meleeIdx !== -1) {
@@ -225,7 +228,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
         usedFists = true;
       }
     }
-    const isRanged = options?.forceRanged
+    const isRanged = options?.forceRanged || options?.deployedFire
       ? true
       : (isMagicWeapon || !isAdjacent
         || (isAdjacent && !inTargetKillZone && !isMeleeWeapon(weapon)));
@@ -257,7 +260,11 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // weapon (a melee draw at adjacency, else its first reaching ranged weapon),
     // mirroring the host's auto-draw. A protected (back) hero never joins; with
     // no action left it sits out.
-    const frontAttachedHero = units.find(u => u.attachedToUnitId === attacker.id && !u.isDeleted && u.attachedPosition === 'front') ?? null;
+    // A deployed war machine never gets the leading-hero joined attack volley
+    // (the hero may still grant its aura bonus and act independently).
+    const frontAttachedHero = (options?.deployedFire || attacker.deployedWarMachine)
+      ? null
+      : (units.find(u => u.attachedToUnitId === attacker.id && !u.isDeleted && u.attachedPosition === 'front') ?? null);
     let attackerHeroUnit: Unit | null = null;
     let attackerHeroWeapon: Weapon | null = null;
     let heroWeaponSwitchIdx: number | null = null;
@@ -485,7 +492,10 @@ export function useCombatActions(deps: CombatActionsDeps) {
       });
     }
 
-    if (!weapon.freeAction && !isChargingAttack && !options?.pursuit) {
+    if (options?.deployedFire) {
+      // Deployed war-machine fire spends only its 5-step state (prepended by the
+      // caller); no action or attack-cap cost.
+    } else if (!weapon.freeAction && !isChargingAttack && !options?.pursuit) {
       // A war machine is a whole-turn weapon: firing it spends 2 actions (a unit)
       // or 5 (a hero) and ALL 5 attacks, wherever it is resolved.
       const actionCost = weapon.warMachine ? (attacker.isHero ? 5 : 2) : 1;
@@ -1376,7 +1386,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     await finishChargeAfterAttack(adjusted, target, result);
   }, [units, buildSwoopDropPlan, performAttack, finishChargeAfterAttack, execute, unitMaxMP]);
 
-  const handleAttackRequest = useCallback(async (attackerId: string, targetId: string, opts?: { forceCast?: boolean; forceAction?: boolean; weaponIndex?: number; heroJoin?: boolean; heroOverBudget?: boolean; mainTarget?: 'mount' | 'rider'; damageDice?: string }) => {
+  const handleAttackRequest = useCallback(async (attackerId: string, targetId: string, opts?: { forceCast?: boolean; forceAction?: boolean; weaponIndex?: number; heroJoin?: boolean; heroOverBudget?: boolean; mainTarget?: 'mount' | 'rider'; damageDice?: string; deployedFire?: boolean }) => {
     let attacker = units.find(u => u.id === attackerId);
     let target = units.find(u => u.id === targetId);
     if (!attacker || !target) return;
@@ -1432,6 +1442,39 @@ export function useCombatActions(deps: CombatActionsDeps) {
       attacker = { ...attacker, activeWeaponIndex: opts.weaponIndex };
     }
     let weapon = attackerWeapons[attacker.activeWeaponIndex ?? 0];
+    const wmIdx = warMachineWeaponIndex(attackerWeapons);
+    if (opts?.deployedFire) {
+      // Deployed war-machine fire goes ONLY through the token Fire flow and only
+      // with the war-machine weapon.
+      if (attacker.isHero) {
+        addMessage(`${attacker.unitName} (a Hero) cannot operate a war machine alone`);
+        return;
+      }
+      if (!attacker.deployedWarMachine) {
+        addError(`${attacker.unitName} is not deployed - the war machine cannot fire in unit form.`);
+        return;
+      }
+      if (wmIdx < 0) {
+        addError(`${attacker.unitName} has no war machine weapon.`);
+        return;
+      }
+      attacker = { ...attacker, activeWeaponIndex: wmIdx };
+      weapon = attackerWeapons[wmIdx];
+      if (!inFacingSector(attacker.hex, attacker.facing, target.hex)) {
+        addError(`${target.unitName} is outside ${attacker.unitName}'s 60deg war-machine fire arc.`);
+        return;
+      }
+    } else if (attacker.deployedWarMachine) {
+      addError(`${attacker.unitName} is a deployed war machine - use its Fire button (drag attacks are blocked).`);
+      return;
+    } else if (weapon && !canUnitUseWeapon(attacker, weapon)) {
+      if (attacker.isHero) {
+        addMessage(`${attacker.unitName} (a Hero) cannot operate a war machine alone`);
+      } else {
+        addMessage(`${attacker.unitName} cannot fire ${weapon.name} in unit form - deploy the war machine first`);
+      }
+      return;
+    }
     const isSpellCaster = !!weapon && (weapon.magicDimension > 0 || weapon.isHealing);
 
     // Attach chooser: a friendly hero adjacent to a same-team unit may attach. When
@@ -1468,7 +1511,11 @@ export function useCombatActions(deps: CombatActionsDeps) {
     if (reachDist > weapon.maxRange + rangeBonus || deckWeaponBlocked) {
       const reaching = weaponIndicesReaching(attackerWeapons, attacker.activeWeaponIndex ?? 0, Math.max(1, reachDist - rangeBonus))
         .filter(i => validateTargetAlliance(attackerGroup, targetGroup, attackerWeapons[i]) === 'ok')
-        .filter(i => !deckTarget || deckRangedWeapon(attackerWeapons[i]));
+        .filter(i => !deckTarget || deckRangedWeapon(attackerWeapons[i]))
+        .filter(i => {
+          const w = attackerWeapons[i];
+          return !!w && canUnitUseWeapon(attacker!, w);
+        });
       if (reaching.length > 1) {
         const idx = reaching[0];
         const w = attackerWeapons[idx];
@@ -1548,7 +1595,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
       addMessage(`${attacker.unitName} can only attack a deck target with a ranged weapon`);
       return;
     }
-    const attackType = deckTarget ? 'ranged' : attackKind(weapon, isAdjacent, inTargetKillZone);
+    const attackType = deckTarget || opts?.deployedFire ? 'ranged' : attackKind(weapon, isAdjacent, inTargetKillZone);
     if (attackType === 'none') {
       addMessage(`${attacker.unitName} cannot reach ${target.unitName} - get within 10 ft to melee`);
       return;
@@ -1563,30 +1610,21 @@ export function useCombatActions(deps: CombatActionsDeps) {
       return;
     }
 
-    // A war machine cannot fire in Scattered: it has lost its facing, and the
-    // machine can never shoot 360deg. (Melee is unaffected; this gates ONLY war
-    // machines, not ordinary Scattered units.)
-    if (weapon.warMachine && isRangedThisAttack && attacker.currentFormation === 'Scattered') {
-      addMessage(`${attacker.unitName} (Scattered) cannot fire ${weapon.name} - the war machine has lost its facing`);
-      return;
-    }
+    // A deployed war machine is Scattered by rule but still fires through its
+    // token Fire flow (5-step state), so the old "Scattered cannot fire" gate is
+    // gone. Unit-form war-machine weapons were already blocked above.
 
-    // War machines are crew-served whole-turn weapons: gate on the attack cap, then
-    // the action pool (a unit needs 2 actions, a hero 5), and a Hero operating one
-    // is illegal - all soft-confirmed BEFORE rolling to-hit / opening the window.
-    // `forceAction` (the confirm resume) skips the gate; a hero that got through is
-    // flagged red (illegal).
-    if (weapon.warMachine && isRangedThisAttack && !weapon.freeAction) {
+    // War-machine fire is deployed-only and uses its 5-step state as the cost;
+    // unit-form/hero war-machine weapons were blocked earlier. (Deployed fire
+    // skips the old whole-turn 2-action/5-attack gate.)
+    if (weapon.warMachine && isRangedThisAttack && !weapon.freeAction && !opts?.deployedFire) {
       if (opts?.forceAction) {
-        if (attacker.isHero) addError(`${attacker.unitName} (a Hero) is crewing a war machine it cannot operate alone`);
+        // Confirm-resume paths for other attacks; war-machine gating is above.
       } else if (isUnitRouted(attacker)) {
         addMessage(`${attacker.unitName} (Routed) cannot fire`);
         return;
       } else if ((attacker.attacksUsed ?? 0) >= unitAttackCap()) {
         setPendingAttackCap({ attacker, target, bombard: true, mainTarget: opts?.mainTarget, damageDice: opts?.damageDice });
-        return;
-      } else if (attacker.isHero) {
-        setPendingAttack({ attacker, target, bombard: true, reason: 'hero-war-machine', mainTarget: opts?.mainTarget, damageDice: opts?.damageDice });
         return;
       } else if (attacker.actionsAvailable < 2) {
         setPendingAttack({ attacker, target, bombard: true, mainTarget: opts?.mainTarget, damageDice: opts?.damageDice });
@@ -1599,6 +1637,13 @@ export function useCombatActions(deps: CombatActionsDeps) {
     // Against a troop unit it BOMBARDS - roll the shots and place one AoE marker
     // per hit over the target's troops.
     if (weapon.warMachine && isRangedThisAttack && reachDist >= (weapon.minRange ?? 0) && !target.isHero && target.currentTroopCount > 1) {
+      const deployedPlan = opts?.deployedFire
+        ? planWarMachineFire(attacker.warMachineState, turnNumber, Math.max(0, Math.floor(weapon.reloadSteps ?? 1)))
+        : null;
+      if (opts?.deployedFire && (!deployedPlan || !deployedPlan.fired)) {
+        addError(`${attacker.unitName} has no war-machine steps left this turn.`);
+        return;
+      }
       const shots = Math.max(1, weapon.numberOfAttacks ?? 1);
       const attForm = formationsMap[attacker.currentFormation];
       const atkAura = heroAuraBonus(attacker, units, alliances, true);
@@ -1614,8 +1659,16 @@ export function useCombatActions(deps: CombatActionsDeps) {
       if (hits <= 0) {
         const plain = `${attacker.unitName} fires ${weapon.name} at ${target.unitName} - all ${shots} shot(s) missed`;
         addMessage(plain, `${plain} ${formatWarMachineToHit(toHitRolls, attackBonus, targetAc)}`);
-        // The shot was fired - spend the whole-turn cost even on a total miss.
-        if (!weapon.freeAction) {
+        // The shot was fired - spend the cost even on a total miss. Deployed fire
+        // spends only its 5-step state; unit-form fire spends 2 actions / 5 attacks.
+        if (opts?.deployedFire && deployedPlan) {
+          await execute('ATTACK', [{
+            type: 'OTHER_ACTION',
+            description: `${attacker.unitName} fired its deployed war machine (all missed)`,
+            unitId: attacker.id,
+            changes: [{ field: 'warMachineState', from: attacker.warMachineState ?? {}, to: deployedPlan.state }],
+          }], `${attacker.unitName} fires ${weapon.name} (all missed)`);
+        } else if (!weapon.freeAction) {
           await execute('ATTACK', [{
             type: 'ATTACK',
             description: `${attacker.unitName} fired ${weapon.name} (all missed)`,
@@ -1655,6 +1708,9 @@ export function useCombatActions(deps: CombatActionsDeps) {
         },
         maxMarkers: hits,
         warMachine: { toHit: toHitRolls, attackBonus, ac: targetAc },
+        ...(opts?.deployedFire && deployedPlan
+          ? { warMachineState: { from: attacker.warMachineState ?? {}, to: deployedPlan.state } }
+          : {}),
       });
       addMessage(`${attacker.unitName} fires ${weapon.name} at ${target.unitName} - ${hits}/${shots} hit - place ${hits} blast marker(s)`);
       return;
@@ -1800,13 +1856,27 @@ export function useCombatActions(deps: CombatActionsDeps) {
         return;
       }
     }
+    const deployedPlan = opts?.deployedFire
+      ? planWarMachineFire(attacker.warMachineState, turnNumber, Math.max(0, Math.floor(weapon.reloadSteps ?? 1)))
+      : null;
+    if (opts?.deployedFire && (!deployedPlan || !deployedPlan.fired)) {
+      addError(`${attacker.unitName} has no war-machine steps left this turn.`);
+      return;
+    }
     await performAttack(attacker, target, false, {
       mainTarget: opts?.mainTarget,
       damageDice: opts?.damageDice,
-      forceRanged: deckTarget,
+      forceRanged: deckTarget || !!opts?.deployedFire,
       deckTarget,
+      deployedFire: opts?.deployedFire,
+      prependSubSteps: deployedPlan ? [{
+        type: 'OTHER_ACTION',
+        description: `${attacker.unitName} fired its deployed war machine`,
+        unitId: attacker.id,
+        changes: [{ field: 'warMachineState', from: attacker.warMachineState ?? {}, to: deployedPlan.state }],
+      }] : undefined,
     });
-  }, [units, alliances, performAttack, performHeal, addMessage, addError, magicCast, playerId, playerName, formationsMap, unitMaxMP, setAttachModal, canAttackTarget, execute, ships, groundZones, structures, structureTemplates]);
+  }, [units, alliances, performAttack, performHeal, addMessage, addError, magicCast, playerId, playerName, formationsMap, unitMaxMP, turnNumber, setAttachModal, canAttackTarget, execute, ships, groundZones, structures, structureTemplates]);
 
   // Confirm the offered weapon switch, then resume the attack with that weapon.
   const confirmWeaponSwitch = useCallback(async () => {
@@ -1845,6 +1915,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const foundAttacker = units.find(u => u.id === attackerId);
     const foundTarget = units.find(u => u.id === targetId);
     if (!foundAttacker || !foundTarget) return false;
+    if (foundAttacker.deployedWarMachine) return false;
     if (sameAlliance(foundAttacker.team, foundTarget.team, alliances)) return false;
     const attackerPos = unitCombatPosition(foundAttacker, ships);
     const targetPos = unitCombatPosition(foundTarget, ships);
@@ -1857,6 +1928,7 @@ export function useCombatActions(deps: CombatActionsDeps) {
     const bonus = rangeBonusAt(attacker, groundZones);
     const usable = weapons
       .map((w, i) => ({ w, i }))
+      .filter(({ w }) => canUnitUseWeapon(attacker, w))
       .filter(({ w }) => !deckTarget || deckRangedWeapon(w))
       .filter(({ w }) => canWeaponAttack(w, attacker, target, bonus, structures, structureTemplates));
     const rider = units.find(u => u.attachedToUnitId === targetId && !u.isDeleted && u.attachedPosition === 'rider') ?? null;

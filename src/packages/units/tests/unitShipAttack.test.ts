@@ -53,18 +53,20 @@ describe('ship attack weapon indices', () => {
   const dagger = weapon({ name: 'Dagger', maxRange: 1, attackClass: 'personal' });
   const trebuchet = weapon({ name: 'Trebuchet', maxRange: 8, minRange: 2, warMachine: true });
 
-  it('lists every offensive weapon in range (min/max range respected)', () => {
-    // Only the Trebuchet reaches 5 hexes; the Dagger is left out.
-    expect(shipAttackWeaponIndices({}, [dagger, trebuchet], 5)).toEqual([1]);
+  it('lists every offensive non-war-machine weapon in range for unit form', () => {
+    const bow = weapon({ name: 'Bow', maxRange: 8 });
+    // Unit form cannot use the war-machine weapon; the bow reaches 5 hexes.
+    expect(shipAttackWeaponIndices({}, [dagger, bow, trebuchet], 5)).toEqual([1]);
     // Adjacent: the Dagger reaches, the Trebuchet is below its minimum range.
-    expect(shipAttackWeaponIndices({}, [dagger, trebuchet], 1)).toEqual([0]);
+    expect(shipAttackWeaponIndices({}, [dagger, bow, trebuchet], 1)).toEqual([0, 1]);
     // Same hex (hero directly under the ship) counts as adjacent.
-    expect(shipAttackWeaponIndices({}, [dagger, trebuchet], 0)).toEqual([0]);
+    expect(shipAttackWeaponIndices({}, [dagger, bow, trebuchet], 0)).toEqual([0, 1]);
   });
 
   it('excludes healing weapons and reports when nothing reaches', () => {
     const heal = weapon({ name: 'Heal', isHealing: true, range: 1, maxRange: 1 });
-    expect(shipAttackWeaponIndices({}, [heal, trebuchet], 5)).toEqual([1]);
+    const bow = weapon({ name: 'Bow', maxRange: 8 });
+    expect(shipAttackWeaponIndices({}, [heal, bow, trebuchet], 5)).toEqual([1]);
     expect(shipAttackWeaponIndices({}, [dagger], 5)).toEqual([]);
   });
 

@@ -5,11 +5,11 @@ import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react'
 import { useHexGrid, hexToPixel, type TargetFilter } from '@/hooks/useHexGrid';
 import { parseSubSteps, CommandLogRow, SubStep } from '@/packages/infra';
 import { Hex, Unit, UnitTemplate, AllianceGroup, Formation, ScenarioRole, ShipActionPayer, getOrganizationLevel, GroundEffect, EffectKind, hexDistance } from '@/types/gameProtocol';
-import { routRetreatPath, type RoutPath } from '@/packages/morale';
+import { routRetreatPath, type RoutPath, deployedWarMachinesInHostileZoc, unitInHostileZoc } from '@/packages/morale';
 import { findAttachedHero, heroRideMoveStep, heroDetachStep } from '@/packages/units';
 import { applyMoveCost, applyHeroMoveCost, moveBudgetUnit, isLooseUnit, canAdoptFormation } from '@/packages/movement';
 import { nextLowerFormation } from '@/packages/movement';
-import { parseWeapons, damageDiceCount, withDamageDiceCount, warMachineTurnActionCost, warMachineWeapon, classifyUnitShipAttack, unitAreaCrewTargets, isWarMachineUnit, normalizeWarMachineState, planWarMachineFire, planWarMachineLoad, shipAttackWeaponIndices, unitShipAttackCount, type Weapon } from '@/packages/units';
+import { parseWeapons, damageDiceCount, withDamageDiceCount, warMachineTurnActionCost, warMachineWeapon, warMachineWeaponIndex, warMachineDeployBlocker, canUnitUseWeapon, classifyUnitShipAttack, unitAreaCrewTargets, isWarMachineUnit, normalizeWarMachineState, planWarMachineFire, planWarMachineLoad, shipAttackWeaponIndices, unitShipAttackCount, type Weapon } from '@/packages/units';
 import { canReactWithWeapon, resolveSpellDamage, isSwooping, swoopDropVerdict, isMeleeReachable, defaultAttackWeaponIndex } from '@/packages/combat';
 import { getFormations } from '@/packages/infra';
 import { loadSettings, getSetting } from '@/packages/infra';
@@ -2916,20 +2916,30 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }, [shipRuntime, freeMove, unitMaxMP, execute, addError, structures, structureTemplates]);
 
   const handleDeployWarMachine = useCallback(async (unit: Unit) => {
-    if (!isWarMachineUnit(unit)) { addError('That unit has no crew-served war machine.'); return; }
-    if (unit.deployedWarMachine) { addError('That war machine is already deployed.'); return; }
-    if ((unit.actionsAvailable ?? 0) < 2) { addError('Deploying a war machine costs 2 actions.'); return; }
+    const inHostileZoc = unitInHostileZoc(unit, units, alliances, formationsMap, structures, structureTemplates);
+    const blocker = warMachineDeployBlocker(unit, inHostileZoc);
+    if (blocker) { addError(blocker); return; }
+    // Deploying is a readiness check (2 actions), not setting up the machine:
+    // the machine never moves and setup/pack-up takes days, not a turn. Deployment
+    // forces the unit to Scattered (a special Scattered state) for its duration.
     const text = `${unit.unitName} deploys its war machine (2 actions).`;
+    const changes: { field: string; from: unknown; to: unknown }[] = [
+      { field: 'actionsAvailable', from: unit.actionsAvailable, to: unit.actionsAvailable - 2 },
+      { field: 'deployedWarMachine', from: unit.deployedWarMachine ?? false, to: true },
+    ];
+    if (unit.currentFormation !== 'Scattered') {
+      changes.push({ field: 'currentFormation', from: unit.currentFormation, to: 'Scattered' });
+    }
+    if ((unit.organizationLevel ?? 0) !== 0) {
+      changes.push({ field: 'organizationLevel', from: unit.organizationLevel, to: 0 });
+    }
     await execute('OTHER_ACTION', [{
       type: 'OTHER_ACTION',
       unitId: unit.id,
       description: text,
-      changes: [
-        { field: 'actionsAvailable', from: unit.actionsAvailable, to: unit.actionsAvailable - 2 },
-        { field: 'deployedWarMachine', from: unit.deployedWarMachine ?? false, to: true },
-      ],
+      changes,
     }], text, { message: text });
-  }, [execute, addError]);
+  }, [execute, addError, units, alliances, formationsMap, structures, structureTemplates]);
 
   const handleWarMachineFireClick = useCallback(async (unit: Unit) => {
     if (!unit.deployedWarMachine) return;
@@ -2951,7 +2961,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       if (5 - load.state.stepsUsed <= 0) return;
     }
     setWarMachineFireMode(unit.id);
-    addMessage(`Select a hostile ship in ${unit.unitName}'s 60deg fire arc.`);
+    addMessage(`Select a hostile unit, ship, or structure in ${unit.unitName}'s 60deg fire arc.`);
   }, [turnNumber, execute, addError, addMessage]);
 
   const resolvePendingShipAttack = useCallback(async (pendingArg?: ShipDropState) => {
@@ -2980,6 +2990,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const wmPlan = deployed
       ? planWarMachineFire(unit.warMachineState, turnNumber, reloadSteps)
       : null;
+    if (deployed && (!wmPlan || !wmPlan.fired)) {
+      addError(`${unit.unitName} has no war-machine steps left this turn.`);
+      return;
+    }
     const actionCost = deployed || weapon.freeAction ? 0 : 1;
     const actionSteps: SubStep[] = deployed
       ? [{
@@ -3003,6 +3017,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     }
     const ac = ship.snapshot?.stats?.ac ?? 10;
     const dt = ship.snapshot?.stats?.damageThreshold ?? 15;
+    const attackBonus = weapon.attackBonus + (deployed ? heroAuraBonus(unit, units, alliances, true).attack : 0);
     const autoHit = cls === 'magic-aoe';
     const attackCount = unitShipAttackCount(cls, weapon.numberOfAttacks);
     const attackRolls: number[] = [];
@@ -3068,7 +3083,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     for (let i = 0; i < attackCount; i += 1) {
       const roll = 1 + Math.floor(Math.random() * 20);
       attackRolls.push(roll);
-      const hit = autoHit || roll === 20 || (roll !== 1 && roll + weapon.attackBonus >= ac);
+      const hit = autoHit || roll === 20 || (roll !== 1 && roll + attackBonus >= ac);
       if (!hit) continue;
       hitCount += 1;
       const damageRoll = rollDamageDetailed(upcastDice, Math.random);
@@ -3205,7 +3220,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       text,
       autoHit
         ? '(area spell auto-hit)'
-        : attackRolls.map(r => `{D20${weapon.attackBonus >= 0 ? '+' : ''}${weapon.attackBonus} vs AC ${ac}: ${r}}`).join(' '),
+        : attackRolls.map(r => `{D20${attackBonus >= 0 ? '+' : ''}${attackBonus} vs AC ${ac}: ${r}}`).join(' '),
       ...damageLines,
       penetrated ? `${totalDamage} total damage vs DT ${dt}` : '',
     ].filter(Boolean).join('\n');
@@ -3337,6 +3352,10 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     isFree: boolean,
   ): Promise<boolean> => {
     if (unit.isHero) return false;
+    if (unit.deployedWarMachine) {
+      addError(`${unit.unitName} is a deployed war machine - use its Fire button to attack a ship.`);
+      return true;
+    }
     const ship = shipRuntime.find(s =>
       !s.isDeleted && s.hex && s.hex.q === targetHex.q && s.hex.r === targetHex.r,
     );
@@ -7659,7 +7678,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   // No to-hit roll: reaching the edge is the hit; the wall's DT gates the blow.
   // Costs 1 action and counts toward the attack cap (soft-enforced).
   const [pendingWallAttack, setPendingWallAttack] = useState<PendingWallAttack | null>(null);
-  const performWallAttack = useCallback(async (attacker: Unit, ref: EdgeRef, force = false) => {
+  const performWallAttack = useCallback(async (attacker: Unit, ref: EdgeRef, force = false, deployedFire = false) => {
     const wall = walls[ref.key];
     const inst = structures[ref.key];
     if (!wall || !inst || !isDestructibleWall(wall)) {
@@ -7671,14 +7690,25 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addMessage(`${attacker.unitName} cannot reach that barrier - wrong elevation`);
       return;
     }
-    const weapon = parseWeapons(attacker.weaponString || '')[attacker.activeWeaponIndex ?? 0];
+    const weapons = parseWeapons(attacker.weaponString || '');
+    const weapon = deployedFire ? warMachineWeapon(weapons) : weapons[attacker.activeWeaponIndex ?? 0];
+    if (deployedFire && !attacker.deployedWarMachine) {
+      addError(`${attacker.unitName} is not deployed - the war machine cannot fire in unit form.`);
+      return;
+    }
+    if (!deployedFire && attacker.deployedWarMachine) {
+      addError(`${attacker.unitName} is a deployed war machine - use its Fire button (drag attacks are blocked).`);
+      return;
+    }
+    if (!deployedFire && weapon && !canUnitUseWeapon(attacker, weapon)) {
+      addMessage(attacker.isHero
+        ? `${attacker.unitName} (a Hero) cannot operate a war machine alone`
+        : `${attacker.unitName} cannot fire ${weapon.name} in unit form - deploy the war machine first`);
+      return;
+    }
     const kind = wallAttackKind(attacker, ref, weapon, formationsMap[attacker.currentFormation]);
     if (!weapon || !kind) {
       addMessage(`${attacker.unitName} cannot reach or face that barrier`);
-      return;
-    }
-    if (weapon.warMachine && attacker.currentFormation === 'Scattered') {
-      addMessage(`${attacker.unitName} (Scattered) cannot fire ${weapon.name} - the war machine has lost its facing`);
       return;
     }
     const cap = unitAttackCap();
@@ -7686,15 +7716,23 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const overBudget = (attacker.actionsAvailable ?? 0) < 1;
     const [ha, hb] = edgeHexes(ref);
     const label = `(${ha.q}, ${ha.r}) <-> (${hb.q}, ${hb.r})`;
-    if ((overCap || overBudget) && !force) {
+    if (!deployedFire && (overCap || overBudget) && !force) {
       setPendingWallAttack({ attacker, ref, label, overCap, overBudget });
       return;
     }
-    if (overBudget) addError(`${attacker.unitName} attacked a barrier with no actions left - over budget`);
-    if (overCap) addError(`${attacker.unitName} attacked past the ${cap}-attack cap (${(attacker.attacksUsed ?? 0) + 1}/${cap})`);
+    if (!deployedFire && overBudget) addError(`${attacker.unitName} attacked a barrier with no actions left - over budget`);
+    if (!deployedFire && overCap) addError(`${attacker.unitName} attacked past the ${cap}-attack cap (${(attacker.attacksUsed ?? 0) + 1}/${cap})`);
+    const wmPlan = deployedFire
+      ? planWarMachineFire(attacker.warMachineState, turnNumber, Math.max(0, Math.floor(weapon.reloadSteps ?? 1)))
+      : null;
+    if (deployedFire && (!wmPlan || !wmPlan.fired)) {
+      addError(`${attacker.unitName} has no war-machine steps left this turn.`);
+      return;
+    }
 
     const attacks = structureAttackCount(attacker, weapon.numberOfAttacks ?? 1, weapon.warMachine ?? false);
-    const attackBonus = weapon.attackBonus + getFormationModifier(formationsMap, attacker.currentFormation, 'attack_modifier');
+    const attackBonus = weapon.attackBonus + getFormationModifier(formationsMap, attacker.currentFormation, 'attack_modifier')
+      + (deployedFire ? heroAuraBonus(attacker, units, alliances, true).attack : 0);
     const result = resolveWallAttack(wall, weapon, Math.random, attacks, attackBonus);
     const to = result.destroyed
       ? null
@@ -7716,12 +7754,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     await execute('ATTACK', [
       {
         type: 'ATTACK',
-        description: `${attacker.unitName} attacked the barrier at ${label} (${kind})`,
+        description: deployedFire
+          ? `${attacker.unitName} fired its deployed war machine at the barrier at ${label} (${kind})`
+          : `${attacker.unitName} attacked the barrier at ${label} (${kind})`,
         unitId: attacker.id,
-        changes: [
-          { field: 'actionsAvailable', from: attacker.actionsAvailable, to: attacker.actionsAvailable - 1 },
-          { field: 'attacksUsed', from: attacker.attacksUsed ?? 0, to: (attacker.attacksUsed ?? 0) + 1 },
-        ],
+        changes: deployedFire && wmPlan
+          ? [{ field: 'warMachineState', from: attacker.warMachineState ?? {}, to: wmPlan.state }]
+          : [
+              { field: 'actionsAvailable', from: attacker.actionsAvailable, to: attacker.actionsAvailable - 1 },
+              { field: 'attacksUsed', from: attacker.attacksUsed ?? 0, to: (attacker.attacksUsed ?? 0) + 1 },
+            ],
       },
       {
         type: 'STRUCTURE',
@@ -7730,7 +7772,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         changes: [{ field: 'structures', key: ref.key, from: inst, to }],
       },
     ], `${attacker.unitName} attacked the barrier at ${label}`, { message, verboseMessage: verbose });
-  }, [walls, structures, execute, addError, addMessage, scenarioId, structureAttackCount, formationsMap]);
+  }, [walls, structures, execute, addError, addMessage, scenarioId, structureAttackCount, formationsMap, turnNumber, units, alliances]);
 
   // Drag-gate handed to useHexGrid: only a wall edge the dragged unit can reach
   // is hinted as an attack target (overlay highlight).
@@ -7754,7 +7796,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   }, [units, walls, canControlUnit]);
 
   // ---- Hex structure attacks (drag a unit onto a gate/tower hex) ----
-  const performStructureAttack = useCallback(async (attacker: Unit, hex: Hex, force = false) => {
+  const performStructureAttack = useCallback(async (attacker: Unit, hex: Hex, force = false, deployedFire = false) => {
     const key = `${hex.q},${hex.r}`;
     const inst = structures[key];
     const template = inst ? structureTemplates[inst.templateId] : undefined;
@@ -7767,29 +7809,48 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       addMessage(`${attacker.unitName} cannot reach that structure - wrong elevation`);
       return;
     }
-    const weapon = parseWeapons(attacker.weaponString || '')[attacker.activeWeaponIndex ?? 0];
+    const weapons = parseWeapons(attacker.weaponString || '');
+    const weapon = deployedFire ? warMachineWeapon(weapons) : weapons[attacker.activeWeaponIndex ?? 0];
+    if (deployedFire && !attacker.deployedWarMachine) {
+      addError(`${attacker.unitName} is not deployed - the war machine cannot fire in unit form.`);
+      return;
+    }
+    if (!deployedFire && attacker.deployedWarMachine) {
+      addError(`${attacker.unitName} is a deployed war machine - use its Fire button (drag attacks are blocked).`);
+      return;
+    }
+    if (!deployedFire && weapon && !canUnitUseWeapon(attacker, weapon)) {
+      addMessage(attacker.isHero
+        ? `${attacker.unitName} (a Hero) cannot operate a war machine alone`
+        : `${attacker.unitName} cannot fire ${weapon.name} in unit form - deploy the war machine first`);
+      return;
+    }
     const kind = hexStructureAttackKind(attacker, hex, weapon, formationsMap[attacker.currentFormation]);
     if (!weapon || !kind) {
       addMessage(`${attacker.unitName} cannot reach or face that structure`);
-      return;
-    }
-    if (weapon.warMachine && attacker.currentFormation === 'Scattered') {
-      addMessage(`${attacker.unitName} (Scattered) cannot fire ${weapon.name} - the war machine has lost its facing`);
       return;
     }
     const cap = unitAttackCap();
     const overCap = (attacker.attacksUsed ?? 0) >= cap;
     const overBudget = (attacker.actionsAvailable ?? 0) < 1;
     const label = `(${hex.q}, ${hex.r})`;
-    if ((overCap || overBudget) && !force) {
+    if (!deployedFire && (overCap || overBudget) && !force) {
       setPendingWallAttack({ attacker, hex, label, overCap, overBudget });
       return;
     }
-    if (overBudget) addError(`${attacker.unitName} attacked a structure with no actions left - over budget`);
-    if (overCap) addError(`${attacker.unitName} attacked past the ${cap}-attack cap (${(attacker.attacksUsed ?? 0) + 1}/${cap})`);
+    if (!deployedFire && overBudget) addError(`${attacker.unitName} attacked a structure with no actions left - over budget`);
+    if (!deployedFire && overCap) addError(`${attacker.unitName} attacked past the ${cap}-attack cap (${(attacker.attacksUsed ?? 0) + 1}/${cap})`);
+    const wmPlan = deployedFire
+      ? planWarMachineFire(attacker.warMachineState, turnNumber, Math.max(0, Math.floor(weapon.reloadSteps ?? 1)))
+      : null;
+    if (deployedFire && (!wmPlan || !wmPlan.fired)) {
+      addError(`${attacker.unitName} has no war-machine steps left this turn.`);
+      return;
+    }
 
     const attacks = structureAttackCount(attacker, weapon.numberOfAttacks ?? 1, weapon.warMachine ?? false);
-    const attackBonus = weapon.attackBonus + getFormationModifier(formationsMap, attacker.currentFormation, 'attack_modifier');
+    const attackBonus = weapon.attackBonus + getFormationModifier(formationsMap, attacker.currentFormation, 'attack_modifier')
+      + (deployedFire ? heroAuraBonus(attacker, units, alliances, true).attack : 0);
     const result = resolveHexStructureAttack(template, inst, weapon, Math.random, attacks, attackBonus);
     // A destroyed structure (0 HP) is REMOVED from the map (hex and edge alike).
     const to = result.destroyed ? null : { ...inst, hp: result.hpAfter, doorHp: result.doorHpAfter };
@@ -7797,12 +7858,16 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     const subSteps: SubStep[] = [
       {
         type: 'ATTACK',
-        description: `${attacker.unitName} attacked the structure at ${label} (${kind})`,
+        description: deployedFire
+          ? `${attacker.unitName} fired its deployed war machine at the structure at ${label} (${kind})`
+          : `${attacker.unitName} attacked the structure at ${label} (${kind})`,
         unitId: attacker.id,
-        changes: [
-          { field: 'actionsAvailable', from: attacker.actionsAvailable, to: attacker.actionsAvailable - 1 },
-          { field: 'attacksUsed', from: attacker.attacksUsed ?? 0, to: (attacker.attacksUsed ?? 0) + 1 },
-        ],
+        changes: deployedFire && wmPlan
+          ? [{ field: 'warMachineState', from: attacker.warMachineState ?? {}, to: wmPlan.state }]
+          : [
+              { field: 'actionsAvailable', from: attacker.actionsAvailable, to: attacker.actionsAvailable - 1 },
+              { field: 'attacksUsed', from: attacker.attacksUsed ?? 0, to: (attacker.attacksUsed ?? 0) + 1 },
+            ],
       },
       {
         type: 'STRUCTURE',
@@ -7884,7 +7949,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     for (const { host, newHp } of deadHosts) {
       await routeUnit(execute, { ...host, currentUnitHp: newHp }, 'crushed by the collapsing structure', true, attacker.id, 0, []);
     }
-  }, [structures, structureTemplates, units, execute, addError, addMessage, scenarioId, structureAttackCount, formationsMap]);
+  }, [structures, structureTemplates, units, alliances, execute, addError, addMessage, scenarioId, structureAttackCount, formationsMap, turnNumber]);
 
   // Identity gate for the Shift-drop router: an attackable structure EXISTS on
   // this hex (no reach/range/vertical check - the attack reports "cannot reach").
@@ -8621,6 +8686,8 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   offerRef.current = offerReactionsFor;
   const unitsRef = useRef(units);
   unitsRef.current = units;
+  // Guards the automatic deployed-war-machine ZoC scatter command.
+  const warMachineScatterBusy = useRef(false);
   // Per-unit last MOVE origin, kept from the live command stream so a rout can flee
   // the attacker's actual incoming direction even when the attack carried no explicit
   // launch hex (a hover/charge-move + attack): the atomic swoop's prepended MOVE and
@@ -8773,6 +8840,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     addMessage,
     addError,
     unitMaxMP,
+    turnNumber,
     maybeAutoReturnToRanged,
     canControlUnit,
     flashRangeViolation,
@@ -9011,6 +9079,38 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     return () => window.removeEventListener('quitter:rout', onLocalRout);
   }, [scenarioId, playerId]);
 
+  // Deployed war machines scatter the instant they are in a hostile ZoC (for any
+  // reason, including an airborne flyer's vertical ZoC). The war machine's team
+  // owner (or the DM when no player owns that team) issues one undoable command;
+  // deployment is cleared, formation becomes Scattered, and load state is KEPT.
+  useEffect(() => {
+    if (warMachineScatterBusy.current) return;
+    const targets = deployedWarMachinesInHostileZoc(units, alliances, formationsMap, structures, structureTemplates);
+    if (targets.length === 0) return;
+    const mine = targets.filter(u => {
+      const hasPlayerOwner = participantsSync.participants.some(p => p.role !== 'GM' && p.team === u.team);
+      if (effectiveIsGM) return !hasPlayerOwner;
+      return myTeam === u.team;
+    });
+    if (mine.length === 0) return;
+    warMachineScatterBusy.current = true;
+    const subSteps: SubStep[] = mine.map(u => ({
+      type: 'FORMATION',
+      description: `${u.unitName} scatters - deployment lost`,
+      unitId: u.id,
+      changes: [
+        { field: 'deployedWarMachine', from: true, to: false },
+        { field: 'currentFormation', from: u.currentFormation, to: 'Scattered' },
+        { field: 'organizationLevel', from: u.organizationLevel, to: 0 },
+      ],
+    }));
+    const text = mine.length === 1
+      ? `${mine[0].unitName} scatters in a hostile zone of control - deployment lost`
+      : `${mine.length} deployed war machines scatter in hostile zones of control - deployment lost`;
+    void execute('FORMATION', subSteps, text, { message: text, chained: true })
+      .finally(() => { warMachineScatterBusy.current = false; });
+  }, [units, alliances, formationsMap, structures, structureTemplates, myTeam, effectiveIsGM, participantsSync.participants, execute]);
+
 
   const {
     pendingCastOverBudget,
@@ -9217,6 +9317,66 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
         addError(`${swoopUnit.unitName} must swoop onto a target.`);
         return;
       }
+      // Deployed war-machine Fire mode: hostile unit targets are resolved in
+      // onUnitClick; here resolve destructible wall edges and hex structures.
+      if (warMachineFireMode) {
+        if (unit && unit.id !== warMachineFireMode && !unit.isDeleted) return;
+        const attacker = units.find(u => u.id === warMachineFireMode && !u.isDeleted);
+        const weapon = attacker ? warMachineWeapon(parseWeapons(attacker.weaponString || '')) : null;
+        if (!attacker?.hex || !weapon) { setWarMachineFireMode(null); return; }
+        const inFireZone = (h: Hex) => {
+          const dist = hexDistance(attacker.hex, h);
+          return inFacingSector(attacker.hex, attacker.facing, h)
+            && dist >= (weapon.minRange ?? 0)
+            && dist <= weapon.maxRange;
+        };
+        const ship = shipRuntime.find(s => !s.isDeleted && s.hex && s.hex.q === hex.q && s.hex.r === hex.r);
+        if (ship?.hex) {
+          const ownAlliance = allianceOf(attacker.team, alliances);
+          const shipAlliance = shipOwnerAlliance(ship, units, alliances);
+          if (shipAlliance !== null && shipAlliance === ownAlliance) {
+            addError('That ship is not hostile.');
+            setWarMachineFireMode(null);
+            return;
+          }
+          if (!inFireZone(ship.hex)) {
+            addError('That ship is outside the war machine\'s 60deg arc or range.');
+            setWarMachineFireMode(null);
+            return;
+          }
+          setWarMachineFireMode(null);
+          void resolvePendingShipAttack(buildShipDrop(attacker, ship, 0, 0, true, false));
+          return;
+        }
+        const edge = clientX !== undefined && clientY !== undefined ? getWallEdgeAt(clientX, clientY) : null;
+        if (edge && walls[edge.key] && isDestructibleWall(walls[edge.key])) {
+          const [ha, hb] = edgeHexes(edge);
+          if (!inFireZone(ha) && !inFireZone(hb)) {
+            addError('That barrier is outside the war machine\'s 60deg arc or range.');
+            setWarMachineFireMode(null);
+            return;
+          }
+          setWarMachineFireMode(null);
+          void performWallAttack(attacker, edge, false, true);
+          return;
+        }
+        const key = `${hex.q},${hex.r}`;
+        const inst = structures[key];
+        const template = inst ? structureTemplates[inst.templateId] : undefined;
+        if (inst && template && isAttackableHexStructure(template, inst)) {
+          if (!inFireZone(hex)) {
+            addError('That structure is outside the war machine\'s 60deg arc or range.');
+            setWarMachineFireMode(null);
+            return;
+          }
+          setWarMachineFireMode(null);
+          void performStructureAttack(attacker, hex, false, true);
+          return;
+        }
+        addError('Select a hostile unit, ship, or structure in the war machine\'s 60deg fire arc.');
+        setWarMachineFireMode(null);
+        return;
+      }
       // A ship weapon is armed for targeting: this click is the target.
       if (tryShipFire(hex)) return;
       // Locked reaction mode: only Esc ends it; clicks are inert.
@@ -9259,20 +9419,9 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           return;
         }
         setWarMachineFireMode(null);
-        const plan = planWarMachineFire(attacker.warMachineState, turnNumber, Math.max(0, Math.floor(weapon.reloadSteps ?? 1)));
-        const fake = {
-          ...attacker,
-          actionsAvailable: (attacker.actionsAvailable ?? 0) + 1,
-          attacksUsed: Math.max(0, (attacker.attacksUsed ?? 0) - 1),
-        };
-        void performAttack(fake, unit, false, {
-          prependSubSteps: [{
-            type: 'OTHER_ACTION',
-            unitId: attacker.id,
-            description: `${attacker.unitName} fired its deployed war machine`,
-            changes: [{ field: 'warMachineState', from: attacker.warMachineState ?? {}, to: plan.state }],
-          }],
-        });
+        const wmIdx = warMachineWeaponIndex(parseWeapons(attacker.weaponString || ''));
+        if (wmIdx < 0) { addError(`${attacker.unitName} has no war machine weapon.`); return; }
+        void handleAttackRequest(attacker.id, unit.id, { weaponIndex: wmIdx, deployedFire: true });
         return;
       }
       if (unit.deployedWarMachine) {
@@ -9461,7 +9610,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     onEdgeHover: (edge, x, y) => setInfoHover({ kind: 'edge', edge, x, y }),
     onHexLeave: () => setInfoHover(null),
     onEdgeLeave: () => setInfoHover(null),
-    canGrabUnit: (unit) => (swoopActive ? unit.id === swoopUnit!.id : reactionMode ? unit.id === reactionMode.archer.id : canControlUnit(unit)),
+    canGrabUnit: (unit) => (swoopActive
+      ? unit.id === swoopUnit!.id
+      : reactionMode
+        ? unit.id === reactionMode.archer.id
+        : canControlUnit(unit) && !(unit.deployedWarMachine && !freeMove)),
     onGrabUnit: (unit) => { if (unit.attachedToUnitId) setActiveHeroId(unit.id); },
     onPing: (hex) => pingAtHex(hex, playerName, pingColor),
     activeHeroId,
@@ -9546,6 +9699,11 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
   // rotations (Scattered/Routed/free-move) never prompt.
   const [pendingRotate, setPendingRotate] = useState<PendingRotate | null>(null);
   const requestRotate = useCallback((unit: Unit, direction: 'left' | 'right', steps: number) => {
+    // A deployed war machine may only turn 60deg (2 actions); 180deg is not allowed.
+    if (unit.deployedWarMachine && steps === 3) {
+      addMessage(`${unit.unitName} (deployed war machine) cannot about-turn - only a 60deg turn is allowed`);
+      return;
+    }
     const surface = structureSurfaceAt(unit.hex, structures, structureTemplates);
     const freeRotate = unit.isHero || freeMove || unit.currentFormation === 'Scattered' || isUnitRouted(unit);
     // A mounted Close-Order about-turn is blocked - let rotateUnit report it.
@@ -9573,7 +9731,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
     } else {
       setPendingRotate({ unit, direction, steps, cost, poolLabel: fly ? 'FP' : 'MP' });
     }
-  }, [structures, structureTemplates, freeMove, rotateUnit, unitMaxMP]);
+  }, [structures, structureTemplates, freeMove, rotateUnit, unitMaxMP, addMessage]);
 
   const anyModalOpen = !!(
     contextMenuUnit || withdrawConfirm || effectMenuUnit || retreatPick ||
@@ -10993,6 +11151,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             }
           } : undefined}
           onDeployWarMachine={() => { void handleDeployWarMachine(contextMenuUnit); }}
+          warMachineInHostileZoc={unitInHostileZoc(contextMenuUnit, units, alliances, formationsMap, structures, structureTemplates)}
           boardShipName={boardShip ? shipDisplayName(boardShip) : undefined}
           onBoardShip={boardShip ? () => { void onBoardShip(contextMenuUnit, boardShip.hex!, 1, unitMaxMP(contextMenuUnit), freeMove); } : undefined}
           onDeleteUnit={async () => {
@@ -11786,7 +11945,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
                 diceCount={p.damageDiceCount}
                 onDiceCountChange={n => setPendingReactionChoice({ ...p, damageDiceCount: n })}
                 onChange={i => setPendingReactionChoice({ ...p, weaponIndex: i, damageDiceCount: damageDiceCount(weapons[i]?.damageDice ?? '') })}
-                isUsable={w => canReactWithWeapon(p.archer, p.mover, w, rangeBonus, formationsMap[p.archer.currentFormation] ?? null)}
+                isUsable={w => !p.archer.deployedWarMachine && !w.warMachine && canReactWithWeapon(p.archer, p.mover, w, rangeBonus, formationsMap[p.archer.currentFormation] ?? null)}
               />
               <div className="flex justify-end gap-2">
                 <button className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm" onClick={cancelReactionChoice}>Cancel</button>

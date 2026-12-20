@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Unit, Hex, Formation, AllianceGroup } from '@/types/gameProtocol';
-import { imposesZocOn, pursuitCandidates, hostilesLeftZoc } from '@/packages/morale/lib/zocDisengage';
+import { imposesZocOn, pursuitCandidates, hostilesLeftZoc, unitInHostileZoc, deployedWarMachinesInHostileZoc } from '@/packages/morale/lib/zocDisengage';
 
 const h = (q: number, r: number): Hex => ({ q, r, s: -q - r });
 
@@ -137,5 +137,38 @@ describe('hostilesLeftZoc', () => {
     expect(hostilesLeftZoc(airMover, h(0, -1), h(0, -2), [airMover, ground], ALLIANCES, FORMS)).toEqual([]);
     const air = unit({ id: 'a', team: 'red', hex: h(0, 0), facing: 0, weaponString: '', elevation: 10 });
     expect(hostilesLeftZoc(airMover, h(0, -1), h(0, -2), [airMover, air], ALLIANCES, FORMS).map(u => u.id)).toEqual(['a']);
+  });
+});
+
+describe('deployed war-machine hostile ZoC', () => {
+  const enemy = unit({ id: 'e', team: 'red', hex: h(0, 0), facing: 0 });
+  const wm = (over: Partial<Unit> = {}) => unit({
+    id: 'wm', team: 'blue', hex: h(0, -1), facing: 0, currentFormation: 'Scattered',
+    organizationLevel: 0, deployedWarMachine: true, ...over,
+  });
+
+  it('a deployed war machine exerts no ZoC even if its data says formed', () => {
+    const deployed = unit({ id: 'd', team: 'red', hex: h(0, 0), facing: 0, deployedWarMachine: true });
+    expect(imposesZocOn(deployed, h(0, -1), FORMS)).toBe(false);
+  });
+
+  it('detects a deployed war machine inside a hostile horizontal ZoC', () => {
+    const target = wm();
+    expect(unitInHostileZoc(target, [target, enemy], ALLIANCES, FORMS)).toBe(true);
+    expect(deployedWarMachinesInHostileZoc([target, enemy], ALLIANCES, FORMS).map(u => u.id)).toEqual(['wm']);
+  });
+
+  it('detects a deployed war machine under an airborne flyer (vertical ZoC)', () => {
+    const flyer = unit({ id: 'fly', team: 'red', hex: h(0, 0), facing: 0, elevation: 10, flySpeed: 60 });
+    const target = wm({ hex: h(0, 0) });
+    expect(unitInHostileZoc(target, [target, flyer], ALLIANCES, FORMS)).toBe(true);
+    expect(deployedWarMachinesInHostileZoc([target, flyer], ALLIANCES, FORMS).map(u => u.id)).toEqual(['wm']);
+  });
+
+  it('ignores undeployed war machines and units outside the ZoC', () => {
+    const undeployed = wm({ deployedWarMachine: false, hex: h(0, -1) });
+    expect(deployedWarMachinesInHostileZoc([undeployed, enemy], ALLIANCES, FORMS)).toEqual([]);
+    const safe = wm({ hex: h(0, 2) });
+    expect(deployedWarMachinesInHostileZoc([safe, enemy], ALLIANCES, FORMS)).toEqual([]);
   });
 });

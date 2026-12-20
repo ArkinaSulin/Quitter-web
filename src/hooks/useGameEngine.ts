@@ -10,7 +10,7 @@ import { flyingFormationCap, movePoolMode, flyMax, moveBudgetUnit, passengerDrai
 import { applyMoveCost, applyMpSpend, applyHeroMoveCost, chargeDeclarationPool } from '@/packages/movement';
 import { getSetting } from '@/packages/infra';
 import { allianceOf } from '@/packages/primitives';
-import { alphaLabel, parseWeapons, warMachineTurnActionCost } from '@/packages/units';
+import { alphaLabel, parseWeapons, warMachineTurnActionCost, canUnitUseWeapon } from '@/packages/units';
 import { isUnitRouted } from '@/packages/morale';
 import { useMessageSync } from '@/hooks/useMessageSync';
 import { subscribeCommandLog } from '@/hooks/useCommandLogRows';
@@ -524,6 +524,11 @@ export function useGameEngine({
 
   const moveUnitRecorded = useCallback(
     async (unit: Unit, targetHex: Hex, cost: number, maxMP: number, attachedHero?: Unit | null, heroMaxMP?: number, description?: string, options?: { chained?: boolean; message?: string; verboseMessage?: string; stopInZoc?: boolean; breakToFormation?: string; elevation?: number; surface?: number }): Promise<void> => {
+      // A deployed war machine cannot move (only a DM free-move reposition may).
+      if (unit.deployedWarMachine && !freeMove) {
+        addError(`${unit.unitName} is a deployed war machine and cannot move - change formation to Open Order or Scattered first.`);
+        return;
+      }
       // The pool is chosen by origin/end elevation RELATIVE TO THE SURFACE (dynamic
       // ground): an airborne start or end is a FLY move; otherwise ground. Heroes
       // convert actions at the prorated rate (5 actions = 1 full move); units keep
@@ -607,20 +612,6 @@ export function useGameEngine({
         });
       }
 
-      // Deployed warmachines break down when the unit moves.
-      if (unit.deployedWarMachine) {
-        subSteps.push({
-          type: 'FORMATION',
-          description: `${unit.unitName} packs up its war machine and scatters`,
-          unitId: unit.id,
-          changes: [
-            { field: 'deployedWarMachine', from: true, to: false },
-            { field: 'warMachineState', from: unit.warMachineState ?? {}, to: { ...(unit.warMachineState ?? {}), stepsUsed: 5, armed: false, reloadProgress: 0 } },
-            { field: 'currentFormation', from: unit.currentFormation, to: 'Scattered' },
-            { field: 'organizationLevel', from: unit.organizationLevel, to: 0 },
-          ],
-        });
-      }
 
       // Elevation change rides the MOVE command (one undo entry): taking off
       // auto-caps a formed flyer to Open Order, and a rider follows its mount.
@@ -673,7 +664,7 @@ export function useGameEngine({
       const verboseMessage = [options?.verboseMessage, options?.message, ...entryVerbose].filter(Boolean).join('  -  ');
       await execute('MOVE', subSteps, subSteps[0].description, { ...options, message: message || undefined, verboseMessage: verboseMessage || undefined });
     },
-    [execute, entryDamageSteps, requestEntryTroops],
+    [execute, entryDamageSteps, requestEntryTroops, addError, freeMove],
   );
 
   const moveUnitFree = useCallback(
@@ -717,19 +708,6 @@ export function useGameEngine({
           ],
         });
       }
-      if (unit.deployedWarMachine) {
-        subSteps.push({
-          type: 'FORMATION',
-          description: `${unit.unitName} packs up its war machine and scatters`,
-          unitId: unit.id,
-          changes: [
-            { field: 'deployedWarMachine', from: true, to: false },
-            { field: 'warMachineState', from: unit.warMachineState ?? {}, to: { ...(unit.warMachineState ?? {}), stepsUsed: 5, armed: false, reloadProgress: 0 } },
-            { field: 'currentFormation', from: unit.currentFormation, to: 'Scattered' },
-            { field: 'organizationLevel', from: unit.organizationLevel, to: 0 },
-          ],
-        });
-      }
       // Zone traps apply on free-move landings too.
       const zones = groundZonesRef.current;
       const unitEntry = await entryDamageSteps(unit, targetHex, zones);
@@ -763,8 +741,12 @@ export function useGameEngine({
       // 1 MP per 60deg rotate, free for Heroes, Scattered, Routed, and free-move.
       const freeRotate = unit.isHero || freeMove || unit.currentFormation === 'Scattered' || isUnitRouted(unit);
       const isAboutTurn = steps === 3;
-      // A war machine in Open Order turns the MACHINE itself: 2 actions per 60deg
-      // step, no MP. This replaces the normal MP rotation accounting.
+      // A DEPLOYED war machine turns the MACHINE itself: 2 actions per 60deg
+      // step, no MP, and never a 180deg about-turn. Unit form uses normal rules.
+      if (unit.deployedWarMachine && isAboutTurn) {
+        addMessage(`${unit.unitName} (deployed war machine) cannot about-turn - only a 60deg turn is allowed`);
+        return;
+      }
       const wmActionCost = warMachineTurnActionCost(unit, steps);
 
       // Mounted units in Close Order are unable to turn around (180deg about-turn).
@@ -837,6 +819,12 @@ export function useGameEngine({
 
   const changeFormation = useCallback(
     async (unit: Unit, formation: string, formationsMap: Record<string, Formation>, surface = 0): Promise<void> => {
+      // A deployed war machine may only change to Open Order or Scattered; either
+      // choice ends deployment (existing formation-change cost applies).
+      if (unit.deployedWarMachine && formation !== 'Open Order' && formation !== 'Scattered') {
+        addMessage(`${unit.unitName} (deployed war machine) can only change to Open Order or Scattered`);
+        return;
+      }
       // Shield Wall requires a shield in hand - a two-handed weapon blocks it too.
       if (formation === 'Shield Wall') {
         if (!unit.isShielded) {
@@ -868,6 +856,11 @@ export function useGameEngine({
       const changes: { field: string; from: any; to: any }[] = [
         { field: 'currentFormation', from: unit.currentFormation, to: formation },
       ];
+      if (unit.deployedWarMachine) {
+        // Changing formation out of deployed is the only way back to unit form.
+        changes.push({ field: 'deployedWarMachine', from: true, to: false });
+        changes.push({ field: 'organizationLevel', from: unit.organizationLevel, to: getOrganizationLevel(formation) });
+      }
 
       if (!unit.isHero && !freeMove) {
         changes.push({
@@ -944,6 +937,12 @@ export function useGameEngine({
       const weapons = parseWeapons(unit.weaponString || '');
       const nextWeapon = weapons[weaponIndex];
       if (!nextWeapon) return;
+      if (!canUnitUseWeapon(unit, nextWeapon)) {
+        addMessage(unit.deployedWarMachine
+          ? `${unit.unitName} is a deployed war machine and can only use its war-machine weapon`
+          : `${unit.unitName} cannot use ${nextWeapon.name} in unit form`);
+        return;
+      }
 
       // A two-handed weapon cannot be used while in Shield Wall.
       if (nextWeapon.isTwoHanded && unit.currentFormation === 'Shield Wall') {

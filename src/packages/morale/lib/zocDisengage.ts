@@ -9,7 +9,7 @@
 // mover of ANY formation (including Scattered or a Hero) can be pursued when it
 // leaves one.
 import { Unit, Hex, AllianceGroup, Formation } from '@/types/gameProtocol';
-import { imposesKillZone } from '@/packages/morale/lib/unitMorale';
+import { imposesKillZone, isUnitRouted } from '@/packages/morale/lib/unitMorale';
 import { isHostile } from '@/packages/primitives';
 import { canStopEnemyMovement } from '@/packages/movement';
 import { MapStructures, structureSurfaceAt } from '@/packages/movement';
@@ -48,6 +48,57 @@ export function imposesZocOn(
   // Horizontal ZoC additionally needs the formation to stop enemy movement (the
   // vertical same-column clause is facing-independent).
   return sameHex || canStopEnemyMovement(formationsMap[enemy.currentFormation], 'front');
+}
+
+/** Hostile units that currently project a ZoC onto `unit`'s hex (horizontal
+ *  front-arc ZoC at its elevation, or an airborne flyer's vertical ZoC from
+ *  above). Uses the same `imposesZocOn` predicate as disengage/pursuit. */
+export function hostilesImposingZocOn(
+  unit: Unit,
+  units: Unit[],
+  alliances: Record<string, AllianceGroup>,
+  formationsMap: Record<string, Formation>,
+  structures?: MapStructures,
+  templates?: Record<string, StructureTemplate>,
+): Unit[] {
+  const surfaceOf = (h: Hex) => (structures ? structureSurfaceAt(h, structures, templates ?? {}) : 0);
+  const targetElev = unit.elevation ?? 0;
+  return units.filter(e =>
+    e.id !== unit.id &&
+    !e.isDeleted &&
+    (e.currentUnitHp ?? 1) > 0 &&
+    isHostile(e.team, unit.team, alliances) &&
+    imposesZocOn(e, unit.hex, formationsMap, targetElev, surfaceOf(e.hex), structures, templates),
+  );
+}
+
+/** Is `unit` currently inside a hostile ZoC (any source, including airborne)? */
+export function unitInHostileZoc(
+  unit: Unit,
+  units: Unit[],
+  alliances: Record<string, AllianceGroup>,
+  formationsMap: Record<string, Formation>,
+  structures?: MapStructures,
+  templates?: Record<string, StructureTemplate>,
+): boolean {
+  return hostilesImposingZocOn(unit, units, alliances, formationsMap, structures, templates).length > 0;
+}
+
+/** Deployed war machines that must scatter because they are in hostile ZoC. */
+export function deployedWarMachinesInHostileZoc(
+  units: Unit[],
+  alliances: Record<string, AllianceGroup>,
+  formationsMap: Record<string, Formation>,
+  structures?: MapStructures,
+  templates?: Record<string, StructureTemplate>,
+): Unit[] {
+  return units.filter(u =>
+    !u.isDeleted &&
+    !!u.deployedWarMachine &&
+    (u.currentUnitHp ?? 1) > 0 &&
+    !isUnitRouted(u) &&
+    unitInHostileZoc(u, units, alliances, formationsMap, structures, templates),
+  );
 }
 
 /** Can this unit make a MELEE attack? (a melee weapon in its list, not just Fists). */

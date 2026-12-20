@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Unit, getOrganizationLevel, Formation } from '@/types/gameProtocol';
 import { areHexesAdjacent, isUnitRouted } from '@/packages/morale';
-import { parseWeapons, formatWeaponDisplay, weaponTypePrefix, isWarMachineUnit, warMachineTurnActionCost } from '@/packages/units';
+import { parseWeapons, formatWeaponDisplay, weaponTypePrefix, isWarMachineUnit, warMachineTurnActionCost, canUnitUseWeapon, warMachineDeployBlocker } from '@/packages/units';
 import { chargeStanceFor } from '@/packages/combat';
 import { canFly, canAdoptFormation } from '@/packages/movement';
 import { getSetting } from '@/packages/infra';
@@ -66,6 +66,8 @@ interface ContextMenuProps {
   onClimbDown?: () => void;
   /** Crew-served warmachine: deploy costs 2 actions; hidden/disabled once deployed. */
   onDeployWarMachine?: () => void;
+  /** True when the unit currently sits in a hostile ZoC (blocks deploying). */
+  warMachineInHostileZoc?: boolean;
   /** Hero standing in reach of a ship: board it from the context menu. */
   boardShipName?: string;
   onBoardShip?: () => void;
@@ -114,6 +116,7 @@ export function ContextMenu({
   climbDown,
   onClimbDown,
   onDeployWarMachine,
+  warMachineInHostileZoc = false,
   boardShipName,
   onBoardShip,
   canRally,
@@ -146,7 +149,12 @@ export function ContextMenu({
   const weapons = parseWeapons(unit.weaponString || '');
   const teamNames = Object.keys(TEAM_COLORS);
 
-  const availableFormations = unit.formationAvailability || ['Open Order', 'Close Order', 'Phalanx', 'Shield Wall', 'Scattered'];
+  // A DEPLOYED war machine offers ONLY Open Order and Scattered; choosing either
+  // ends deployment (existing formation-change cost applies). Other formations
+  // and all other units keep the normal availability list.
+  const availableFormations = unit.deployedWarMachine
+    ? ['Open Order', 'Scattered']
+    : (unit.formationAvailability || ['Open Order', 'Close Order', 'Phalanx', 'Shield Wall', 'Scattered']);
 
   // Order formations by organization level, higher on top. Disable any formation
   // more than +1 org level above the current one (recomputed on every render);
@@ -305,22 +313,26 @@ export function ContextMenu({
         </div>
       )}
 
-      {!unit.isHero && !unit.attachedToUnitId && isWarMachine && onDeployWarMachine && (
-        <div
-          className={`px-3 py-1 ${
-            unit.deployedWarMachine || unit.actionsAvailable < 2
-              ? 'text-gray-600 cursor-not-allowed'
-              : 'hover:bg-amber-900/60 cursor-pointer text-amber-200 font-semibold'
-          }`}
-          onClick={() => {
-            if (unit.deployedWarMachine || unit.actionsAvailable < 2) return;
-            onDeployWarMachine();
-            onClose();
-          }}
-        >
-          {unit.deployedWarMachine ? 'War machine deployed' : 'Deploy war machine (2 actions)'}
-        </div>
-      )}
+      {!unit.isHero && !unit.attachedToUnitId && isWarMachine && onDeployWarMachine && (() => {
+        const deployBlocker = warMachineDeployBlocker(unit, warMachineInHostileZoc);
+        return (
+          <div
+            className={`px-3 py-1 ${
+              deployBlocker
+                ? 'text-gray-600 cursor-not-allowed'
+                : 'hover:bg-amber-900/60 cursor-pointer text-amber-200 font-semibold'
+            }`}
+            title={deployBlocker ?? 'Spend 2 actions to check the war machine is ready to operate (deploy).'}
+            onClick={() => {
+              if (deployBlocker) return;
+              onDeployWarMachine();
+              onClose();
+            }}
+          >
+            {unit.deployedWarMachine ? 'War machine deployed' : 'Deploy war machine (2 actions)'}
+          </div>
+        );
+      })()}
 
       {!unit.isHero && !unit.attachedToUnitId && (
         <>
@@ -336,7 +348,7 @@ export function ContextMenu({
           >
             Rotate Right ({rotateCostLabel})
           </div>
-          {onRotate180 && !isWarMachine && (() => {
+          {onRotate180 && !unit.deployedWarMachine && (() => {
             const isMounted = !!unit.mountId || !!unit.mountName;
             const aboutTurnBlocked = isMounted && unit.currentFormation === 'Close Order';
             const aboutTurnFree = freeMove || unit.currentFormation === 'Scattered';
@@ -376,7 +388,7 @@ export function ContextMenu({
       {/* Charge! (grounded, charge-capable formation) / Swoop! (airborne flyer):
           ONE shared command offered to units and heroes. Both just set
           `isCharging`; the following move/drop decides ground-charge vs swoop. */}
-      {!unit.attachedToUnitId && (() => {
+      {!unit.attachedToUnitId && !unit.deployedWarMachine && (() => {
         const stance = chargeStanceFor({ unit, airborne: isAirborne, form: formationsMap?.[unit.currentFormation], chargeEnabled });
         if (!stance || !onCharge) return null;
         return (
@@ -418,7 +430,9 @@ export function ContextMenu({
                 <div className="px-3 py-1 text-gray-500 italic text-xs">Formation locked while charging</div>
               )}
               {formationOptions.map(opt => {
-                const isCurrent = opt.value === unit.currentFormation;
+                // While deployed, choosing Scattered (the forced formation) still
+                // leaves deployed form and pays the formation-change cost.
+                const isCurrent = !unit.deployedWarMachine && opt.value === unit.currentFormation;
                 return (
                   <div
                     key={opt.value}
@@ -426,7 +440,7 @@ export function ContextMenu({
                     onClick={() => { if (opt.disabled || unit.isCharging) return; onChangeFormation(opt.value); onClose(); }}
                   >
                     {isCurrent ? `>${opt.value}<` : opt.value}
-                    {!isCurrent && <span className="text-gray-500 text-xs"> ({formationCostLabel})</span>}
+                    {(!isCurrent || unit.deployedWarMachine) && <span className="text-gray-500 text-xs"> ({formationCostLabel})</span>}
                   </div>
                 );
               })}
@@ -481,19 +495,32 @@ export function ContextMenu({
         </>
       )}
 
-      {/* Weapons */}
-      {weapons.length > 0 && (
-        <div className="px-3 py-1 text-gray-400 text-xs">Select Weapon (active: {weapons[selectedWeapon] ? `${weaponTypePrefix(weapons[selectedWeapon])}${weapons[selectedWeapon].name}` : '-'}):</div>
-      )}
-      {weapons.map((w, idx) => (
-        <div key={idx} className="px-3 py-1 hover:bg-gray-700 cursor-pointer flex items-center gap-2" onClick={() => { onSelectWeapon(idx); onClose(); }}>
-          <span className="w-3 text-emerald-400">{idx === selectedWeapon ? 'OK' : ''}</span>
-          <span className="flex-1 text-yellow-300">{formatWeaponDisplay(w)}</span>
-          {w.isTwoHanded && <span className="text-xs px-1 rounded bg-red-900 text-red-300" title="Two-handed (no shield, no Shield Wall)">2H</span>}
-          {w.freeAction && <span className="text-xs px-1 rounded bg-purple-900 text-purple-300" title="Free action">F</span>}
-          {w.noRetaliation && <span className="text-xs px-1 rounded bg-blue-900 text-blue-300" title="No retaliation">NR</span>}
-        </div>
-      ))}
+      {/* Weapons - deployed war machines can only use the war-machine weapon;
+          unit form cannot use a war-machine weapon. */}
+      {weapons.length > 0 && (() => {
+        const visibleWeapons = weapons.map((w, idx) => ({ w, idx })).filter(({ w }) => canUnitUseWeapon(unit, w));
+        const active = visibleWeapons.find(x => x.idx === selectedWeapon)?.w;
+        return (
+          <>
+            <div className="px-3 py-1 text-gray-400 text-xs">
+              {unit.deployedWarMachine ? 'War machine weapon' : 'Select Weapon'}
+              {active ? ` (active: ${weaponTypePrefix(active)}${active.name})` : ':'}
+            </div>
+            {visibleWeapons.map(({ w, idx }) => (
+              <div key={idx} className="px-3 py-1 hover:bg-gray-700 cursor-pointer flex items-center gap-2" onClick={() => { onSelectWeapon(idx); onClose(); }}>
+                <span className="w-3 text-emerald-400">{idx === selectedWeapon ? 'OK' : ''}</span>
+                <span className="flex-1 text-yellow-300">{formatWeaponDisplay(w)}</span>
+                {w.isTwoHanded && <span className="text-xs px-1 rounded bg-red-900 text-red-300" title="Two-handed (no shield, no Shield Wall)">2H</span>}
+                {w.freeAction && <span className="text-xs px-1 rounded bg-purple-900 text-purple-300" title="Free action">F</span>}
+                {w.noRetaliation && <span className="text-xs px-1 rounded bg-blue-900 text-blue-300" title="No retaliation">NR</span>}
+              </div>
+            ))}
+            {visibleWeapons.length === 0 && (
+              <div className="px-3 py-1 text-gray-400 italic">No usable weapons</div>
+            )}
+          </>
+        );
+      })()}
       {weapons.length === 0 && (
         <div className="px-3 py-1 text-gray-400 italic">No weapons</div>
       )}

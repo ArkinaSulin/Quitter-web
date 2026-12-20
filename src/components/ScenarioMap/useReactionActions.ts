@@ -10,7 +10,7 @@ import { resolveCombatSequence, wallCoverAgainst } from '@/packages/combat';
 import { applyFormationChange, formationOrgLevels, canAdoptFormation } from '@/packages/movement';
 import { getFormationModifier, getFormationMultiplier, getRowCapacity, getVisualDotsPerRow, computeEffectiveMovement, effectiveAc, heroAuraBonus } from '@/packages/units';
 import { attackDirection, arcOfTarget } from '@/packages/primitives';
-import { isRangedCapableWeapon, reactionMovePool, findEligibleReactionArchers, canReactWithWeapon, defaultAttackWeaponIndex, protectedHeroHost, inHostRearCone } from '@/packages/combat';
+import { isRangedCapableWeapon, reactionMovePool, findEligibleReactionArchers, canReactWithWeapon, eligibleReactionWeaponIndex, defaultAttackWeaponIndex, protectedHeroHost, inHostRearCone } from '@/packages/combat';
 import { canRangedTarget } from '@/packages/movement';
 import { hasLineOfSight } from '@/packages/combat';
 import { parseWeapons, damageDiceCount, withDamageDiceCount, Weapon } from '@/packages/units';
@@ -159,7 +159,10 @@ export function useReactionActions(deps: ReactionActionsDeps) {
       prev.forEach((moverId, archerId) => {
         const archer = units.find(u => u.id === archerId);
         const mover = units.find(u => u.id === moverId);
-        const weapon = archer ? parseWeapons(archer.weaponString || '')[archer.activeWeaponIndex ?? 0] : null;
+        const rangeBonus = archer ? rangeBonusAt(archer, groundZones) : 0;
+        const wi = archer && mover
+          ? eligibleReactionWeaponIndex(archer, mover, rangeBonus, formationsMap[archer.currentFormation] ?? null)
+          : -1;
         // A protected (back-attached) hero only holds its marker when the mover is
         // in its host's rear cone; everyone else uses their own facing/arcs.
         const inArc = (() => {
@@ -170,8 +173,7 @@ export function useReactionActions(deps: ReactionActionsDeps) {
           }
           return canRangedTarget(formationsMap[archer.currentFormation] ?? null, arcOfTarget(archer.hex, archer.facing, mover.hex));
         })();
-        const reach = weapon ? weapon.range + (archer ? rangeBonusAt(archer, groundZones) : 0) : 0;
-        if (!archer || !mover || !weapon || !isRangedCapableWeapon(weapon) || hexDistance(archer.hex, mover.hex) > reach || !inArc) {
+        if (!archer || !mover || wi < 0 || !inArc) {
           next.delete(archerId);
           changed = true;
         }
@@ -194,21 +196,27 @@ export function useReactionActions(deps: ReactionActionsDeps) {
       setReactionMode(null);
       return;
     }
-    const baseWeapon = parseWeapons(archer.weaponString || '')[opts?.weaponIndex ?? archer.activeWeaponIndex ?? 0];
+    if (liveArcher.deployedWarMachine) {
+      addMessage(`${liveArcher.unitName} is a deployed war machine and cannot reaction-fire`);
+      setReactionMode(null);
+      return;
+    }
+    const rangeBonus = rangeBonusAt(liveArcher, groundZones);
+    const weaponIdx = opts?.weaponIndex ?? eligibleReactionWeaponIndex(
+      liveArcher,
+      mover,
+      rangeBonus,
+      formationsMap[liveArcher.currentFormation] ?? null,
+    );
+    const baseWeapon = parseWeapons(liveArcher.weaponString || '')[weaponIdx];
     // The picker may upcast the leading damage die (same as a normal attack).
     const weapon = baseWeapon && opts?.damageDice ? { ...baseWeapon, damageDice: opts.damageDice } : baseWeapon;
-    if (!weapon || !isRangedCapableWeapon(weapon)) {
-      addMessage(`${archer.unitName} no longer holds a ranged weapon - reaction shot unavailable`);
+    if (!weapon || weapon.warMachine || !isRangedCapableWeapon(weapon)) {
+      addMessage(`${liveArcher.unitName} has no usable ranged weapon for a reaction shot`);
       setReactionMode(null);
       return;
     }
-    if (weapon.warMachine && archer.currentFormation === 'Scattered') {
-      addMessage(`${archer.unitName} (Scattered) cannot fire ${weapon.name} - the war machine has lost its facing`);
-      setReactionMode(null);
-      return;
-    }
-    const dist = hexDistance(archer.hex, mover.hex);
-    const rangeBonus = rangeBonusAt(archer, groundZones);
+    const dist = hexDistance(liveArcher.hex, mover.hex);
     if (dist > weapon.range + rangeBonus) {
       addMessage(`${mover.unitName} is out of reaction range now - reaction shot lost`);
       setReactionMode(null);
@@ -466,12 +474,22 @@ export function useReactionActions(deps: ReactionActionsDeps) {
       addError(`${archer.unitName} cannot see ${target.unitName} - it is hidden in the dark beyond the side's sight`);
       return;
     }
-    const weapon = parseWeapons(archer.weaponString || '')[archer.activeWeaponIndex ?? 0];
-    const dist = hexDistance(archer.hex, target.hex);
     const rangeBonus = rangeBonusAt(archer, groundZones);
-    if (!weapon || !isRangedCapableWeapon(weapon) || dist > weapon.range + rangeBonus) {
+    const weaponIdx = opts?.weaponIndex ?? eligibleReactionWeaponIndex(
+      archer,
+      target,
+      rangeBonus,
+      formationsMap[archer.currentFormation] ?? null,
+    );
+    const weapon = parseWeapons(archer.weaponString || '')[weaponIdx];
+    const dist = hexDistance(archer.hex, target.hex);
+    if (archer.deployedWarMachine || !weapon || weapon.warMachine || !isRangedCapableWeapon(weapon)) {
+      addMessage(`${archer.unitName} has no usable ranged weapon for a reaction shot`);
+      return;
+    }
+    if (dist > weapon.range + rangeBonus) {
       flashRangeViolation(target.hex);
-      addMessage(`${target.unitName} is out of reaction range (max ${(weapon?.range ?? 0) + rangeBonus} hexes)`);
+      addMessage(`${target.unitName} is out of reaction range (max ${weapon.range + rangeBonus} hexes)`);
       return;
     }
     if (attacksBlocked(archer, target, true, { structures, templates: structureTemplates, zones: groundZones })) {
@@ -543,9 +561,11 @@ export function useReactionActions(deps: ReactionActionsDeps) {
     }
     const weapons = parseWeapons(archer.weaponString || '');
     const rangeBonus = rangeBonusAt(archer, groundZones);
-    const usable = weapons
-      .map((w, i) => ({ w, i }))
-      .filter(({ w }) => canReactWithWeapon(archer, mover, w, rangeBonus, formationsMap[archer.currentFormation] ?? null));
+    const usable = archer.deployedWarMachine
+      ? []
+      : weapons
+          .map((w, i) => ({ w, i }))
+          .filter(({ w }) => !w.warMachine && canReactWithWeapon(archer, mover, w, rangeBonus, formationsMap[archer.currentFormation] ?? null));
     if (usable.length === 0) {
       addMessage(`${archer.unitName} has no ranged weapon that can react to ${mover.unitName}`);
       return;

@@ -86,6 +86,8 @@ export interface KillZoneQuery {
  */
 export function imposesKillZone(unit: Unit, hex: Hex, q: KillZoneQuery): boolean {
   if (unit.isDeleted || unit.hidden || isUnitRouted(unit) || isDeadCorpse(unit)) return false;
+  // Deployed war-machine crews are non-combatants: they exert no ZoC/kill zone.
+  if (unit.deployedWarMachine) return false;
   if (unit.currentFormation === 'Scattered' || unit.currentFormation === 'Routed') return false;
   if (q.exclude?.(unit)) return false;
   const unitElev = unit.elevation ?? 0;

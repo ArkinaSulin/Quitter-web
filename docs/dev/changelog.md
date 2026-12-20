@@ -1,5 +1,16 @@
 # QuiTTER Changelog
 
+## War machine unit lifecycle overhaul (2026-12-19)
+
+**Files:** src/packages/units/{lib/{weaponParser.ts,unitShipAttack.ts},tests/{weaponParser.test.ts,unitShipAttack.test.ts}}, src/packages/morale/{lib/{unitMorale.ts,zocDisengage.ts},tests/zocDisengage.test.ts}, src/packages/combat/lib/archerReaction.ts, src/hooks/{useGameEngine.ts,useMagicCast.ts}, src/components/ScenarioMap/{ScenarioMap.tsx,ContextMenu.tsx,useCombatActions.ts,useReactionActions.ts,useMoveActions.ts,useOverlay.ts,useCastActions.ts,routeUnit.ts}, docs/{dev/{00-universal-rules,07-movement-economy,08-combat,changelog}.md,players/player-manual.md}
+
+- **Deployed is a special Scattered state** (not a new formation row). Deploy costs 2 actions from any formation, is blocked in hostile ZoC, forces Scattered/org 0, and is documented as a readiness check (setup/pack-up takes days; the machine never moves).
+- **Form split:** unit form cannot use war-machine weapons at all (drag/ship/structure/reaction/weapon picker gated by `canUnitUseWeapon`), uses normal movement/rotation (60deg 1 MP, 180deg allowed), and only gains Deploy. Deployed can only use its war-machine weapon through the token Fire button/5-step flow; normal drag attacks (all weapons), non-war-machine weapons, reactions (even with another ranged weapon), movement/charge/climb/withdraw and 60deg MP rotation are blocked; 60deg turn costs 2 actions; 180deg hidden; formation menu offers only Open Order/Scattered, and choosing either clears deployment with the existing formation-change cost.
+- **Fire flow:** deployed Fire targets hostile units, ships, hex structures and destructible wall edges within the 60deg arc/range/minRange and spends only war-machine steps (no actions/attack-cap spend). Bombard, direct, ship and structure paths all use the 5-step state; hero joined-attack volley is disabled while deployed; hero aura bonus still applies. Removed the old hero "fire anyway" soft-confirm and old whole-turn 2-action war-machine gate.
+- **ZoC:** `imposesKillZone` returns false for deployed war machines. A new automatic check (`deployedWarMachinesInHostileZoc`, including airborne vertical ZoC) scatters any deployed war machine in hostile ZoC for any reason, clears deployment, keeps load state, and logs one undoable command from the team owner/DM.
+- **Rout:** `routeUnit` clears deployment and resets `warMachineState`/load steps to 0 for free before normal Routed/rout movement.
+- Tests added for weapon gating, deploy blocker, turn cost, ship weapon indices and hostile-ZoC detection; docs updated with justification/example. No migration.
+
 ## Cancel charge/swoop refunds declaration when no movement (2026-12-19)
 
 **Files:** src/packages/movement/{lib/moveCost.ts,tests/moveCost.test.ts}, src/hooks/useGameEngine.ts, src/components/ScenarioMap/useCombatActions.ts, docs/{dev/{00-universal-rules,08-combat,changelog}.md,players/player-manual.md}

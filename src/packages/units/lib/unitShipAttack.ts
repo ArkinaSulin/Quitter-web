@@ -76,10 +76,17 @@ export function shipAttackWeaponIndices(
   distance: number,
 ): number[] {
   const reachable = weaponIndicesReaching(weapons, -1, Math.max(1, distance));
-  if (!unit.deployedWarMachine) return reachable;
+  if (unit.deployedWarMachine) {
+    // A deployed war machine offers ONLY its War Machine weapon.
+    return reachable.filter(i => {
+      const w = weapons[i];
+      return !!w && (w.attackClass === 'warmachine' || !!w.warMachine);
+    });
+  }
+  // Unit form cannot use a war-machine weapon (only non-war-machine weapons).
   return reachable.filter(i => {
     const w = weapons[i];
-    return !!w && (w.attackClass === 'warmachine' || !!w.warMachine);
+    return !!w && !w.warMachine;
   });
 }
 

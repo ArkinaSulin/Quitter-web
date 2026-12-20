@@ -231,6 +231,8 @@ export function computeOverlayMap(state: OverlayState): OverlayData {
   if (draggingUnitId) {
     const draggedUnit = units.find(u => u.id === draggingUnitId);
     if (!draggedUnit) return { fills: {}, labels: {} };
+    // A deployed war machine cannot move or drag-attack: show no movement preview.
+    if (draggedUnit.deployedWarMachine) return { fills: {}, labels: {} };
     // A climbing/hanging unit moves linearly: the target hex (up) and its own hex (down).
     if (isClimbingUnit(draggedUnit, structures, templates)) {
       const t = parseClimbTo(draggedUnit.climbTo);

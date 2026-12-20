@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseWeapons, stringifyWeapons, formatWeaponDisplay, isAreaWeapon, isOffensiveWeapon, validateTargetAlliance, weaponIndicesReaching, damageDiceCount, withDamageDiceCount, isWarMachineUnit, warMachineTurnActionCost, unitWeaponType, weaponTypePrefix, Weapon } from '@/packages/units/lib/weaponParser';
+import { parseWeapons, stringifyWeapons, formatWeaponDisplay, isAreaWeapon, isOffensiveWeapon, validateTargetAlliance, weaponIndicesReaching, damageDiceCount, withDamageDiceCount, isWarMachineUnit, warMachineTurnActionCost, canUnitUseWeapon, warMachineDeployBlocker, unitWeaponType, weaponTypePrefix, Weapon } from '@/packages/units/lib/weaponParser';
 
 describe('damageDiceCount / withDamageDiceCount', () => {
   it('reads the leading die count (default 1)', () => {
@@ -267,11 +267,31 @@ describe('war machine helpers', () => {
     expect(isWarMachineUnit({ weaponString: '' })).toBe(false);
   });
 
-  it('warMachineTurnActionCost: 2 actions per 60deg in Open Order only', () => {
-    expect(warMachineTurnActionCost({ weaponString: wm, currentFormation: 'Open Order' }, 1)).toBe(2);
-    expect(warMachineTurnActionCost({ weaponString: wm, currentFormation: 'Open Order' }, 3)).toBe(6);
-    expect(warMachineTurnActionCost({ weaponString: wm, currentFormation: 'Scattered' }, 1)).toBeNull();
-    expect(warMachineTurnActionCost({ weaponString: bow, currentFormation: 'Open Order' }, 1)).toBeNull();
+  it('warMachineTurnActionCost: 2 actions per 60deg ONLY while deployed; no 180', () => {
+    expect(warMachineTurnActionCost({ weaponString: wm, deployedWarMachine: true, currentFormation: 'Scattered' }, 1)).toBe(2);
+    expect(warMachineTurnActionCost({ weaponString: wm, deployedWarMachine: true, currentFormation: 'Open Order' }, 1)).toBe(2);
+    expect(warMachineTurnActionCost({ weaponString: wm, deployedWarMachine: true }, 3)).toBeNull();
+    expect(warMachineTurnActionCost({ weaponString: wm, currentFormation: 'Open Order' }, 1)).toBeNull();
+    expect(warMachineTurnActionCost({ weaponString: bow, deployedWarMachine: true, currentFormation: 'Scattered' }, 1)).toBeNull();
+  });
+
+  it('canUnitUseWeapon: deployed uses only the war-machine weapon; unit form never does', () => {
+    expect(canUnitUseWeapon({ deployedWarMachine: true }, { warMachine: true })).toBe(true);
+    expect(canUnitUseWeapon({ deployedWarMachine: true }, { warMachine: false })).toBe(false);
+    expect(canUnitUseWeapon({}, { warMachine: true })).toBe(false);
+    expect(canUnitUseWeapon({}, { warMachine: false })).toBe(true);
+    expect(canUnitUseWeapon({ isHero: true }, { warMachine: true })).toBe(false);
+    expect(canUnitUseWeapon({}, null)).toBe(false);
+  });
+
+  it('warMachineDeployBlocker: unit, actions, already deployed, hostile ZoC', () => {
+    const base = { weaponString: wm, actionsAvailable: 2 };
+    expect(warMachineDeployBlocker(base, false)).toBeNull();
+    expect(warMachineDeployBlocker({ ...base, isHero: true }, false)).toContain('no crew-served');
+    expect(warMachineDeployBlocker({ ...base, actionsAvailable: 1 }, false)).toContain('2 actions');
+    expect(warMachineDeployBlocker({ ...base, deployedWarMachine: true }, false)).toContain('already deployed');
+    expect(warMachineDeployBlocker(base, true)).toContain('hostile zone of control');
+    expect(warMachineDeployBlocker({ weaponString: bow, actionsAvailable: 2 }, false)).toContain('no crew-served');
   });
 });
 

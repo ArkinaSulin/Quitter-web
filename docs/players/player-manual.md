@@ -332,10 +332,40 @@ instead of hurting. Weapons with a **range** > 1 can shoot (§6).
 
 A **war machine** (`[WM]`) is a crew-served ranged weapon: the whole unit operates
 one machine, so it makes its attacks **per unit** — not per troop — no matter how
-many soldiers remain. It never fights in melee; if an enemy closes in, the crew
-fights back with a personal weapon (or bare fists). A war machine may also have a
-**minimum range** (shown as `2–8hex`): a target closer than that is out of reach.
-`[crew N]` lists the crew it needs (informational for now).
+many soldiers remain. A war machine may also have a **minimum range** (shown as
+`2–8hex`): a target closer than that is out of reach. `[crew N]` lists the crew it
+needs (informational for now).
+
+**Unit form vs deployed form.** A war machine unit starts in **unit form**. In
+unit form it **cannot fire the war-machine weapon** (it may use any other weapon
+normally), uses normal movement and rotation rules (60deg turn 1 MP; 180deg
+allowed with normal about-turn rules), and may **Deploy war machine (2 actions)**
+from any formation. Deploying is a readiness check, not setting up the machine
+(the machine never moves; setup/pack-up takes days, not a turn). It is blocked
+while inside a hostile zone of control. Deploying forces the unit to **Scattered**
+and puts it in **deployed form**:
+
+- It **cannot move, charge, climb, or withdraw** (no move preview). Its formation
+  menu offers only **Open Order** and **Scattered**; choosing either leaves
+  deployed form using the normal formation-change cost. 60deg turn costs **2
+  actions**; 180deg is not allowed.
+- It **exerts no zone of control**.
+- It can only use its war-machine weapon, and only through the token's **Fire**
+  button / 5-step load/fire flow: firing spends only war-machine steps, never
+  actions; it can target hostile units, ships, and structures in its 60deg fire
+  arc. Normal drag attacks and other weapons are blocked. It cannot make archery
+  reactions at all.
+- **Hostile zone of control:** if a deployed war machine is ever inside a hostile
+  zone of control (including an airborne flyer directly above it), it
+  immediately **scatters** and leaves deployed form; its load state is kept.
+- **Routed:** clears deployed form, resets its load steps to 0 for free, becomes
+  Routed, and routs away as usual.
+
+**Heroes:** a hero may attach to a war-machine unit in any formation / deployed
+or undeployed state and act independently. A leading or inspired hero's aura
+bonus still applies to the war machine in both forms; in deployed form the hero
+cannot join the war-machine attack and does not otherwise influence operation.
+Heroes cannot deploy or fire a war machine.
 
 Firing at an enemy **unit** is a **bombardment**: each shot rolls to hit, and
 **every hit becomes one blast marker** you place over the target's troops in the

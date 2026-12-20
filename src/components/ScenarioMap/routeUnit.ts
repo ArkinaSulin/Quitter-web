@@ -4,6 +4,7 @@ import { Unit, Hex } from '@/types/gameProtocol';
 import { ActionType, SubStep, CommandLogRow } from '@/packages/infra';
 import { unitHasFeatherFall } from '@/packages/effects';
 import { canFly, rollFallDamage } from '@/packages/movement';
+import { EMPTY_WAR_MACHINE_STATE, isWarMachineUnit } from '@/packages/units';
 
 export type ExecuteFn = (
   actionType: ActionType,
@@ -189,13 +190,26 @@ export async function routeUnit(
 
   // Fearless units never enter the Routed formation - a downed fearless hero
   // stays in its own formation (0 HP already renders it as down).
+  const routChanges: { field: string; from: unknown; to: unknown }[] = unit.ignoreMoraleChecks
+    ? []
+    : [{ field: 'currentFormation', from: unit.currentFormation, to: 'Routed' }];
+  // A routing war-machine unit abandons its deployed machine for free and its
+  // load/fire state resets to 0 (unlike ZoC scatter, which keeps the load).
+  if (isWarMachineUnit(unit)) {
+    if (unit.deployedWarMachine) {
+      routChanges.push({ field: 'deployedWarMachine', from: true, to: false });
+    }
+    routChanges.push({
+      field: 'warMachineState',
+      from: unit.warMachineState ?? {},
+      to: { ...EMPTY_WAR_MACHINE_STATE },
+    });
+  }
   subSteps.push({
     type: 'ROUT',
     description: `${name} ${verb} (${reason})`,
     unitId: unit.id,
-    changes: unit.ignoreMoraleChecks
-      ? []
-      : [{ field: 'currentFormation', from: unit.currentFormation, to: 'Routed' }],
+    changes: routChanges,
     payload: (causeId || causeFrom)
       ? { ...(causeId ? { cause: causeId } : {}), ...(causeFrom ? { causeFrom } : {}) }
       : undefined,

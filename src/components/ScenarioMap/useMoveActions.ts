@@ -582,6 +582,13 @@ export function useMoveActions(deps: MoveActionsDeps) {
     const unit = units.find(u => u.id === unitId);
     if (!unit) return;
 
+    // A deployed war machine cannot move; the crew must first leave deployed form
+    // by changing to Open Order or Scattered (or be scattered/routed by the enemy).
+    if (unit.deployedWarMachine && !freeMove) {
+      addError(`${unit.unitName} is a deployed war machine and cannot move - change formation to Open Order or Scattered first.`);
+      return;
+    }
+
     // A non-flying hero detaching from an AIRBORNE host cannot glide: it simply
     // falls. It drops on its own (host's) hex - if a ground unit already occupies
     // that hex it cannot land. A flying hero is exempt (normal elevation modal).
@@ -1161,6 +1168,12 @@ export function useMoveActions(deps: MoveActionsDeps) {
   }, [pendingStructureAction, performClimbOver]);
 
   const handleChangeFormation = useCallback(async (unit: Unit, formation: string) => {
+    // A deployed war machine may only change to Open Order or Scattered; either
+    // ends deployment using the existing formation-change cost.
+    if (unit.deployedWarMachine && formation !== 'Open Order' && formation !== 'Scattered') {
+      addMessage(`${unit.unitName} (deployed war machine) can only change to Open Order or Scattered`);
+      return;
+    }
     // Standing cap: a hex structure or zone with `max_org_level_allowed` caps the
     // formation while the unit stands on it.
     const cap = standingMaxOrg(unit.hex, structures, structureTemplates, groundZones);

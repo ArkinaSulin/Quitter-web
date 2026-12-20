@@ -103,6 +103,20 @@ flyer at 5/8 FP with 0 ground MP can still change formation for 4 FP. An elevate
 **ground MP** (`usesFlyPool` = `isAirborne && canFly`). The context-menu cost
 labels follow suit (`50% Max FP` / `1 FP` only for actual flyers).
 
+### Deployed war machine exceptions
+
+A **deployed** war-machine unit is a special Scattered state, not a normal mover:
+it cannot move, charge, climb, or withdraw, shows no move preview and cannot be
+dragged. A 60deg turn costs **2 actions** (no MP), and 180deg is disallowed. Its
+formation menu offers only **Open Order** and **Scattered**; choosing either ends
+deployment using the existing formation-change cost (50% of the effective max,
+already-materialized MP first then actions). In **unit form** it keeps normal
+movement/rotation rules (60deg 1 MP; 180deg allowed with normal about-turn
+cost/org penalty) and may not use its war-machine weapon. A deployed war machine
+exerts no ZoC; hostile ZoC (including an airborne flyer's vertical ZoC) clears
+deployment and leaves it Scattered with its load state kept. See `08-combat.md`
+"War machine unit lifecycle".
+
 ## Reachable map (what you may drop on)
 
 `computeReachableMap(unit, maxMP, occupied, threatHexes, costOfHex?,

@@ -125,15 +125,16 @@ front; **Scattered** → all sides flank; **Routed** → all sides rear.
   (visual `row_capacity_multiplier`, attack `attack_capacity_multiplier`:
   Phalanx ×3, Close Order/Shield Wall ×2 — verify live rows).
 - **Heroes** attack directly: `weapon.numberOfAttacks` rolls (no row math).
-- **War machines** (`weapon.warMachine`, crew-served): fire like a hero —
-  `weapon.numberOfAttacks` attacks per **unit**, no row/troop scaling
-  (`computeAttackCount(..., perUnit)`; passed for both attacker and retaliator).
-  They are ranged, so a war machine never melees — when engaged (or when the
-  target is inside its `minRange`) the crew falls back to a personal melee weapon
-  / Fists. `minRange` (hexes, default 0) is a hard floor: a target closer than it
-  is out of reach (`canWeaponAttack` / `weaponIndicesReaching`), so a siege engine
-  can't fire point-blank. A `minCrew` field is stored for later (ships); no rule
-  consumes it yet.
+- **War machines** (`weapon.warMachine`, crew-served): only a **deployed**
+  war-machine unit can use them (see **War machine unit lifecycle** below). They
+  fire like a hero — `weapon.numberOfAttacks` attacks per **unit**, no row/troop
+  scaling (`computeAttackCount(..., perUnit)`; passed for both attacker and
+  retaliator). A deployed war machine uses ONLY its war-machine weapon (never a
+  sidearm or Fists) and fires only through its token Fire flow. `minRange`
+  (hexes, default 0) is a hard floor: a target closer than it is out of reach
+  (`canWeaponAttack` / `weaponIndicesReaching`), so a siege engine can't fire
+  point-blank. A `minCrew` field is stored for later (ships); no rule consumes it
+  yet.
 - **`weaponIndicesReaching` is horizontal-only.** It checks `minRange`/`maxRange`
   at one hex distance and skips healing weapons; callers add a unit's climbed
   height to the distance before calling it. Unit-vs-ship eligibility
@@ -181,22 +182,80 @@ front; **Scattered** → all sides flank; **Routed** → all sides rear.
   save clause is omitted). The on-map Unit Editor modal exposes the unarmoured base
   as **Natural AC** (`baseAc`, "AC vs war machine") beside **Baseline AC**
   (`baselineAc`); `baseAc → base_ac` is a command-log field (migration **129**).
-- **War-machine firing cost (whole turn, ALL paths)**: firing (loading/aiming/firing)
-  is a whole-turn action, whether it **bombards** a troop unit or resolves as a
-  direct ranged attack vs a **hero / lone survivor**. **Before** rolling /
-  attacking, `handleAttackRequest` gates on the attack cap, then the action pool
-  (soft-confirm): a **unit** needs 2 actions (spends **2**) and a **hero** needs 5
-  (spends **5**); either way it uses **all 5 attacks** (`attacksUsed += 5`, one
-  firing per turn). The cost is spent on **hit or miss** — the bombard's `CAST`
-  step, a no-damage `ATTACK` step on a total miss, or `performAttack`'s ATTACK step
-  on the direct path. **A hero cannot crew a war machine alone** — it always
-  soft-confirms (`pendingAttack` `reason: 'hero-war-machine'`, amber when short on
-  actions) and is flagged **red** if it proceeds. `freeAction` waives the cost. A
-  confirmed firing resumes via `handleAttackRequest(..., { forceAction: true })`
-  (the `pendingAttack`/`pendingAttackCap` `bombard` flag), not `performAttack`.
+- **War-machine firing cost (deployed Fire flow)**: firing spends only the
+  deployed 5-step load/fire state (`planWarMachineFire`: load if needed, 1 step
+  to fire, auto-load leftovers) — no action spend and no 5-attack cap spend.
+  Unit-form war-machine weapons cannot fire at all. **A hero cannot deploy or
+  fire a war machine.** A deployed war machine may target hostile units (bombard
+  a troop unit / direct attack vs a hero or lone survivor), ships, and structures
+  within its 60deg fire arc/range/minRange; the shot spends the state on hit or
+  miss. Invalid clicks/Esc spend nothing beyond a load already performed by the
+  Fire button. The old whole-turn 2-action/5-attack firing cost and the
+  "hero cannot crew alone, fire anyway" soft-confirm are gone.
+### War machine unit lifecycle (deployed state)
+
+A war-machine unit starts in **unit form** (undeployed). **Deployment is a
+readiness check, not setting up the machine**: the war machine itself never moves
+and setting up / packing up a war machine takes days, not a 30-second turn. The
+2-action **Deploy war machine** command only checks the crew/machine is ready to
+operate. Deployed is a special **Scattered** state layered on the unit
+(`deployedWarMachine` boolean, forced formation `Scattered`, organization level
+0) - **not** a `unit_formations` row, to avoid migration and formation-matrix
+exceptions.
+
+- **Unit form (undeployed):**
+  - May use any **non-war-machine** weapon normally (drag attack, ship, structure,
+    archery reaction); the war-machine weapon is blocked everywhere (attack,
+    ship, structure, reaction).
+  - Normal movement/formation/rotation rules apply: 60deg turn costs 1 MP; 180deg
+    about-turn is allowed with the normal about-turn cost and organization
+    penalty.
+  - The only special rules in unit form are: **cannot fire the war-machine
+    weapon** and **can deploy**.
+- **Deploy:**
+  - Costs 2 actions, from any formation; blocked while deployed, with fewer than
+    2 actions, for heroes, or while currently inside a hostile ZoC (including an
+    airborne flyer's vertical ZoC).
+  - Sets `deployedWarMachine = true` and forces formation `Scattered`
+    (organization level 0). Example: an Open Order ballista crew deploys for 2
+    actions and is now Scattered/deployed.
+- **Deployed form:**
+  - **Cannot move, charge, climb, or withdraw**; the drag move preview is empty
+    and the token cannot be dragged. **No 60deg MP rotation**: a 60deg turn costs
+    **2 actions**; 180deg is disallowed/hidden.
+  - **Formation menu offers only Open Order and Scattered.** Choosing either ends
+    deployment (clears `deployedWarMachine`) and uses the existing
+    formation-change cost; all other formations are hidden/disabled. Load state
+    is preserved.
+  - **Exerts no ZoC/kill zone** (`imposesKillZone` returns false); since it is
+    Scattered it keeps normal Scattered defensive modifiers and the half-strength
+    loose threat contribution for morale.
+  - **Only weapon: the war-machine weapon**, and only through the token **Fire**
+    button / 5-step fire mode. Normal drag attacks with any weapon are blocked.
+    Fire targets hostile units, ships, and structures (hex structures and
+    destructible wall edges) inside the 60deg arc/range/minRange; firing spends
+    only war-machine steps (`planWarMachineFire`), never actions.
+  - **No archery reactions at all**, even if the unit also carries another
+    ranged weapon.
+- **Forced loss of deployment:**
+  - **Hostile ZoC for any reason** (horizontal ZoC or an airborne flyer's
+    vertical ZoC): the unit automatically scatters - `deployedWarMachine` is
+    cleared and formation stays `Scattered`, while the load state
+    (`warMachineState`) is **kept**. The unit's team owner (or the DM when no
+    player owns that team) issues one undoable command after any state change
+    that puts a deployed war machine in hostile ZoC.
+  - **Rout** (`routeUnit`): clears `deployedWarMachine`, resets
+    `warMachineState`/load steps to 0 for free, enters `Routed`, then routs away
+    as usual.
+- **Heroes:** a hero can attach to a war-machine unit in any formation / deployed
+  or undeployed state and act independently. A leading or inspired hero's aura
+  bonus still applies to the war machine in both forms. In deployed mode the
+  hero cannot join the war-machine attack (no auto-join volley) and cannot
+  influence operation beyond its aura. Heroes cannot deploy or fire war machines.
+
 - **beAttacked modifiers** (formation of the *target* side) multiply the
-  attacker's count: melee vs Scattered ×1.5, Routed ×2.0; ranged vs Open
-  Order/Scattered/Routed ×0.5. Notes are attached for the message.
+  attacker's count: melee vs Scattered x1.5, Routed x2.0; ranged vs Open
+  Order/Scattered/Routed x0.5. Notes are attached for the message.
 - **Melee-vs-hero cap**: only `unit_melee_hero_cap` (0.5) of a unit's troops
   can reach a lone (or front-attached) hero in melee — ranged is uncapped.
 

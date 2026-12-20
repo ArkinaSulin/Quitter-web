@@ -49,13 +49,36 @@ export function reactionMovePool(
 }
 
 /**
+ * The weapon index a unit would use for an archery reaction at `mover`, or -1.
+ * A deployed war machine can NEVER react (not even with another ranged weapon),
+ * and war-machine weapons are never reaction weapons. Units that are not
+ * deployed prefer their active weapon if it qualifies, else the first qualifying
+ * non-war-machine weapon.
+ */
+export function eligibleReactionWeaponIndex(
+  unit: Pick<Unit, 'weaponString' | 'activeWeaponIndex' | 'hex' | 'facing' | 'currentFormation' | 'deployedWarMachine'>,
+  mover: Pick<Unit, 'hex'>,
+  rangeBonus = 0,
+  form?: Formation | null,
+): number {
+  if (unit.deployedWarMachine) return -1;
+  const weapons = parseWeapons(unit.weaponString || '');
+  const active = unit.activeWeaponIndex ?? 0;
+  const usable = (w: Weapon | undefined) =>
+    !!w && !w.warMachine && canReactWithWeapon(unit, mover, w, rangeBonus, form);
+  if (usable(weapons[active])) return active;
+  return weapons.findIndex(w => usable(w));
+}
+
+/**
  * Archers that may react to `mover` finishing a move: hostile alliance, has an
- * action, holds a ranged-capable active weapon, hasn't used its reaction this
- * turn, and stands within that weapon's `range` (not maxRange) of the mover.
- * Formed archers may only react into their front arc (`formationsMap`; absent
- * means all-round). A hero attached BEHIND a unit (Protected) has no forward
- * line of sight - it may only react into its HOST's rear cone. Hidden / deleted /
- * routed units are never eligible on either side.
+ * action, holds a ranged-capable non-war-machine weapon, hasn't used its
+ * reaction this turn, and stands within that weapon's `range` (not maxRange) of
+ * the mover. A deployed war machine can never react. Formed archers may only
+ * react into their front arc (`formationsMap`; absent means all-round). A hero
+ * attached BEHIND a unit (Protected) has no forward line of sight - it may only
+ * react into its HOST's rear cone. Hidden / deleted / routed units are never
+ * eligible on either side.
  */
 export function findEligibleReactionArchers(
   mover: Unit,
@@ -71,8 +94,8 @@ export function findEligibleReactionArchers(
     if ((o.currentUnitHp ?? 0) <= 0) return false; // corpses never react
     if (!isHostile(o.team, mover.team, alliances)) return false;
     if ((o.actionsAvailable ?? 0) < 1 || o.archerReactionUsed) return false;
-    const weapon = parseWeapons(o.weaponString || '')[o.activeWeaponIndex ?? 0];
-    if (!canReactWithWeapon(o, mover, weapon, rangeBonus?.(o) ?? 0, formationsMap?.[o.currentFormation] ?? null)) return false;
+    const wi = eligibleReactionWeaponIndex(o, mover, rangeBonus?.(o) ?? 0, formationsMap?.[o.currentFormation] ?? null);
+    if (wi < 0) return false;
     // A protected (back-attached) hero may only fire into its host's rear cone.
     if (isProtectedHero(o)) {
       const host = protectedHeroHost(o, units);

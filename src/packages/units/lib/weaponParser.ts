@@ -68,19 +68,53 @@ export function warMachineWeapon(weapons: Weapon[]): Weapon | null {
   return weapons.find(w => w.attackClass === 'warmachine' || w.warMachine) ?? null;
 }
 
+/** The war-machine weapon's index in `weapons`, or -1. Used by deployed fire
+ *  (the token Fire flow always fires the machine, never the sidearm). */
+export function warMachineWeaponIndex(weapons: Weapon[]): number {
+  return weapons.findIndex(w => w.attackClass === 'warmachine' || !!w.warMachine);
+}
+
 /**
- * Action cost to rotate a war machine, or null when the normal MP rotation rules
- * apply. A war machine in Open Order turns the MACHINE itself: each 60deg step
- * costs 2 actions (and no MP), like a 2-action withdraw. An about-turn is three
- * 60deg steps (6 actions).
+ * Can this unit use this weapon in its current war-machine state?
+ *  - A deployed war machine may use ONLY its war-machine weapon(s).
+ *  - Unit form (and heroes) may use any NON-war-machine weapon, but never a
+ *    war-machine weapon (undeployed cannot fire it; heroes cannot crew alone).
+ * Non-war-machine units are unaffected by the deployed branch.
+ */
+export function canUnitUseWeapon(
+  unit: { deployedWarMachine?: boolean; isHero?: boolean },
+  weapon: Pick<Weapon, 'warMachine'> | null | undefined,
+): boolean {
+  if (!weapon) return false;
+  if (unit.deployedWarMachine) return !!weapon.warMachine;
+  return !weapon.warMachine;
+}
+
+/** Why a war machine unit cannot deploy right now, or null when it may. */
+export function warMachineDeployBlocker(
+  unit: { isHero?: boolean; weaponString?: string | null; deployedWarMachine?: boolean; actionsAvailable?: number },
+  inHostileZoc: boolean,
+): string | null {
+  if (unit.isHero || !isWarMachineUnit(unit)) return 'That unit has no crew-served war machine.';
+  if (unit.deployedWarMachine) return 'That war machine is already deployed.';
+  if ((unit.actionsAvailable ?? 0) < 2) return 'Deploying a war machine costs 2 actions.';
+  if (inHostileZoc) return 'Cannot deploy a war machine while in a hostile zone of control.';
+  return null;
+}
+
+/**
+ * Action cost to rotate a DEPLOYED war machine, or null when the normal MP
+ * rotation rules apply (unit form). A deployed war machine turns the MACHINE
+ * itself: one 60deg step costs 2 actions and no MP. 180deg about-turns are not
+ * allowed while deployed (the caller hides/blocks them; steps > 1 -> null here).
  */
 export function warMachineTurnActionCost(
   unit: { weaponString?: string | null; currentFormation?: string; deployedWarMachine?: boolean },
   steps = 1,
 ): number | null {
-  if (!unit.deployedWarMachine && unit.currentFormation !== 'Open Order') return null;
+  if (!unit.deployedWarMachine) return null;
   if (!isWarMachineUnit(unit)) return null;
-  return Math.max(1, Math.floor(steps)) * 2;
+  return Math.floor(steps) === 1 ? 2 : null;
 }
 
 /** Damage dice grammar: `NdM+/-X` segments joined by `+` (e.g. "1d6", "2d6+2", "1d4+2d6"). */

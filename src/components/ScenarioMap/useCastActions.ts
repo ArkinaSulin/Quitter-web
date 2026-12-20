@@ -262,7 +262,15 @@ export function useCastActions(deps: CastActionsDeps) {
 
     const subSteps: SubStep[] = [];
     const casterChanges: UnitChange[] = [];
-    if (cast.weapon.warMachine && !cast.weapon.freeAction) {
+    if (cast.weapon.warMachine && cast.warMachineState) {
+      // Deployed war-machine fire: the 5-step load/fire state IS the cost
+      // (no action or attack-cap spend).
+      casterChanges.push({
+        field: 'warMachineState',
+        from: cast.warMachineState.from,
+        to: cast.warMachineState.to,
+      });
+    } else if (cast.weapon.warMachine && !cast.weapon.freeAction) {
       // Firing a war machine is a whole-turn action: a unit spends 2 actions, a
       // hero 5, and it uses ALL 5 attacks (so one firing per turn).
       const actionCost = caster.isHero ? 5 : 2;
