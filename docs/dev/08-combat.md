@@ -493,6 +493,16 @@ while a swoop is declared:
   after a reload that loses `swoopUnitId` and the toolbar - this is the only way
   to abandon a declared charge/swoop without attacking. The mode also clears
   itself if the unit stops charging (undo, turn change).
+- **Cancel refund (no movement only):** a voluntary cancel (`performChargeEnd`
+  with `dropOrg = false`) while `chargeDistance === 0` refunds the declaration
+  via `chargeCancelRefund` (`movement/lib/moveCost.ts`): restore 1 action and
+  subtract the converted pool from the pool the declaration used - fly pool for
+  an airborne swoop, move pool for a ground charge, hero at the normal
+  `maxMP/5` rate. Applies equally to Charge! and Swoop! for units and heroes.
+  Once any charge movement happened (`chargeDistance > 0`), or on an attack /
+  AGR failure / charge-over / end-turn forfeit (`dropOrg = true` or the engine
+  forfeit path), the action and pool stay spent. The cancel message reads
+  `X cancelled its swoop/charge (action refunded)`.
 - Other units and ships cannot be grabbed while armed.
 
 ## Pursue (disengaging a kill zone)

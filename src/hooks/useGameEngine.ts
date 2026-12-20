@@ -7,7 +7,7 @@ import { computeEffectiveMovement, getFormationMultiplier, needsFullUnitResync }
 import { applyFormationChange } from '@/packages/movement';
 import { nextLowerFormation } from '@/packages/movement';
 import { flyingFormationCap, movePoolMode, flyMax, moveBudgetUnit, passengerDrain, usesFlyPool } from '@/packages/movement';
-import { applyMoveCost, applyMpSpend, applyHeroMoveCost, heroMovePerAction } from '@/packages/movement';
+import { applyMoveCost, applyMpSpend, applyHeroMoveCost, chargeDeclarationPool } from '@/packages/movement';
 import { getSetting } from '@/packages/infra';
 import { allianceOf } from '@/packages/primitives';
 import { alphaLabel, parseWeapons, warMachineTurnActionCost } from '@/packages/units';
@@ -1144,7 +1144,7 @@ export function useGameEngine({
       const rawPool = airborne ? (opts?.flyMax ?? flyMax(unit)) : (opts?.maxMP ?? unit.movementPoints);
       // Units convert one action into a full pool; heroes use their normal
       // prorated action conversion so a hero charge cannot grant a full extra move.
-      const pool = Math.max(0, unit.isHero ? heroMovePerAction(rawPool) : rawPool);
+      const pool = chargeDeclarationPool(unit.isHero, rawPool);
       const field = airborne ? 'flySpeedAvailable' : 'movementPointsAvailable';
       const from = airborne ? (unit.flySpeedAvailable ?? 0) : unit.movementPointsAvailable;
       const subSteps: SubStep[] = [

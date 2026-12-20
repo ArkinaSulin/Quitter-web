@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeReachableMap, computeChargeReachable, computeMoveBudget, computeMovePool, computeMoveCapacity, applyMoveCost, applyMpSpend, isMoveAffordable, heroMovePerAction, computeHeroMoveBudget, computeHeroMovePool, applyHeroMoveCost, isHeroMoveAffordable, applyHeroMpSpend, isRotationAffordable } from '@/packages/movement/lib/moveCost';
+import { computeReachableMap, computeChargeReachable, computeMoveBudget, computeMovePool, computeMoveCapacity, applyMoveCost, applyMpSpend, isMoveAffordable, heroMovePerAction, computeHeroMoveBudget, computeHeroMovePool, applyHeroMoveCost, isHeroMoveAffordable, applyHeroMpSpend, isRotationAffordable, chargeDeclarationPool, chargeCancelRefund } from '@/packages/movement/lib/moveCost';
 import { Hex } from '@/types/gameProtocol';
 
 const h = (q: number, r: number): Hex => ({ q, r, s: -q - r });
@@ -679,5 +679,59 @@ describe('isRotationAffordable', () => {
   it('not affordable with no MP and no actions', () => {
     expect(isRotationAffordable(0, 0, 1, false)).toBe(false);
     expect(isRotationAffordable(0, 0, 2, false)).toBe(false);
+  });
+});
+
+describe('charge cancellation refund', () => {
+  it('chargeDeclarationPool: full pool for units, prorated hero conversion', () => {
+    expect(chargeDeclarationPool(false, 4)).toBe(4);
+    expect(chargeDeclarationPool(true, 3)).toBe(0.6);
+    expect(chargeDeclarationPool(false, 0)).toBe(0);
+  });
+
+  it('refunds a unit swoop cancelled before moving (action + fly pool)', () => {
+    const refund = chargeCancelRefund(
+      { isHero: false, actionsAvailable: 1, chargeDistance: 0, movementPointsAvailable: 2, flySpeedAvailable: 8 },
+      { airborne: true, rawPool: 6 },
+    );
+    expect(refund).toEqual({
+      actionsAvailable: 2,
+      poolField: 'flySpeedAvailable',
+      poolFrom: 8,
+      poolTo: 2,
+    });
+  });
+
+  it('refunds a unit ground charge cancelled before moving (action + move pool)', () => {
+    const refund = chargeCancelRefund(
+      { isHero: false, actionsAvailable: 0, chargeDistance: 0, movementPointsAvailable: 7 },
+      { airborne: false, rawPool: 4 },
+    );
+    expect(refund).toEqual({
+      actionsAvailable: 1,
+      poolField: 'movementPointsAvailable',
+      poolFrom: 7,
+      poolTo: 3,
+    });
+  });
+
+  it('refunds a hero at the prorated rate', () => {
+    const refund = chargeCancelRefund(
+      { isHero: true, actionsAvailable: 4, chargeDistance: 0, movementPointsAvailable: 1.2, flySpeedAvailable: 3.8 },
+      { airborne: true, rawPool: 6 },
+    );
+    expect(refund).toEqual({
+      actionsAvailable: 5,
+      poolField: 'flySpeedAvailable',
+      poolFrom: 3.8,
+      poolTo: 2.6,
+    });
+  });
+
+  it('does not refund once the charge has moved', () => {
+    expect(chargeCancelRefund(
+      { isHero: false, actionsAvailable: 1, chargeDistance: 2, movementPointsAvailable: 2, flySpeedAvailable: 8 },
+      { airborne: true, rawPool: 6 },
+    )).toBeNull();
   });
 });

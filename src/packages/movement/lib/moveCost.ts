@@ -151,6 +151,53 @@ export function heroMovePerAction(maxMP: number): number {
   return roundMp(Math.max(1, maxMP) / 5);
 }
 
+/**
+ * Pool granted when declaring a charge/swoop (1 action converted): one full raw
+ * pool for a unit, the normal prorated per-action grant for a hero. Shared by
+ * the declaration (`useGameEngine.charge`) and the cancel refund so both use
+ * the exact same amount.
+ */
+export function chargeDeclarationPool(isHero: boolean, rawPool: number): number {
+  return Math.max(0, isHero ? heroMovePerAction(rawPool) : rawPool);
+}
+
+export interface ChargeCancelRefund {
+  actionsAvailable: number;
+  poolField: 'movementPointsAvailable' | 'flySpeedAvailable';
+  poolFrom: number;
+  poolTo: number;
+}
+
+/**
+ * Undo a charge/swoop declaration that made no progress (`chargeDistance === 0`):
+ * restore the spent action and subtract the converted pool from the pool the
+ * declaration used (fly for an airborne swoop, ground otherwise). Returns null
+ * once any charge movement has happened, so the action stays spent.
+ */
+export function chargeCancelRefund(
+  unit: Pick<Unit, 'isHero' | 'actionsAvailable' | 'chargeDistance' | 'movementPointsAvailable' | 'flySpeedAvailable'>,
+  opts: { airborne: boolean; rawPool: number },
+): ChargeCancelRefund | null {
+  if ((unit.chargeDistance ?? 0) !== 0) return null;
+  const pool = chargeDeclarationPool(unit.isHero, opts.rawPool);
+  if (opts.airborne) {
+    const from = unit.flySpeedAvailable ?? 0;
+    return {
+      actionsAvailable: unit.actionsAvailable + 1,
+      poolField: 'flySpeedAvailable',
+      poolFrom: from,
+      poolTo: roundMp(Math.max(0, from - pool)),
+    };
+  }
+  const from = unit.movementPointsAvailable;
+  return {
+    actionsAvailable: unit.actionsAvailable + 1,
+    poolField: 'movementPointsAvailable',
+    poolFrom: from,
+    poolTo: roundMp(Math.max(0, from - pool)),
+  };
+}
+
 /** Hero move budget: materialized (fractional) MP + every unconverted action at the prorated rate. */
 export function computeHeroMoveBudget(unit: MpBudget, maxMP: number): number {
   const per = heroMovePerAction(maxMP);

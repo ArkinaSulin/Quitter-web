@@ -674,6 +674,10 @@ threshold for a swoop.
 - After a full charge that plows through the target, you may be offered
   **charge-over**: ride over them and land on the far side (costs 2 MP) if the
   hex behind is empty.
+- **Cancelling before you move** (Esc, **End swoop**, or **End swoop / End
+  charge** in the context menu while you have not moved yet) refunds the
+  declared action and the movement pool it granted. Once you have moved during
+  the charge or swoop, cancelling keeps the action spent.
 - If your turn ends while still charging, the charge is forfeited and you
   still drop one level.
 

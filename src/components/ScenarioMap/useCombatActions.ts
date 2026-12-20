@@ -22,7 +22,7 @@ import { unitCombatPosition, shipExposedDeckHeroes, type ShipRuntime } from '@/p
 import { meleeElevationFor, flyingFormationCap, flyMax, moveBudgetUnit, parseClimbTo, isAirborne, computeMoveBudget, computeHeroMoveBudget, structureClimbPerStep10, passengerDrain } from '@/packages/movement';
 import { isSwooping } from '@/packages/combat';
 import { stageDamage } from '@/packages/combat';
-import { computeChargeReachable, applyMoveCost, applyHeroMoveCost, isMoveAffordable, isHeroMoveAffordable, isLooseUnit } from '@/packages/movement';
+import { computeChargeReachable, applyMoveCost, applyHeroMoveCost, isMoveAffordable, isHeroMoveAffordable, isLooseUnit, chargeCancelRefund } from '@/packages/movement';
 import { parseWeapons, Weapon, validateTargetAlliance, weaponIndicesReaching, formatWeaponDisplay, damageDiceCount, withDamageDiceCount } from '@/packages/units';
 import { getFormationModifier, getFormationMultiplier, getRowCapacity, getVisualDotsPerRow, effectiveAc, acVsWarMachine, heroAuraBonus } from '@/packages/units';
 import { attackDirection, arcOfTarget } from '@/packages/primitives';
@@ -1148,6 +1148,22 @@ export function useCombatActions(deps: CombatActionsDeps) {
       { field: 'isCharging', from: true, to: false },
       { field: 'chargeDistance', from: attacker.chargeDistance, to: 0 },
     ];
+    const airborne = isAirborne(attacker.elevation, structureSurfaceAt(attacker.hex, structures, structureTemplates));
+    // A voluntary cancel before any charge movement refunds the declaration:
+    // restore the spent action and remove the converted pool. After moving (or
+    // on an attack/forfeit end with dropOrg) the action stays spent.
+    const refund = dropOrg
+      ? null
+      : chargeCancelRefund(attacker, {
+          airborne,
+          rawPool: airborne ? flyMax(attacker) : unitMaxMP(attacker),
+        });
+    if (refund) {
+      changes.push(
+        { field: 'actionsAvailable', from: attacker.actionsAvailable, to: refund.actionsAvailable },
+        { field: refund.poolField, from: refund.poolFrom, to: refund.poolTo },
+      );
+    }
     let dropText = '';
     if (dropOrg) {
       const lower = nextLowerFormation(attacker.currentFormation);
@@ -1156,13 +1172,16 @@ export function useCombatActions(deps: CombatActionsDeps) {
         dropText = ` - dropped to ${lower}`;
       }
     }
+    const endText = refund
+      ? `${attacker.unitName} cancelled its ${airborne ? 'swoop' : 'charge'} (action refunded)`
+      : `${attacker.unitName} ended its charge${dropText}`;
     await execute('CHARGE_END', [{
       type: 'CHARGE_END',
-      description: `${attacker.unitName} ended its charge${dropText}`,
+      description: endText,
       unitId: attacker.id,
       changes,
-    }], `${attacker.unitName} ended its charge${dropText}`, { chained: true });
-  }, [execute]);
+    }], endText, { chained: true });
+  }, [execute, structures, structureTemplates, unitMaxMP]);
   performChargeEndRef.current = performChargeEnd;
 
   /** After a charge attack: offer the ride-over (2 MP, own undo), else end the charge. */

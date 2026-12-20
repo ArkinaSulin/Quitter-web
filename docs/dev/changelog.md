@@ -1,5 +1,12 @@
 # QuiTTER Changelog
 
+## Cancel charge/swoop refunds declaration when no movement (2026-12-19)
+
+**Files:** src/packages/movement/{lib/moveCost.ts,tests/moveCost.test.ts}, src/hooks/useGameEngine.ts, src/components/ScenarioMap/useCombatActions.ts, docs/{dev/{00-universal-rules,08-combat,changelog}.md,players/player-manual.md}
+
+- Declaring Charge! or Swoop! spends 1 action and adds the converted pool; cancelling before any charge movement (`chargeDistance === 0`) now refunds both. `performChargeEnd` with `dropOrg = false` restores 1 action and subtracts the converted pool (fly for an airborne swoop, move for a ground charge, hero at `maxMP/5`) via `chargeCancelRefund`; message reads `X cancelled its swoop/charge (action refunded)`. Same rule for units and heroes, charge and swoop.
+- After moving (`chargeDistance > 0`), or on attack/AGR failure/charge-over/end-turn forfeit (`dropOrg = true` or engine forfeit), the action stays spent. Declaration and refund share `chargeDeclarationPool` so the amounts cannot drift. Tests and docs updated; no migration.
+
 ## Overlay preview boundary rims + stronger fills (2026-12-19)
 
 **Files:** src/components/ScenarioMap/{overlayColors.ts,overlayColors.test.ts,useOverlay.ts,useOverlay.test.ts,ScenarioMap.tsx}, src/hooks/useHexGrid.ts, docs/dev/{07-movement-economy,19-ui-panels-and-floating,changelog}.md
