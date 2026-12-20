@@ -226,24 +226,39 @@ the bar buttons instead of being covered.
 All map highlights use `src/components/ScenarioMap/overlayColors.ts`. Keep this
 legend and the constants in sync - never add a new colour meaning locally.
 
+Every overlay fill also gets a **boundary rim** drawn by `useHexGrid.ts`: a dark
+outer halo plus a bright inner stroke in the role's `OVERLAY_RIM` colour, along
+edges shared with a non-matching or empty neighbour. This keeps previews legible
+on coloured/busy map art. Rims have an `order`; where two regions share an edge
+the higher-priority role wins (hazard/target > range/charge > movement).
+Extended-range rims are **dashed** (justification: distinguish extended range
+from optimal without relying on green-vs-yellow alone). Example: dragging a
+ranged attacker paints the optimal band with a solid green rim and the extended
+band beyond it with a dashed yellow rim, both readable over coloured artwork.
+Unknown fills fall back to a white rim.
+
 | Role | Colour |
 |---|---|
-| ZoC / hostile kill zone | red fill |
-| Hazardous structure (blocks this mover) | lighter red fill |
-| Cargo/space debris hazard | red fill |
-| Invalid target / out-of-range target | strong red + **red X** on the target token |
+| ZoC / hostile kill zone | red fill + red rim |
+| Hazardous structure (blocks this mover) | lighter red fill + red rim |
+| Cargo/space debris hazard | red fill + red rim |
+| Invalid target / out-of-range target | strong red + **red X** on the target token + red rim |
 | Structure/edge under attack | green target emphasis |
-| Optimal weapon range | low-alpha green fill |
-| Extended (max) weapon range | yellow fill |
-| Valid target: optimal / extended | green / yellow target emphasis |
+| Optimal weapon range | green fill (~0.30) + solid green rim |
+| Extended (max) weapon range | yellow fill (~0.28) + **dashed** yellow rim |
+| Valid target: optimal / extended | green / yellow target emphasis (extended dashed rim) |
 | Below minimum range, out of arc, out of range | transparent |
-| Movement: current action, no turn | light blue |
-| Movement: needs a turn first | medium blue |
-| Movement: heavy effort (2nd action, hero action, 180 about-turn, withdraw, climb up/down) | darkest blue |
+| Movement: current action, no turn | light blue fill + light blue rim |
+| Movement: needs a turn first | medium blue fill + medium blue rim |
+| Movement: heavy effort (2nd action, hero action, 180 about-turn, withdraw, climb up/down) | darkest blue fill + blue rim |
 | Fly-pool number | `F` prefix = flying points; ground is a bare number (default); space/speed has no prefix |
-| Charge: full legal destination | light blue |
-| Charge: speed-up position only | yellow |
-| Climbing unit's own hex (climb-down point) | blue |
+| Charge: full legal destination | light blue + light blue rim |
+| Charge: speed-up position only | yellow + yellow rim |
+| Ship free-move / wreck drag | white fill + white rim |
+| War-machine fire mode area | amber fill + amber rim |
+| Routed-retreat hover option | yellow-white fill + rim |
+| Hovered unit's own hex | cyan fill + cyan rim |
+| Climbing unit's own hex (climb-down point) | blue fill + blue rim |
 | Editor brush / placement preview | yellow (editor mode only) |
 | Fog of war | greys |
 

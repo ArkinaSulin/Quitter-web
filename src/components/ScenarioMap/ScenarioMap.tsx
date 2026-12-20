@@ -9672,7 +9672,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
           for (let r = -radius; r <= radius; r += 1) {
             const s = -q - r;
             const hex = { q, r, s };
-            if (isHexOnGrid(hex, radius)) freeFills[`${q},${r}`] = 'rgba(255,255,255,0.16)';
+            if (isHexOnGrid(hex, radius)) freeFills[`${q},${r}`] = OVERLAY.freeMove;
           }
         }
         setOverlayMap(freeFills);
@@ -9786,7 +9786,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
             const dist = hexDistance(unit.hex, hex);
             if (dist > weapon.maxRange || dist < (weapon.minRange ?? 0)) continue;
             if (!inFacingSector(unit.hex, unit.facing, hex)) continue;
-            fills[`${q},${r}`] = 'rgba(251, 191, 36, 0.28)';
+            fills[`${q},${r}`] = OVERLAY.warMachineFire;
           }
         }
       }
@@ -9795,7 +9795,7 @@ export function ScenarioMap({ scenarioId, replayMode = false }: ScenarioMapProps
       return;
     }
     const { fills, labels, invalidTargetHex } = computeOverlayMap({ reactionMode, draggingUnitId, hoveredUnit, units, alliances, formationsMap, freeMove, backgroundConfig, rangeViolationHex, terrainCosts: zoneMpCosts, walls, structures, templates: structureTemplates, zones: effectiveZones, threatShips, shipObstacles, chargeFacing: chargeAimFacing, reactiveArchery: archerReactionEnabled, showAllMoveMp, movePreviewMode });
-    if (retreatHoverHex) fills[retreatHoverHex] = 'rgba(255, 220, 90, 0.55)';
+    if (retreatHoverHex) fills[retreatHoverHex] = OVERLAY.retreatHover;
     setOverlayMap(fills);
     setOverlayLabels(labels);
     setOverlayInvalidTargetHex(invalidTargetHex ?? null);

@@ -154,7 +154,9 @@ dropping on one opens the over-budget confirm + red message (the soft gate stays
 Movement uses three **blue** tiers (`overlayColors.ts`): light = current action,
 no turn; medium = needs a turn first; darkest = heavy effort (2nd action, hero
 action, 180 about-turn, withdraw, climb up/down). Withdraw rear hexes use the
-darkest tier (the only 2-action action).
+darkest tier (the only 2-action action). Each tier also has a bright boundary
+rim over a dark halo (see `docs/dev/19` section 4) so the preview remains legible
+on coloured map art.
 
 ### Movement-preview leftover-MP labels
 

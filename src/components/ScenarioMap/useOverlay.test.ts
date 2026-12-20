@@ -26,16 +26,16 @@ function mk(over: Partial<Unit> = {}): Unit {
 }
 
 const ALLIANCES: Record<string, AllianceGroup> = { blue: 'friendly', red: 'enemy' };
-const MOVE_LIGHT = 'rgba(120, 200, 255, 0.50)';   // current action, no turn
-const MOVE_MEDIUM = 'rgba(85, 160, 240, 0.40)';   // needs a turn first
-const MOVE_HEAVY = 'rgba(50, 115, 200, 0.32)';    // 2nd action / hero action / 180 / withdraw
+const MOVE_LIGHT = OVERLAY.moveLight;   // current action, no turn
+const MOVE_MEDIUM = OVERLAY.moveMedium; // needs a turn first
+const MOVE_HEAVY = OVERLAY.moveHeavy;   // 2nd action / hero action / 180 / withdraw
 const WITHDRAW = MOVE_HEAVY;
-const GREEN_RANGE = 'rgba(80, 220, 120, 0.18)';
-const YELLOW_RANGE = 'rgba(255, 200, 70, 0.22)';
-const GREEN_TARGET = 'rgba(80, 220, 120, 0.80)';
-const YELLOW_TARGET = 'rgba(255, 200, 70, 0.80)';
-const RED = 'rgba(255, 90, 90, 0.42)';
-const CYAN = 'rgba(120, 200, 255, 0.4)';
+const GREEN_RANGE = OVERLAY.rangeOptimal;
+const YELLOW_RANGE = OVERLAY.rangeExtended;
+const GREEN_TARGET = OVERLAY.targetOptimal;
+const YELLOW_TARGET = OVERLAY.targetExtended;
+const RED = OVERLAY.zoc;
+const CYAN = OVERLAY.ownHex;
 
 function hoverOverlay(unit: Unit, units: Unit[] = [unit]) {
   return computeOverlayMap({
@@ -331,7 +331,7 @@ describe('computeOverlayMap - move preview mode', () => {
       walls: {},
       movePreviewMode: 'all',
     });
-    expect(data.fills['0,-1']).toBe('rgba(255, 90, 90, 0.42)');
+    expect(data.fills['0,-1']).toBe(OVERLAY.zoc);
     expect(data.labels['0,-1']).toBe('0');
     expect(data.labels['1,-1']).toBe('0');
   });

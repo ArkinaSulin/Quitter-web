@@ -5,7 +5,8 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { Hex, Unit } from '@/types/gameProtocol';
 import { isUnitInteractable } from '@/packages/units';
 import { elevationOffset, canFly, parseClimbTo, hexDirection } from '@/packages/movement';
-import { hexToPixel, pixelToHex } from '@/packages/primitives';
+import { hexToPixel, pixelToHex, HEX_DIRS } from '@/packages/primitives';
+import { overlayRim } from '@/components/ScenarioMap/overlayColors';
 import { getAttachedHeroPos, getHeroSquareSize, TOKEN_HEIGHT } from '@/packages/units';
 import { EdgeRef, Walls, nearestWallEdge, EDGE_HIT_RATIO } from '@/packages/movement';
 import { shipFacingRadians } from '@/packages/ships';
@@ -341,10 +342,59 @@ export function useHexGrid({
 
     // Dynamic overlay fills (threat/reach highlights) on top of the static grid.
     if (overlayMap) {
+      const cells: Array<{ q: number; r: number; fill: string }> = [];
       for (const [key, fill] of Object.entries(overlayMap)) {
         const [q, r] = key.split(',').map(Number);
         if (Number.isNaN(q) || Number.isNaN(r)) continue;
+        cells.push({ q, r, fill });
         drawHex(ctx, { q, r, s: -q - r }, fill);
+      }
+
+      // Boundary rims: each overlay cell strokes only the edges shared with a
+      // non-matching (or empty) neighbour, so every preview region gets one
+      // crisp outline on top of any map art. Dark halo underneath + bright role
+      // colour above; higher-priority roles win on shared edges.
+      const edges: Array<{ x1: number; y1: number; x2: number; y2: number; rim: ReturnType<typeof overlayRim> }> = [];
+      const corner = (cx: number, cy: number, i: number) => {
+        const angle = (Math.PI / 180) * (60 * ((i % 6 + 6) % 6) - 30);
+        return { x: cx + size * zoom * Math.cos(angle), y: cy + size * zoom * Math.sin(angle) };
+      };
+      for (const { q, r, fill } of cells) {
+        const pos = hexToPixel({ q, r, s: -q - r }, size);
+        const cx = pos.x * zoom + offsetX;
+        const cy = pos.y * zoom + offsetY;
+        const rim = overlayRim(fill);
+        for (let i = 0; i < 6; i++) {
+          const d = HEX_DIRS[i];
+          if (overlayMap[`${q + d.q},${r + d.r}`] === fill) continue;
+          const a = corner(cx, cy, i);
+          const b = corner(cx, cy, i + 1);
+          edges.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, rim });
+        }
+      }
+      if (edges.length > 0) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+        ctx.lineWidth = Math.max(4.5, 5 * zoom);
+        ctx.beginPath();
+        for (const e of edges) {
+          ctx.moveTo(e.x1, e.y1);
+          ctx.lineTo(e.x2, e.y2);
+        }
+        ctx.stroke();
+        edges.sort((a, b) => a.rim.order - b.rim.order);
+        ctx.lineWidth = Math.max(2, 2.5 * zoom);
+        for (const e of edges) {
+          ctx.strokeStyle = e.rim.color;
+          ctx.setLineDash(e.rim.dash ? [Math.max(5, 7 * zoom), Math.max(3, 4 * zoom)] : []);
+          ctx.beginPath();
+          ctx.moveTo(e.x1, e.y1);
+          ctx.lineTo(e.x2, e.y2);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
     }
 

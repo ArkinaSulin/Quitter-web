@@ -1,5 +1,13 @@
 # QuiTTER Changelog
 
+## Overlay preview boundary rims + stronger fills (2026-12-19)
+
+**Files:** src/components/ScenarioMap/{overlayColors.ts,overlayColors.test.ts,useOverlay.ts,useOverlay.test.ts,ScenarioMap.tsx}, src/hooks/useHexGrid.ts, docs/dev/{07-movement-economy,19-ui-panels-and-floating,changelog}.md
+
+- Every overlay fill now draws a boundary rim in `useHexGrid.ts`: a dark outer halo plus a bright inner stroke in the role's `OVERLAY_RIM` colour, along edges shared with a non-matching or empty neighbour. Higher-priority roles win shared edges (hazard/target > range/charge > movement). Extended weapon range (`rangeExtended`, `targetExtended`) uses a dashed rim; unknown fills fall back to white.
+- Fill alphas raised modestly (range green 0.18 to 0.30, yellow 0.22 to 0.28, movement tiers and hazards slightly stronger) so movement and fire/range previews read on coloured maps.
+- Inline overlay colours migrated into `OVERLAY` (`ownHex`, `freeMove`, `warMachineFire`, `retreatHover`); overlay tests now reference the theme constants and a new rim-theme test guards completeness. No migration.
+
 ## DM runtime card editor (right-click card) (2026-12-15)
 
 **Files:** src/packages/ships/{lib/{shipCardEdit.ts,shipStats.ts,shipCombat.ts,shipStations.ts,cardSteps.ts},tests/shipCardEdit.test.ts,index.ts}, src/components/ScenarioMap/{ShipWindow.tsx,ShipCardEditModal.tsx,ScenarioMap.tsx}, src/components/ShipRenderer/ShipLayout.tsx, docs/dev/{21,changelog}.md
